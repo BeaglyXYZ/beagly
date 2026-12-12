@@ -15,7 +15,11 @@ export async function stats(sql: Sql, ruleVersion = "R7v1") {
       sum((label = 'RUN')::int)::int AS run
     FROM one GROUP BY 1 ORDER BY 2 DESC`;
   const screened = await sql`
-    SELECT venue, count(*)::int AS screened, sum(qualifies::int)::int AS qualifying
-    FROM cards GROUP BY 1 ORDER BY 1`;
+    SELECT p.dex AS venue, count(*)::int AS screened, count(c.pool_address)::int AS with_card_price,
+      coalesce(sum(c.qualifies::int), 0)::int AS qualifying
+    FROM pools p
+    JOIN ohlcv_fetches f ON f.pool_address = p.pool_address AND f.series_pool = p.pool_address
+    LEFT JOIN cards c ON c.pool_address = p.pool_address
+    GROUP BY 1 ORDER BY 1`;
   return { calls, byVenue, screened };
 }
