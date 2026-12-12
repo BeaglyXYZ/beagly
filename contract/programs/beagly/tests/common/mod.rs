@@ -7,6 +7,7 @@ use anchor_lang::{
     AccountDeserialize, InstructionData, ToAccountMetas,
 };
 use anchor_spl::token::spl_token;
+pub use beagly::state::{CardSet, CardSetKind};
 use beagly::{constants::*, state::*};
 use litesvm::{
     types::{FailedTransactionMetadata, TransactionMetadata},
@@ -394,5 +395,148 @@ pub fn ok(res: TxResult) -> TransactionMetadata {
     match res {
         Ok(m) => m,
         Err(f) => panic!("transaction failed: {:?}\nlogs: {:#?}", f.err, f.meta.logs),
+    }
+}
+
+// ---- Card sets and Merkle trees (same rules as the backend: pad to 2^depth with zero leaves) ----
+
+pub struct TestSet {
+    pub set_id: u32,
+    pub depth: u8,
+    pub outcomes: Vec<u8>,
+    pub metas: Vec<[u8; 32]>,
+    pub salts: Vec<[u8; 32]>,
+    /// levels[0] = padded leaves, levels[depth] = [root].
+    pub levels: Vec<Vec<[u8; 32]>>,
+}
+
+impl TestSet {
+    pub fn new(set_id: u32, outcomes: Vec<u8>, depth: u8) -> Self {
+        use beagly::hashing::*;
+        let n = outcomes.len();
+        let metas: Vec<[u8; 32]> = (0..n)
+            .map(|i| {
+                let b = (i as u32).to_le_bytes();
+                let mut m = [0u8; 32];
+                m[..4].copy_from_slice(&b);
+                card_meta_hash(&m, &[2u8; 32], &[3u8; 32], 1)
+            })
+            .collect();
+        let salts: Vec<[u8; 32]> = (0..n)
+            .map(|i| {
+                solana_sha256_hasher::hashv(&[
+                    b"salt",
+                    &(i as u32).to_le_bytes(),
+                    &set_id.to_le_bytes(),
+                ])
+                .to_bytes()
+            })
+            .collect();
+        let mut leaves = vec![EMPTY_LEAF; 1usize << depth];
+        for i in 0..n {
+            leaves[i] = leaf_hash(set_id, i as u32, outcomes[i], &metas[i], &salts[i]);
+        }
+        let mut levels = vec![leaves];
+        for _ in 0..depth {
+            let prev = levels.last().unwrap();
+            let next: Vec<[u8; 32]> = prev.chunks(2).map(|p| node_hash(&p[0], &p[1])).collect();
+            levels.push(next);
+        }
+        TestSet {
+            set_id,
+            depth,
+            outcomes,
+            metas,
+            salts,
+            levels,
+        }
+    }
+
+    /// `n` cards with exactly `rugs` RUG outcomes, spread deterministically.
+    pub fn with_rugs(set_id: u32, n: usize, rugs: usize, depth: u8) -> Self {
+        let mut outcomes = vec![SIDE_RUN; n];
+        // Deterministic shuffle of which leaves are RUG.
+        let mut idx: Vec<usize> = (0..n).collect();
+        idx.sort_by_key(|i| solana_sha256_hasher::hashv(&[&(*i as u64).to_le_bytes()]).to_bytes());
+        for i in idx.into_iter().take(rugs) {
+            outcomes[i] = SIDE_RUG;
+        }
+        Self::new(set_id, outcomes, depth)
+    }
+
+    pub fn root(&self) -> [u8; 32] {
+        self.levels[self.depth as usize][0]
+    }
+    pub fn len(&self) -> u32 {
+        self.outcomes.len() as u32
+    }
+    pub fn p_rug_bps(&self) -> u16 {
+        let rugs = self.outcomes.iter().filter(|o| **o == SIDE_RUG).count() as u64;
+        (rugs * BPS / self.outcomes.len() as u64) as u16
+    }
+    pub fn proof(&self, index: u32) -> Vec<[u8; 32]> {
+        (0..self.depth as usize)
+            .map(|k| self.levels[k][((index as usize) >> k) ^ 1])
+            .collect()
+    }
+    pub fn reveal(&self, index: u32) -> CardReveal {
+        let i = index as usize;
+        CardReveal {
+            leaf_index: index,
+            outcome: self.outcomes[i],
+            meta_hash: self.metas[i],
+            salt: self.salts[i],
+            proof: self.proof(index),
+        }
+    }
+}
+
+/// What a reveal carries (mirrors the instruction args).
+#[derive(Clone)]
+pub struct CardReveal {
+    pub leaf_index: u32,
+    pub outcome: u8,
+    pub meta_hash: [u8; 32],
+    pub salt: [u8; 32],
+    pub proof: Vec<[u8; 32]>,
+}
+
+impl Env {
+    pub fn publish_ix(
+        &self,
+        admin: &Pubkey,
+        set: &TestSet,
+        kind: CardSetKind,
+        p_rug_bps: u16,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::PublishCardSet {
+                admin: *admin,
+                config: config_pda(),
+                card_set: card_set_pda(set.set_id),
+                system_program: SYSTEM_ID,
+            },
+            beagly::instruction::PublishCardSet {
+                args: beagly::PublishCardSetArgs {
+                    set_id: set.set_id,
+                    kind,
+                    merkle_root: set.root(),
+                    leaf_count: set.len(),
+                    depth: set.depth,
+                    p_rug_bps,
+                    rule_version: 1,
+                },
+            },
+        )
+    }
+
+    pub fn publish(&mut self, set: &TestSet, kind: CardSetKind) {
+        let auth = self.authority.insecure_clone();
+        let i = self.publish_ix(&auth.pubkey(), set, kind, set.p_rug_bps());
+        ok(self.send(&[i], &auth, &[]));
+    }
+
+    pub fn card_set(&self, set_id: u32) -> CardSet {
+        self.fetch(&card_set_pda(set_id))
     }
 }

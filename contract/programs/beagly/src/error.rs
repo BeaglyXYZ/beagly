@@ -16,4 +16,24 @@ pub enum BeaglyError {
     NotAdmin,
     #[msg("Math overflow")]
     MathOverflow,
+    #[msg("Invalid card set parameters")]
+    InvalidCardSet,
+    #[msg("Card set is of the wrong kind for this instruction")]
+    WrongCardSetKind,
+    #[msg("No unused card left in this set")]
+    CardsExhausted,
+    #[msg("Outcome must be 0 (RUN) or 1 (RUG)")]
+    InvalidOutcome,
+    #[msg("Card index out of range")]
+    InvalidCardIndex,
+    #[msg("Merkle proof length must equal the set depth")]
+    InvalidProofLength,
+    #[msg("Revealed card does not match the committed root")]
+    CommitmentMismatch,
+    #[msg("SlotHashes sysvar data malformed")]
+    BadSlotHashes,
+    #[msg("Seed slot has not been produced yet")]
+    SeedSlotNotReached,
+    #[msg("Seed slot is no longer in SlotHashes")]
+    SeedSlotExpired,
 }

@@ -26,30 +26,36 @@ pub mod beagly {
         relayer: Pubkey,
         params: ConfigParams,
     ) -> Result<()> {
-        admin::init_config_handler(ctx, relayer, params)
+        init_config_handler(ctx, relayer, params)
     }
 
     pub fn add_admin(ctx: Context<AuthorityOnly>, admin: Pubkey) -> Result<()> {
-        admin::add_admin_handler(ctx, admin)
+        add_admin_handler(ctx, admin)
     }
 
     pub fn remove_admin(ctx: Context<AuthorityOnly>, admin: Pubkey) -> Result<()> {
-        admin::remove_admin_handler(ctx, admin)
+        remove_admin_handler(ctx, admin)
     }
 
     pub fn set_relayer(ctx: Context<AuthorityOnly>, relayer: Pubkey) -> Result<()> {
-        admin::set_relayer_handler(ctx, relayer)
+        set_relayer_handler(ctx, relayer)
     }
 
     pub fn transfer_authority(ctx: Context<AuthorityOnly>, new_authority: Pubkey) -> Result<()> {
-        admin::transfer_authority_handler(ctx, new_authority)
+        transfer_authority_handler(ctx, new_authority)
     }
 
     pub fn update_config(ctx: Context<AdminOnly>, params: ConfigParams) -> Result<()> {
-        admin::update_config_handler(ctx, params)
+        update_config_handler(ctx, params)
     }
 
     pub fn set_pause(ctx: Context<AdminOnly>, paused: u8) -> Result<()> {
-        admin::set_pause_handler(ctx, paused)
+        set_pause_handler(ctx, paused)
+    }
+
+    // ---- Card sets ----
+
+    pub fn publish_card_set(ctx: Context<PublishCardSet>, args: PublishCardSetArgs) -> Result<()> {
+        publish_card_set_handler(ctx, args)
     }
 }
