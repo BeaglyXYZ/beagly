@@ -14,6 +14,9 @@ NO_DNA=1 anchor build          # first build ~2 min; always rebuild before cargo
 pnpm test                      # anchor build + cargo test: LiteSVM tests in programs/beagly/tests
 pnpm test:e2e                  # anchor build + tests-e2e/*.e2e.test.ts on an embedded Surfpool surfnet
 pnpm idl:sync                  # target/idl/beagly.json → packages/beagly-client (commit it)
+pnpm deploy:devnet             # anchor build + first deploy (upgradeable), see "Upgrades"
+pnpm upgrade:devnet            # anchor build + upgrade in place, see "Upgrades"
+pnpm upgrade-authority:show    # program id, upgrade authority, data length, last deploy slot
 ```
 
 From the repo root: `pnpm contract:test`, `pnpm contract:e2e`.
@@ -83,22 +86,131 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
   `packages/shared/src/hash.ts` share golden vectors; a change to one changes both in the same PR.
 - Checked math only; every account validated (owner, seeds, signer, mint). Run the security
   checklist in the `solana-dev` skill before each devnet deploy.
-- **Keypairs never enter git**: program keypair and deployer live outside the repo
-  (`~/.config/beagly/`, `~/.config/solana/beagly-deployer.json`). `target/` is ignored.
+- **Keypairs never enter git**: the deployer lives in `~/.config/beagly/deployer.json`, the
+  program keypair in `target/deploy/beagly-keypair.json` (ignored, like all of `target/`).
 - The program ID in `declare_id!`, `Anchor.toml` and the IDL must agree (`anchor keys sync`).
   The current ID is a placeholder from `anchor init`.
 - Deploy to devnet only with Axel's approval, after `cargo test` passes; record the tx and
   program ID in the PR.
 
+## Upgrades
+
+The program is deployed with the BPF Upgradeable Loader and **always keeps an upgrade
+authority**: nothing here passes `--final`. Everything runs through `scripts/program.sh`, which
+does not build (the package.json scripts run `anchor build` first) and reads its settings from
+the environment (`BEAGLY_CLUSTER`, `BEAGLY_DEPLOYER`, `BEAGLY_UPGRADE_AUTHORITY`, ...; see the
+header of the script). Running the devnet scripts spends SOL: Axel's approval, every time.
+
+- `pnpm deploy:devnet`: `solana program deploy` of `target/deploy/beagly.so` to the address of
+  `target/deploy/beagly-keypair.json`, payer and upgrade authority `~/.config/beagly/deployer.json`.
+  Refuses if `declare_id!` differs from the keypair's address, if the program already exists, or if
+  the binary is the `upgrade-probe` test build.
+- `pnpm upgrade:devnet`: checks that the configured key is the upgrade authority, extends
+  ProgramData if the new binary is larger, `write-buffer`, `program upgrade`, then prints the old
+  and new deploy slot and the sha256 of the deployed bytes (dumped and compared with the local
+  file). If it stops after the buffer was written, `solana program close <buffer>` returns the
+  buffer's rent.
+- **ProgramData size: no headroom at first deploy, extend when needed.** `--max-len` defaults to
+  the binary size (`BEAGLY_MAX_LEN` overrides). The binary is ~0.8 MB; 2× headroom would lock
+  ~5.5 SOL more rent on devnet, where SOL is scarce, while `solana program extend` costs one
+  transaction plus the rent of the added bytes, only when a build grows. The loader refuses an
+  extension under 10,240 bytes and an extension in the slot the program was deployed in, so the
+  script grows by `max(growth, 10 KiB)`. (`solana program deploy` on an existing program would also
+  auto-extend; the script uses the explicit buffer + upgrade path so every step is visible.)
+- The IDL is not stored onchain by these scripts. If the app ever reads it from chain, publish it
+  with `anchor idl init` / `anchor idl upgrade` (Program Metadata) after the upgrade.
+
+**Two authorities, two roles.**
+
+| Role | Held by | Can | Changed with |
+| --- | --- | --- | --- |
+| Upgrade authority (loader) | deployer key, later a multisig | replace the program code, extend ProgramData, move itself | `solana program set-upgrade-authority` |
+| Config authority (`Config.authority`) | the upgrade authority *at `init_config`* | edit the admin list, set the relayer, withdraw house profit, `transfer_authority` | `transfer_authority` |
+
+`init_config` requires the upgrade authority as signer so nobody can front-run initialization;
+after that the two are independent (`config_authority_is_independent_of_the_upgrade_authority`
+in `tests/admin.rs`, and the e2e upgrade test moves the upgrade authority and still runs admin
+instructions with the config authority). Moving one never moves the other.
+
+**Moving the upgrade authority to a multisig (manual, not automated).** With a Squads v4
+multisig on the same cluster, take its **vault** address (not the multisig account address):
+
+```sh
+pnpm upgrade-authority:show                     # current authority = deployer
+solana program set-upgrade-authority <PROGRAM_ID> \
+  --new-upgrade-authority <SQUADS_VAULT> --skip-new-upgrade-authority-signer-check \
+  --upgrade-authority ~/.config/beagly/deployer.json --keypair ~/.config/beagly/deployer.json \
+  --url devnet
+pnpm upgrade-authority:show                     # authority = vault
+```
+
+`--skip-new-upgrade-authority-signer-check` is needed because a vault PDA cannot co-sign; check the
+address twice, a typo locks the program for good. Afterwards `upgrade:devnet` refuses to run
+(the deployer is no longer the authority). An upgrade then is: `solana program write-buffer
+target/deploy/beagly.so`, `solana program set-buffer-authority <BUFFER> --new-buffer-authority
+<SQUADS_VAULT>`, and a Squads "program upgrade" proposal for that buffer that the members approve.
+Move `Config.authority` to the vault too with `transfer_authority` if the multisig should also hold
+the admin list and the house withdrawals (it is one step: check the address).
+
+### Account layout and upgrade rules
+
+Every account has `version: u8` as its **first field** (byte 8, right after the discriminator),
+set at creation. Long-lived accounts end their fixed part with `_reserved: [u8; N]`, zero at
+creation (Codama exposes it as `reserved`). Sizes include the 8-byte discriminator; rent at the
+current 6,960 lamports per byte, account overhead (128 bytes) included:
+
+| Account | Lives | Version | Reserved | Size | Rent | Why this much reserved |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Config` | forever (1) | 1 | 128 | 586 B | 0.00497 SOL | most settings live here; rent paid once |
+| `HouseVault` | forever (1) | 1 | 128 | 218 B | 0.00241 SOL | 16 more u64 counters (per-mode stats) |
+| `RoyaleSettings` | forever (1) | 1 | 128 | 214 B | 0.00238 SOL | room rules are the likeliest to gain options |
+| `PlayerAccount` | per player | 1 | 64 | 234 B | 0.00252 SOL | one per player and the relayer pays: 2 keys or 8 u64 (+0.00045 SOL each) |
+| `CardSet` | per set | 1 | 64, before `used` | 184 B + bitmap (≤ 2,048) | 0.00217 SOL + bitmap | a second root or a rule hash |
+| `QuickDeal` | minutes–hours, closed | 1 | none | 255 B | 0.00267 SOL | closed after use |
+| `Room` | one game, closed | 1 | none | 1,264 B | 0.00969 SOL | closed after the claims |
+
+`CardSet` puts `_reserved` before the `used` bitmap, its only variable-size field, so every fixed
+field and the bitmap's length prefix keep fixed offsets (`tests/card_set.rs` checks this).
+
+Rules for every future program version (the e2e upgrade test is the template for checking them):
+
+1. **Never reorder, retype or remove a field, and never change a discriminator** (do not rename an
+   account struct: Anchor derives the discriminator from the name). Accounts written by an older
+   version must still deserialize.
+2. **Add fields by consuming `_reserved`**: declare the new field just before `_reserved` and shrink
+   the array by its size, so the total size is unchanged. Zero must be a valid value of the new field
+   (old accounts hold zeros there), or the code must treat `version < N` as "not set yet".
+3. **Bump `VERSION`** of that account when its layout changes, and set the new version wherever the
+   account is created. Code that reads the new field checks `version` where zero would be wrong.
+4. **Growing beyond `_reserved`**: add an admin- or owner-signed instruction with Anchor
+   `realloc = 8 + NEW_SPACE, realloc::payer = ..., realloc::zero = true` that also bumps `version`;
+   instructions that need the new fields require the new version. One instruction may grow an
+   account by at most 10,240 bytes. For `CardSet`, growth must move the `used` bitmap, so prefer
+   the reserved bytes there.
+5. Short-lived accounts (`QuickDeal`, `Room`) have no reserved space: a new layout gets a new
+   `VERSION`, and the program keeps reading the old one until every old account is closed (or
+   pause the mode, let them drain, then upgrade).
+6. No `migrate_*` instruction exists yet because nothing needs one; add it only together with a
+   layout change that cannot be done with rules 2–4.
+7. Before any upgrade: `pnpm contract:test` and `pnpm contract:e2e` (which upgrades a live surfnet
+   from the current build to a second build), the `solana-dev` security checklist, then
+   `pnpm upgrade:devnet` with approval. Record the printed slot and sha256 in the PR.
+
 ## Tests and measured compute
 
 - LiteSVM (`programs/beagly/tests/`): one file per area, shared harness in `tests/common/mod.rs`
-  (synthetic SlotHashes, Merkle `TestSet`, event decoding). 89 tests at the last run.
+  (synthetic SlotHashes, Merkle `TestSet`, event decoding). 94 tests at the last run.
 - End-to-end (`tests-e2e/`): `@solana/surfpool` 1.10 embedded (offline), the program from
   `target/deploy/beagly.so`, real transactions through `@beagly/client` + `@solana/kit`. The harness
   rewrites the ProgramData upgrade authority to a test key (Surfpool deploys with a placeholder),
-  creates a test USDC mint and moves time/slots with Surfpool time travel. 12 tests at the last run.
+  creates a test USDC mint and moves time/slots with Surfpool time travel.
   Surfpool's SlotHashes only holds the slots it produced, so draws use the first slot `>= seed_slot`.
+  `upgrade.e2e.test.ts` upgrades the program in place with `scripts/program.sh` (real loader
+  buffer / extend / upgrade transactions through the Solana CLI, which must be on PATH) to
+  `target/deploy/beagly-upgrade-probe.so`, a build with the test-only `upgrade-probe` feature
+  (`withdraw` logs `beagly:upgrade-probe`); `test:e2e` builds it before the normal build. Its
+  deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
+  program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes).
 
 Compute units measured on 12 Dec 2026 (LiteSVM / surfnet):
 

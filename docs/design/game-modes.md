@@ -224,3 +224,9 @@ Hal yang diperjelas saat program dibuat. Kode: `contract/programs/beagly`, catat
   `join_room` ke room privat wajib ikut ditandatangani relayer, yang mengecek kode room di backend.
 - **Token hanya berpindah** saat deposit, withdraw, settle Quick (pool ↔ house), dan fee Battle Royale. Prediksi dan
   entry hanya mengubah `PlayerAccount.balance`.
+- **Program bisa di-upgrade, state ikut bertahan.** Program dideploy lewat BPF Upgradeable Loader dan selalu punya
+  upgrade authority (tidak pernah `--final`); `pnpm upgrade:devnet` mengganti kode di program id yang sama. Setiap
+  akun punya `version` di byte pertama setelah discriminator, dan akun yang hidup lama (`Config`, `HouseVault`,
+  `RoyaleSettings`, `PlayerAccount`, `CardSet`) punya `_reserved` berisi nol untuk field baru tanpa migrasi.
+  Upgrade authority (pengganti kode) dan `Config.authority` (daftar admin, relayer, penarikan house) adalah dua peran
+  terpisah. Aturan upgrade dan cara memindahkan authority ke multisig: `contract/CLAUDE.md` bagian "Upgrades".
