@@ -158,7 +158,11 @@ export function actionsApp(deps: ActionsDeps): Hono {
           "No Daily Challenge is open right now. Beagly is a free RUG/RUN prediction game on real Solana tokens.",
         label: "No challenge today",
         disabled: true,
-        error: { message: "No Daily Challenge is published yet." },
+        error: {
+          message: r
+            ? `The first Daily Challenge opens ${challengeStart(r.set)} 00:00 UTC.`
+            : "No Daily Challenge is published yet.",
+        },
       } satisfies Action);
     }
     const card = await safeCard(r, pick);

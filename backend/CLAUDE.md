@@ -233,11 +233,14 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
 - **No leaks**: nothing before the reveal reads `DailySource.reveal`; the card passes
   `assertNoLeak` again; tests scan every pre-reveal response (JSON, SVG, PNG bytes, decoded tx) for
   identity, proof, launch date and today's values, and check the output is the same whatever the answer.
-- **Wiring left**: `dailyActions()` uses `noDailySource` (the Blink says "no challenge today")
-  until a Practice set is published on devnet. Then implement `DailySource` (`src/actions/source.ts`)
-  over `card_sets` / `card_set_leaves` / `cards` (`card` = leak-checked features only) and `pools` +
-  token data for `reveal`, and pass it as `source`. `rpcCardSetReader` already checks root, leaf
-  count and kind against the `CardSet` PDA. Set `PUBLIC_API_URL` to the public https origin.
+- **Data source**: with `DATABASE_URL` set, `src/index.ts` passes `dbDailySource`
+  (`src/actions/db-source.ts`, read-only connection): the newest Practice set with a
+  `published_tx`, `card` = the leak-checked `cards.features` only, `reveal` = leaf + proof +
+  `pools` symbol (we do not store the token's full name, so name = symbol). Without it,
+  `noDailySource` ("no challenge today"). `rpcCardSetReader` checks root, leaf count and kind
+  against the `CardSet` PDA. The challenge opens the UTC day after the set's devnet publish time
+  (set 1: 13 Dec 2026). Test: `test/integration/daily-source.test.ts` (real dataset + devnet).
+  Set `PUBLIC_API_URL` to the public https origin when deployed.
 - **Share links**: Blink URL `solana-action:https://<api>/api/actions/daily`; interstitial
   `https://dial.to/?action=solana-action:<url-encoded>` (the `action` param from the spec helpers; devnet is declared by `X-Blockchain-Ids`). For the app domain to unfurl,
   `frontend/app` serves `/daily` with `og:image` = `<api>/api/actions/daily/image.png?layout=wide`

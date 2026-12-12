@@ -1,8 +1,10 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { dbDailySource } from "./actions/db-source.ts";
 import { dailyActions } from "./actions/index.ts";
 import { cg } from "./coingecko/client.ts";
+import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
 
 const app = new Hono();
@@ -18,6 +20,10 @@ app.route(
     programId: env.BEAGLY_PROGRAM_ID,
     publicUrl: env.PUBLIC_API_URL,
     appUrl: env.FRONTEND_ORIGIN,
+    // The published Practice set, read-only. Without DATABASE_URL: "no challenge today".
+    ...(env.DATABASE_URL
+      ? { source: dbDailySource(openDb(env.DATABASE_URL, "dataset", { readOnly: true })) }
+      : {}),
   }),
 );
 
