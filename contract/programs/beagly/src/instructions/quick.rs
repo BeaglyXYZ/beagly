@@ -112,7 +112,7 @@ pub fn withdraw_house_handler(ctx: Context<WithdrawHouse>, amount: u64) -> Resul
     Ok(())
 }
 
-// ---- quick_deal ----
+// ---- quick_request_deal ----
 
 #[event]
 pub struct QuickDealRequested {
@@ -145,7 +145,7 @@ pub struct QuickDealRequest<'info> {
 
 /// Requests a deal. The cards are drawn later by `quick_draw` from the hash of a slot that does
 /// not exist yet, so neither the player nor the relayer can choose them.
-pub fn quick_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> {
+pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> {
     ctx.accounts.config.require_not_paused(PAUSE_QUICK)?;
     let clock = Clock::get()?;
     let p = &mut ctx.accounts.player_account;

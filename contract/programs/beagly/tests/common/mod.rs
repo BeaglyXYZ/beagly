@@ -761,7 +761,7 @@ impl Env {
                 quick_deal: quick_deal_pda(player_account, seq),
                 system_program: SYSTEM_ID,
             },
-            beagly::instruction::QuickDeal {},
+            beagly::instruction::QuickRequestDeal {},
         )
     }
 
