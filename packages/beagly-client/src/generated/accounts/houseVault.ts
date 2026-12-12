@@ -51,6 +51,8 @@ export function getHouseVaultDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type HouseVault = {
   discriminator: ReadonlyUint8Array;
+  /** Layout version, `HouseVault::VERSION` at init. */
+  version: number;
   /** Sum of the house's possible payouts (profit part) on predictions not yet settled. */
   reservedLiability: bigint;
   /** Tokens admins put in through `fund_house`. */
@@ -68,9 +70,13 @@ export type HouseVault = {
   playerLosses: bigint;
   timeouts: bigint;
   bump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
 };
 
 export type HouseVaultArgs = {
+  /** Layout version, `HouseVault::VERSION` at init. */
+  version: number;
   /** Sum of the house's possible payouts (profit part) on predictions not yet settled. */
   reservedLiability: number | bigint;
   /** Tokens admins put in through `fund_house`. */
@@ -88,6 +94,8 @@ export type HouseVaultArgs = {
   playerLosses: number | bigint;
   timeouts: number | bigint;
   bump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
 };
 
 /** Gets the encoder for {@link HouseVaultArgs} account data. */
@@ -95,6 +103,7 @@ export function getHouseVaultEncoder(): FixedSizeEncoder<HouseVaultArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["version", getU8Encoder()],
       ["reservedLiability", getU64Encoder()],
       ["totalFunded", getU64Encoder()],
       ["totalWithdrawn", getU64Encoder()],
@@ -106,6 +115,7 @@ export function getHouseVaultEncoder(): FixedSizeEncoder<HouseVaultArgs> {
       ["playerLosses", getU64Encoder()],
       ["timeouts", getU64Encoder()],
       ["bump", getU8Encoder()],
+      ["reserved", fixEncoderSize(getBytesEncoder(), 128)],
     ]),
     (value) => ({ ...value, discriminator: HOUSE_VAULT_DISCRIMINATOR }),
   );
@@ -115,6 +125,7 @@ export function getHouseVaultEncoder(): FixedSizeEncoder<HouseVaultArgs> {
 export function getHouseVaultDecoder(): FixedSizeDecoder<HouseVault> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["version", getU8Decoder()],
     ["reservedLiability", getU64Decoder()],
     ["totalFunded", getU64Decoder()],
     ["totalWithdrawn", getU64Decoder()],
@@ -126,6 +137,7 @@ export function getHouseVaultDecoder(): FixedSizeDecoder<HouseVault> {
     ["playerLosses", getU64Decoder()],
     ["timeouts", getU64Decoder()],
     ["bump", getU8Decoder()],
+    ["reserved", fixDecoderSize(getBytesDecoder(), 128)],
   ]);
 }
 
@@ -207,5 +219,5 @@ export async function fetchAllMaybeHouseVault(
 }
 
 export function getHouseVaultSize(): number {
-  return 89;
+  return 218;
 }

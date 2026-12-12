@@ -56,6 +56,7 @@ pub fn init_config_handler(
 ) -> Result<()> {
     params.validate()?;
     let c = &mut ctx.accounts.config;
+    c.version = Config::VERSION;
     c.authority = ctx.accounts.authority.key();
     c.relayer = relayer;
     c.mint = ctx.accounts.mint.key();
@@ -68,6 +69,7 @@ pub fn init_config_handler(
     c.bump = ctx.bumps.config;
     c.pool_token_bump = ctx.bumps.pool_token;
     c.house_token_bump = ctx.bumps.house_token;
+    ctx.accounts.house.version = HouseVault::VERSION;
     ctx.accounts.house.bump = ctx.bumps.house;
     emit!(ConfigUpdated { params });
     Ok(())

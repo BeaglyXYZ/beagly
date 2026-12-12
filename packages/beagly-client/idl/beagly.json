@@ -3923,6 +3923,14 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `Config::VERSION` at init. Bumped when a later program version starts",
+              "using bytes of `_reserved` (see contract/CLAUDE.md \"Upgrades\")."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "authority",
             "docs": [
               "Edits the admin list, the relayer and withdraws house profit. Set to the program's",
@@ -3997,6 +4005,18 @@
           {
             "name": "house_token_bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                128
+              ]
+            }
           }
         ]
       }
@@ -4123,6 +4143,13 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `HouseVault::VERSION` at init."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "reserved_liability",
             "docs": [
               "Sum of the house's possible payouts (profit part) on predictions not yet settled."
@@ -4183,6 +4210,18 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                128
+              ]
+            }
           }
         ]
       }
