@@ -42,4 +42,6 @@ pub enum BeaglyError {
     SessionExpired,
     #[msg("Session key spending limit reached")]
     SessionLimitExceeded,
+    #[msg("Amount must be greater than zero")]
+    ZeroAmount,
 }

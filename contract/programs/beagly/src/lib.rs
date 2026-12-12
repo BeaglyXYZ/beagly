@@ -72,4 +72,12 @@ pub mod beagly {
     ) -> Result<()> {
         reveal_card_handler(ctx, leaf_index, outcome, meta_hash, salt, proof)
     }
+
+    // ---- Player account and session key ----
+
+    /// Moves tokens into the program and credits the internal balance. Creates the player
+    /// account on first use (rent paid by `payer`, usually the relayer).
+    pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
+        deposit_handler(ctx, amount)
+    }
 }
