@@ -44,6 +44,9 @@ Read `docs/README.md` before proposing scope.
     IDL change (`beagly:idl`), API change (`beagly:api-contract`), deploy (`beagly:deploy`). When
     Claude finishes one of these steps it sends the message itself (or drafts it and asks first, per
     the user's setting). Details: `docs/team/human-api-workflow.md`.
+12. **Everything in the repo that ships is in English** (Axel, 12 Dec 2026): code, identifiers,
+    comments, README, CLAUDE.md files, UI copy defaults, commit messages, PR titles and bodies.
+    Only team-internal planning notes in `docs/` may stay in Indonesian.
 
 ## Who owns what
 
