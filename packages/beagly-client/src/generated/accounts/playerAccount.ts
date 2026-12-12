@@ -59,6 +59,8 @@ export function getPlayerAccountDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type PlayerAccount = {
   discriminator: ReadonlyUint8Array;
+  /** Layout version, `PlayerAccount::VERSION` when created by the first deposit. */
+  version: number;
   /** Main wallet. The only key that can withdraw, change the session or close the account. */
   owner: Address;
   balance: bigint;
@@ -82,9 +84,13 @@ export type PlayerAccount = {
   /** Who paid this account's rent; receives it back on close. */
   rentPayer: Address;
   bump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
 };
 
 export type PlayerAccountArgs = {
+  /** Layout version, `PlayerAccount::VERSION` when created by the first deposit. */
+  version: number;
   /** Main wallet. The only key that can withdraw, change the session or close the account. */
   owner: Address | HasAddress;
   balance: number | bigint;
@@ -108,6 +114,8 @@ export type PlayerAccountArgs = {
   /** Who paid this account's rent; receives it back on close. */
   rentPayer: Address | HasAddress;
   bump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
 };
 
 /** Gets the encoder for {@link PlayerAccountArgs} account data. */
@@ -115,6 +123,7 @@ export function getPlayerAccountEncoder(): FixedSizeEncoder<PlayerAccountArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["version", getU8Encoder()],
       ["owner", getAddressEncoder()],
       ["balance", getU64Encoder()],
       ["sessionKey", getAddressEncoder()],
@@ -128,6 +137,7 @@ export function getPlayerAccountEncoder(): FixedSizeEncoder<PlayerAccountArgs> {
       ["openRooms", getU32Encoder()],
       ["rentPayer", getAddressEncoder()],
       ["bump", getU8Encoder()],
+      ["reserved", fixEncoderSize(getBytesEncoder(), 64)],
     ]),
     (value) => ({ ...value, discriminator: PLAYER_ACCOUNT_DISCRIMINATOR }),
   );
@@ -137,6 +147,7 @@ export function getPlayerAccountEncoder(): FixedSizeEncoder<PlayerAccountArgs> {
 export function getPlayerAccountDecoder(): FixedSizeDecoder<PlayerAccount> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["version", getU8Decoder()],
     ["owner", getAddressDecoder()],
     ["balance", getU64Decoder()],
     ["sessionKey", getAddressDecoder()],
@@ -150,6 +161,7 @@ export function getPlayerAccountDecoder(): FixedSizeDecoder<PlayerAccount> {
     ["openRooms", getU32Decoder()],
     ["rentPayer", getAddressDecoder()],
     ["bump", getU8Decoder()],
+    ["reserved", fixDecoderSize(getBytesDecoder(), 64)],
   ]);
 }
 
@@ -235,5 +247,5 @@ export async function fetchAllMaybePlayerAccount(
 }
 
 export function getPlayerAccountSize(): number {
-  return 169;
+  return 234;
 }

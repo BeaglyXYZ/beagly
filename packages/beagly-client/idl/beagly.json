@@ -4284,6 +4284,13 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `PlayerAccount::VERSION` when created by the first deposit."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "owner",
             "docs": [
               "Main wallet. The only key that can withdraw, change the session or close the account."
@@ -4356,6 +4363,18 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           }
         ]
       }

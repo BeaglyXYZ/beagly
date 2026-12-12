@@ -41,6 +41,7 @@ pub fn deposit_handler(ctx: Context<Deposit>, amount: u64) -> Result<()> {
     let owner = ctx.accounts.owner.key();
     let p = &mut ctx.accounts.player_account;
     if p.owner == Pubkey::default() {
+        p.version = PlayerAccount::VERSION;
         p.owner = owner;
         p.rent_payer = ctx.accounts.payer.key();
         p.bump = ctx.bumps.player_account;
