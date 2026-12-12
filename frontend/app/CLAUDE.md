@@ -15,15 +15,18 @@ it without help?" Plain language, no jargon, no ten-tab dashboards.
 
 Screens: onboarding (Practice without a wallet first) → card feed (vertical, one token per card,
 disguised as "Token #4821") → optional Detective → swipe left RUG / right RUN → reveal
-(time-lapse chart day 1 → day 30, real name revealed) → lesson card (why / the clue you
-missed) → progress (streak, accuracy, share) → leaderboard and Daily Challenge.
+(chart to day 7 = the answer, then "what came after" to day 30 shown apart; RUN means
+"survived the first week", never "safe") → identity (name, symbol, CA with copy button, pool,
+launch date, GeckoTerminal token + pool links, coingecko.com link only when the token has a coin
+id) → lesson card (why / the clue you missed, from the Detective) → progress (streak, accuracy, share) → leaderboard and Daily Challenge.
 
 ## Rules
 
 - **Never call CoinGecko from the browser.** All data comes from the backend
   (`NEXT_PUBLIC_API_URL`). No secret ever goes in a `NEXT_PUBLIC_` variable.
 - **Attribution on every screen with data**: `ATTRIBUTION` from `@beagly/shared`. Before the
-  reveal, no link may point to the token's or pool's page.
+  reveal, no link may point to the token's or pool's page; after the reveal, link both on
+  GeckoTerminal (root CLAUDE.md rule 4).
 - **Verified on Solana panel** (Practice, no wallet): read `CandidateSet.merkle_root` and the
   round from devnet with `@beagly/client`, recompute the leaf and root from the backend's proof
   with `@beagly/shared`, show match + Explorer links.

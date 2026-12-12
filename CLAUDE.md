@@ -27,6 +27,10 @@ Read `docs/README.md` before proposing scope.
 4. **No answer leaks.** Every number on a card is the T0+24h value. Never show today's value
    (holders, reserve, security flags, GT score, fdv, links to the token's page) on an unrevealed
    card. The outcome is never readable onchain or over the API before the round closes.
+   **After the reveal the token is no longer disguised**: show its name and symbol, contract
+   address (CA), pool address, launch date, and links to its GeckoTerminal token and pool pages
+   (`https://www.geckoterminal.com/solana/tokens/<CA>`, `.../solana/pools/<pool>`), plus the
+   coingecko.com coin page only when the pool has a `coingecko_coin_id`. Memecoins rarely do.
 5. **No fabricated data.** Every figure in the UI or the Detective comes from a recorded API
    response and can be traced to its source. A figure we could not read is shown as unknown,
    never as zero.
