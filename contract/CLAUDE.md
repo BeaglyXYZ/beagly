@@ -18,6 +18,7 @@ pnpm deploy:devnet             # SBPFv3 build + first deploy (upgradeable), see 
 pnpm upgrade:devnet            # SBPFv3 build + upgrade in place, see "Upgrades"
 pnpm upgrade-authority:show    # program id, upgrade authority, data length, last deploy slot
 pnpm devnet:init <subcommand>  # tUSDC mint, Config, house funding, card sets, see "Devnet init"
+pnpm devnet:smoke quick|royale|all [--dry-run]  # one Quick game + one room on devnet, see "Devnet smoke"
 ```
 
 From the repo root: `pnpm contract:test`, `pnpm contract:e2e`.
@@ -235,6 +236,36 @@ once the collection is done. Order on a fresh cluster: `mint`, `init`, `fund-hou
 `publish-set <id>` per set, `status`. Tested in `tests-e2e/devnet-init.e2e.test.ts` (sets built by the
 backend's `createCardSet` in a throwaway schema `devnet_init_e2e`).
 
+### Devnet smoke
+
+`scripts/devnet-smoke.ts` (`pnpm devnet:smoke quick|royale|all [--dry-run]`) plays one Quick game and
+one Battle Royale room on the deployed program with fresh throwaway players (generated in memory,
+no SOL) and the published card sets; the leaves and proofs are read from Postgres (`DATABASE_URL`,
+`BEAGLY_DB_SCHEMA` default `dataset`, read-only connection) and checked against the onchain root
+before anything is sent. Same sending rules as devnet-init (v1, limits by simulation, signed
+simulation before send with the logs on failure, RPC spacing + 429 retry, refuses mainnet, keys by
+path: `BEAGLY_RELAYER`, `BEAGLY_AUTHORITY`, `BEAGLY_FAUCET`). The relayer pays every fee and the rent
+of player accounts, deals and token accounts; the faucet key signs the tUSDC mints; the authority
+schedules the room. Every account the run opens is closed at its end (deal, room, player accounts,
+token accounts after burning the test tUSDC), so a completed run costs only the fees.
+
+- **Quick** (set `BEAGLY_QUICK_SET`, default 3): mint, deposit + session key, `quick_request_deal(3)`,
+  draw after the seed slot, `quick_predict` + `quick_settle` signed by the session key for card 0
+  (right) and card 1 (wrong), card 2 skipped, `close_quick_deal`, withdraw + `close_player_account`.
+  Checks: payout = `quickPayout`, balances, `used` bits of the drawn cards, skipped card untouched.
+- **Royale** (set `BEAGLY_ROYALE_SET`, default 2; `BEAGLY_ROYALE_PLAYERS` default 3, smallest allowed
+  entry, start `BEAGLY_ROYALE_LEAD_SECS` default 30 s after scheduling): player 0 is always right and
+  one other player drops per round, so the room ends after N-1 rounds. Every pick is committed and
+  revealed early, so no window has to run out. Checks the pot against game-modes.md §2 (share, fee to
+  house, balances after claims), then `close_room` and cash-out.
+
+`--dry-run` runs the preflight (mint authority = faucet key, admin, set kind and root, house cap,
+funds) and prints the cost estimate without sending. Progress goes to stderr, the JSON summary
+(signatures, CU, accounts, balances, checks) to stdout, also on failure (`error` set) so a half-done
+run can be cleaned up. Values other activity can move (house vault, authority SOL) are reported but
+do not fail the run. Tested in `tests-e2e/devnet-smoke.e2e.test.ts` (the Waiter is injected: Surfpool
+time travel there, real polling of the Clock sysvar on devnet).
+
 ### Account layout and upgrade rules
 
 Every account has `version: u8` as its **first field** (byte 8, right after the discriminator),
@@ -294,8 +325,8 @@ Rules for every future program version (the e2e upgrade test is the template for
   (`withdraw` logs `beagly:upgrade-probe`); `test:e2e` builds it before the normal build. Its
   deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
   program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes),
-  plus 13 in `devnet-init.e2e.test.ts`, which needs the local Postgres (`DATABASE_URL`, default
-  `postgres://beagly:beagly@localhost:54329/beagly`) for its throwaway schema.
+  plus 13 in `devnet-init.e2e.test.ts` and 8 in `devnet-smoke.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
+  `postgres://beagly:beagly@localhost:54329/beagly`) for their throwaway schemas.
 
 Compute units measured on 12 Dec 2026, after the version / reserved fields (LiteSVM / surfnet):
 
