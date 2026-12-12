@@ -114,6 +114,7 @@ Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-onl
 | Card set 1, Practice | `DDR33YoKpTrAR4jyqnKPMstbo1jfpmBjoBrv9UP1s5yS`: 600 cards, depth 10, R6v1, 50:50, root `a6253c70…ad1f83d`, tx `4NeHJ1NM1wtUV2Xh4cJRSXx2hyqjrUcttT5X7hGMjxYbTdMt5vwkYgShViMChk5SLo4ksGG5oJkGwu9kbd9WhaBD` |
 | Card set 2, Royale | `FNPHCdBmsAciJuFPnwxLBJsgFA4GW9UDyRfYRjhL8VCV`: 400 cards, depth 9, R6v1, 50:50, root `feed455a…2d7b986`, tx `nug7cuoVCP18RhaGsG3dNPR5YNBbBLPGWMLjSvQtse2XYGKtRwqhK2qk6tvxL5HhiehTJZRvvHZjMn5Goe4LoFT` |
 | Card set 3, Quick | `CHmES9dsJr868ZGnBjKzCndG8E5YXrLfSkePSYKVyqUk`: 1,200 cards, depth 11, R6v1, 50:50, stake 1 tUSDC, root `0c2b7d78…3c73e64e`, tx `2ck3nRmpZpZsUW3qjpm3F8EA96jGkv6ad155gNFPMtwF75jVpMmRu3oCve83Rm2oK3yztsoUnrzaSuCMusCz1g7z` |
+| Card set 4, Practice (Daily Challenge only) | `EAARu1aeWGHyFfBdKez2fCjqUVTSwejNZjPxWKyfAJ58`: 100 cards, depth 7, R6v1, 50:50, root `688c92f1…7ce41954`, tx `4Zi9o7QhyVvhyiHWQZ11roZ5r918c3WmURHRMe2gP4RAFo1T9oQvri49KwBhB37bcjHS4vobRJsg2jrJXqthQYCv`. Never served or revealed by the Practice API |
 
 Txs: mint `RSsZNtR8GpA8kjDEj75YbQyMhDj4aPbaFMxd92QzFaq8C4wsjvHzTKRic1NmLyRCMTb1cRc7ny6mTtNfdnBD6Mh`,
 init `2vBmvkxdo6dQJ6YAckcaJGyWXMZ8FTpgyQQcHGtShvLYgNgJi628qXtMLNHmTsQLrhD61N8VkjT77eZZQbwuuxEy`,
