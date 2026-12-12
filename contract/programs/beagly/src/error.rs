@@ -86,4 +86,10 @@ pub enum BeaglyError {
     NotEnoughPlayers,
     #[msg("Round is not ready for this step yet")]
     RoundNotReady,
+    #[msg("Pick window has closed")]
+    PickWindowClosed,
+    #[msg("Player is not an alive member of this room")]
+    PlayerNotInRoom,
+    #[msg("Pick already committed this round")]
+    AlreadyCommitted,
 }

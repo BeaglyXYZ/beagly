@@ -203,4 +203,9 @@ pub mod beagly {
     pub fn royale_draw(ctx: Context<RoyaleDraw>) -> Result<()> {
         royale_draw_handler(ctx)
     }
+
+    /// Owner or session key: seals this round's pick.
+    pub fn royale_commit(ctx: Context<RoyaleCommit>, commitment: [u8; 32]) -> Result<()> {
+        royale_commit_handler(ctx, commitment)
+    }
 }

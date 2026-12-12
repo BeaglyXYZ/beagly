@@ -388,3 +388,40 @@ pub fn royale_draw_handler(ctx: Context<RoyaleDraw>) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- royale_commit ----
+
+#[derive(Accounts)]
+pub struct RoyaleCommit<'info> {
+    /// The player's owner wallet or session key.
+    pub signer: Signer<'info>,
+    #[account(seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump)]
+    pub room: Box<Account<'info, Room>>,
+}
+
+/// Seals a pick: `commitment = picks_hash(room.draw_id, player_account, side, salt)`.
+pub fn royale_commit_handler(ctx: Context<RoyaleCommit>, commitment: [u8; 32]) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let room = &mut ctx.accounts.room;
+    require!(
+        room.status == RoomStatus::Picking,
+        BeaglyError::WrongRoomStatus
+    );
+    require!(now < room.pick_deadline, BeaglyError::PickWindowClosed);
+    let i = room
+        .index_of(&ctx.accounts.player_account.key())
+        .ok_or(BeaglyError::PlayerNotInRoom)?;
+    require!(room.alive & (1 << i) != 0, BeaglyError::PlayerNotInRoom);
+    require!(
+        room.committed & (1 << i) == 0,
+        BeaglyError::AlreadyCommitted
+    );
+    ctx.accounts
+        .player_account
+        .check_signer(&ctx.accounts.signer.key(), now)?;
+    room.commits[i] = commitment;
+    room.committed |= 1 << i;
+    Ok(())
+}
