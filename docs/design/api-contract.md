@@ -29,3 +29,10 @@ note explains the rules behind it.
 - **Faucet (#57):** `POST /v1/faucet { wallet }` mints devnet tUSDC (creating the token account) and
   returns `FaucetResponse`; 429 `cooldown` also carries `nextClaimAt`. `GET /v1/faucet/status`
   says when the wallet can claim again (`null` = now).
+- **Rooms (#24):** `GET /v1/rooms` lists public rooms, `GET /v1/rooms/code/:code` finds a private
+  one, `GET /v1/rooms/:address` (and `/events`, SSE) gives `RoomState`. Every room tx is built by the
+  app with fee payer = `RelayInfo.relayer` and signed by the session key: `POST /v1/rooms/private`
+  (create + join, returns the code), `POST /v1/rooms/:address/join` (`code` for private rooms, then
+  cosigner = relayer), `POST /v1/rooms/:address/pick` (`royale_commit` plus `side` and `salt`; the
+  server reveals the pick after the window). The round's card stays at `/round`; its reveal opens once
+  the settle tx is confirmed.

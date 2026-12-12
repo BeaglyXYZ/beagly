@@ -164,7 +164,7 @@ signs it with the session key and leaves the relayer signature empty.
   503 `relayer_low_sol` below `RELAYER_MIN_SOL` (default 0.05). A predict is refused (503 `no_proof`)
   when its leaf is missing from `card_set_leaves`, so we never land a prediction we cannot settle.
   Counters are in memory (one process).
-- Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room worker (D4).
+- Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room service below.
 - Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering);
   `test/integration/relayer.test.ts` on an embedded Surfpool surfnet running
   `contract/target/deploy/beagly.so` (skipped without it; on a box without Anchor dump the devnet
@@ -196,6 +196,47 @@ fee and the ATA rent itself.
 - No SOL drip: the issue's optional item is not built; the error links the Solana faucet.
 - Tests: `test/integration/faucet.test.ts` (Surfpool: fresh ATA, cooldown, double click, IP limit,
   bad wallet, not devnet, no SOL), `src/faucet/ip.test.ts`, `pnpm --filter @beagly/backend load:faucet`.
+
+## Battle Royale rooms (`src/rooms/`, issue #24)
+
+Mounted with the relayer (same `RELAYER_SECRET_KEY`, which pays every room fee). The round worker
+runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packages/shared/src/api.ts`.
+
+| Route | Accepts | Then |
+| --- | --- | --- |
+| `GET /v1/rooms` | | public rooms not ended, from `game.rooms` |
+| `GET /v1/rooms/code/:code` | 6-char code (30 per IP per minute) | the private room's `RoomState` |
+| `GET /v1/rooms/:address` · `/events` | | `RoomState` from devnet (cached 1 s); SSE sends it on connect and on every change, `ping` every 15 s, ends with the room (≤ 8 streams per IP, 1,000 total, 2 h) |
+| `POST /v1/rooms/private { tx }` | `create_private_room` (id ≥ 2^63, payer = relayer, a published Royale set, start ≤ 60 min) + `join_room` of the same player, cosigner = relayer | the server makes the code; only `sha256(code)` is stored |
+| `POST /v1/rooms/:address/join { tx, code? }` | `join_room`; private: right code and cosigner = relayer; public: no cosigner | `players`, `room_players` |
+| `POST /v1/rooms/:address/pick { tx, side, salt }` | `royale_commit` whose commitment = `royaleCommitment(drawId, playerAccount, side, salt)` | stores side + salt in `room_picks`, lands the commit; the worker reveals it |
+
+- **Validation** is the relayer's (`decodeRelayTx` + `matchInstructions`): every instruction rebuilt
+  with Codama and byte-equal, signer = owner or session key of the account (checked before the
+  per-player limit), sigVerify simulation. Against rent drain: one waiting private room per player,
+  `ROOMS_PRIVATE_MAX_OPEN` (50) in total, creator must join (entry from balance).
+- **Worker** (`worker.ts`, tick `ROOMS_TICK_MS`): for every room in `game.rooms` with `closed_at`
+  null it reads the `Room` and the Clock sysvar and takes one step from `step.ts` (pure, mirrors the
+  program): start or cancel at the start time; draw after the seed slot; reveal the picks it holds once
+  the pick window closes or every alive player committed; settle with the proof from
+  `card_set_leaves`; cancel when stuck; claim for every player; `close_room` (rent to its payer).
+  Rooms not in `game.rooms` (e.g. `devnet:smoke`) are left alone.
+- **Settle and the reveal gate**: the settle tx is signed first and its signature written to
+  `room_rounds` as `pending`; once the room's round has moved on and that signature is confirmed, one
+  DB transaction writes `revealed_leaves`, `predictions` (alive players with a revealed pick) and
+  `room_players.eliminated_round`, and marks the round `confirmed`. Finished rooms set
+  `room_players.payout` (share or 0), cancelled rooms the refunded entry. Every step is derived from
+  chain state + DB, so a restart resumes; every tx is logged as `rooms <room> <step>: <signature>`.
+- **Schedule**: with `SCHEDULER_SECRET_KEY` (an admin in `Config.admins`, not the relayer), one upcoming
+  public room per entry in `ROOMS_SCHEDULE_ENTRIES` (tUSDC, default 1) every `ROOMS_SCHEDULE_MINUTES`
+  (10), within `RoyaleSettings` (allowed entries, lead) and at least 5 minutes ahead; room id =
+  `start_ts × 4 + entry index`. The scheduler pays the rent and gets it back on close. Not an admin =
+  scheduling off (logged).
+- Tests: `src/rooms/{step,schedule}.test.ts`; `test/integration/rooms.test.ts` (Surfpool: schedule,
+  private code, attacks, a full room with a worker restart, reveal gate, refunds, SSE);
+  `pnpm --filter @beagly/backend load:rooms`; devnet proof `test/devnet/rooms.devnet.ts [--public | --drain]`
+  (3 throwaway players, the relayer pays, cashes out at the end; dataset read-only via
+  `DATASET_DATABASE_URL`, game rows in a throwaway schema).
 
 ## Live recorder (`src/live/`, issue #15)
 
