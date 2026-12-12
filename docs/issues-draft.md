@@ -123,7 +123,7 @@ Waktu dan aturan room diatur admin, bukan pemain.
 - [ ] Settle di 7 lalu 30 hari; kartu Live "menunggu hasil" sampai settle
 
 ### A13. `feat(data): card sets and commitment` [P0]
-- [ ] Set Practice, Quick, dan Royale terpisah; deck 60 RUG : 40 RUN, rata per venue dan minggu
+- [ ] Set Practice, Quick, dan Royale terpisah; deck 50:50 dengan aturan R6v1 (7 hari, lihat `research/horizon-study.md`), rata per venue dan minggu
 - [ ] Salt per leaf dari HMAC `SALT_MASTER_KEY`; Merkle tree memakai `@beagly/shared`; publish lewat `@beagly/client`
 
 ### A14. `feat(data): Detective hints without an LLM` [P1]
