@@ -91,7 +91,7 @@ pub fn withdraw_house_handler(ctx: Context<WithdrawHouse>, amount: u64) -> Resul
         .accounts
         .house_token
         .amount
-        .saturating_sub(ctx.accounts.house.reserved);
+        .saturating_sub(ctx.accounts.house.reserved_liability);
     require!(amount <= free, BeaglyError::InsufficientHouseFunds);
     let a = &ctx.accounts;
     transfer_from_program(
@@ -310,11 +310,15 @@ pub fn quick_predict_handler(ctx: Context<QuickPredict>, card_index: u8, side: u
     )?;
     let profit = payout.saturating_sub(stake);
     let h = &mut ctx.accounts.house;
-    let free = ctx.accounts.house_token.amount.saturating_sub(h.reserved);
+    let free = ctx
+        .accounts
+        .house_token
+        .amount
+        .saturating_sub(h.reserved_liability);
     let cap = (free as u128) * (params.max_liability_bps as u128) / (BPS as u128);
     require!((profit as u128) <= cap, BeaglyError::LiabilityCapExceeded);
-    h.reserved = h
-        .reserved
+    h.reserved_liability = h
+        .reserved_liability
         .checked_add(profit)
         .ok_or(BeaglyError::MathOverflow)?;
     h.predictions = h
@@ -390,7 +394,7 @@ fn resolve(a: &mut QuickResolve, i: usize, right: bool, timeout: bool) -> Result
     let profit = payout.saturating_sub(stake);
     d.settled_mask |= 1 << i;
     let h = &mut a.house;
-    h.reserved = h.reserved.saturating_sub(profit);
+    h.reserved_liability = h.reserved_liability.saturating_sub(profit);
     let bump = a.config.bump;
     let cfg = a.config.to_account_info();
     if right {

@@ -52,7 +52,7 @@ export function getHouseVaultDiscriminatorBytes(): ReadonlyUint8Array {
 export type HouseVault = {
   discriminator: ReadonlyUint8Array;
   /** Sum of the house's possible payouts (profit part) on predictions not yet settled. */
-  reserved: bigint;
+  reservedLiability: bigint;
   /** Tokens admins put in through `fund_house`. */
   totalFunded: bigint;
   /** Tokens the authority took out through `withdraw_house`. */
@@ -72,7 +72,7 @@ export type HouseVault = {
 
 export type HouseVaultArgs = {
   /** Sum of the house's possible payouts (profit part) on predictions not yet settled. */
-  reserved: number | bigint;
+  reservedLiability: number | bigint;
   /** Tokens admins put in through `fund_house`. */
   totalFunded: number | bigint;
   /** Tokens the authority took out through `withdraw_house`. */
@@ -95,7 +95,7 @@ export function getHouseVaultEncoder(): FixedSizeEncoder<HouseVaultArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
-      ["reserved", getU64Encoder()],
+      ["reservedLiability", getU64Encoder()],
       ["totalFunded", getU64Encoder()],
       ["totalWithdrawn", getU64Encoder()],
       ["totalWon", getU64Encoder()],
@@ -115,7 +115,7 @@ export function getHouseVaultEncoder(): FixedSizeEncoder<HouseVaultArgs> {
 export function getHouseVaultDecoder(): FixedSizeDecoder<HouseVault> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-    ["reserved", getU64Decoder()],
+    ["reservedLiability", getU64Decoder()],
     ["totalFunded", getU64Decoder()],
     ["totalWithdrawn", getU64Decoder()],
     ["totalWon", getU64Decoder()],

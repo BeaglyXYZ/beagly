@@ -47,7 +47,7 @@ Contoh dengan stake 10 tUSDC:
 
 ### Menjaga vault tetap sanggup bayar
 
-- `reserved` = total kemungkinan pembayaran untuk prediksi yang belum settle. Karena Quick settle dalam transaksi yang
+- `reserved_liability` = total kemungkinan pembayaran untuk prediksi yang belum settle. Karena Quick settle dalam transaksi yang
   sama, nilainya hampir selalu 0. Tetap dicatat untuk kasus reveal yang tertunda.
 - Prediksi ditolak kalau `stake × (m_s − 1) > 1% × (saldo vault − reserved)`.
 - Batas per pemain per hari, misalnya 500 tUSDC (configurable).
@@ -178,7 +178,7 @@ prediksi saat kartunya habis.
 | `Config` | authority, daftar admin, relayer, mint tUSDC, `h`, `f`, batas, pause per mode |
 | `RoyaleSettings` | `pick_time`, `rounds_max`, entry yang diizinkan, `max_players`, fee, jendela pendaftaran (diatur admin) |
 | `CardSet` | `merkle_root`, `kind` (Practice / Quick / Royale), `p_RUG`, jumlah leaf, bitmap `used` |
-| `HouseVault` | ATA tUSDC milik PDA, `reserved`, statistik PnL |
+| `HouseVault` | ATA tUSDC milik PDA, `reserved_liability`, statistik PnL |
 | `PlayerAccount` | `balance`, `session_key`, `session_expiry`, `session_limit`, `session_spent` |
 | `QuickDeal` | kartu yang sudah di-deal untuk pemain dan statusnya |
 | `Room` | kode hash (privat), entry, pemain (≤ 16), bitmap hidup, putaran, kartu sekarang, deadline, pot |
@@ -212,7 +212,7 @@ Hal yang diperjelas saat program dibuat. Kode: `contract/programs/beagly`, catat
   scroll. Deal kedaluwarsa setelah `quick_deal_ttl_secs` (60 detik–24 jam, diatur admin). Kartu yang tidak diprediksi
   sebelum itu dilewati untuk selamanya: tetap `used`, tidak punya `claim_timeout`, dan tidak memindahkan uang.
 - **Quick, tidak ada bocoran.** `quick_settle` hanya menerima kartu yang sudah diprediksi, jadi hasil kartu Quick tidak
-  pernah terbuka sebelum ada yang memasang prediksi. `reserved` hanya mencatat bagian untung (stake sudah ada di pool).
+  pernah terbuka sebelum ada yang memasang prediksi. `reserved_liability` hanya mencatat bagian untung (stake sudah ada di pool).
   `claim_timeout` membayar prediksi seolah benar.
 - **Battle Royale, `RoomPick` dilebur ke `Room`.** Commit disimpan di `Room.commits[16]` dengan bitmap
   `committed`/`revealed`, jadi tidak ada akun per pemain per putaran yang harus dibuat dan ditutup. Commitment =

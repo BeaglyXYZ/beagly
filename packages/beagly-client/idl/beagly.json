@@ -4123,7 +4123,7 @@
         "kind": "struct",
         "fields": [
           {
-            "name": "reserved",
+            "name": "reserved_liability",
             "docs": [
               "Sum of the house's possible payouts (profit part) on predictions not yet settled."
             ],

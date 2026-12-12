@@ -18,7 +18,7 @@ fn init_config_sets_authority_mint_and_token_accounts() {
     assert_eq!(c.paused, 0);
     assert_eq!(c.admin_count, 0);
     assert_eq!(env.token_balance(&pool_token_pda()), 0);
-    assert_eq!(env.house().reserved, 0);
+    assert_eq!(env.house().reserved_liability, 0);
 }
 
 #[test]

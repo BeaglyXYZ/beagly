@@ -88,7 +88,7 @@ impl Config {
 #[derive(InitSpace)]
 pub struct HouseVault {
     /// Sum of the house's possible payouts (profit part) on predictions not yet settled.
-    pub reserved: u64,
+    pub reserved_liability: u64,
     /// Tokens admins put in through `fund_house`.
     pub total_funded: u64,
     /// Tokens the authority took out through `withdraw_house`.
