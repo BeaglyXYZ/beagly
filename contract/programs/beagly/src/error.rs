@@ -92,4 +92,12 @@ pub enum BeaglyError {
     PlayerNotInRoom,
     #[msg("Pick already committed this round")]
     AlreadyCommitted,
+    #[msg("No committed pick to reveal")]
+    NotCommitted,
+    #[msg("Pick already revealed")]
+    AlreadyRevealed,
+    #[msg("Pick reveal window is not open")]
+    RevealNotOpen,
+    #[msg("Revealed pick does not match its commitment")]
+    PickHashMismatch,
 }

@@ -208,4 +208,14 @@ pub mod beagly {
     pub fn royale_commit(ctx: Context<RoyaleCommit>, commitment: [u8; 32]) -> Result<()> {
         royale_commit_handler(ctx, commitment)
     }
+
+    /// Permissionless: opens a sealed pick.
+    pub fn royale_reveal_pick(
+        ctx: Context<RoyaleRevealPick>,
+        index: u8,
+        side: u8,
+        salt: [u8; 32],
+    ) -> Result<()> {
+        royale_reveal_pick_handler(ctx, index, side, salt)
+    }
 }

@@ -425,3 +425,63 @@ pub fn royale_commit_handler(ctx: Context<RoyaleCommit>, commitment: [u8; 32]) -
     room.committed |= 1 << i;
     Ok(())
 }
+
+// ---- royale_reveal_pick ----
+
+#[event]
+pub struct PickRevealed {
+    pub room_id: u64,
+    pub round: u8,
+    pub index: u8,
+    pub side: u8,
+}
+
+#[derive(Accounts)]
+pub struct RoyaleRevealPick<'info> {
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump)]
+    pub room: Box<Account<'info, Room>>,
+}
+
+/// Permissionless (the player, or the relayer holding the salt): opens a sealed pick once the
+/// pick window closed or every alive player committed.
+pub fn royale_reveal_pick_handler(
+    ctx: Context<RoyaleRevealPick>,
+    index: u8,
+    side: u8,
+    salt: [u8; 32],
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let room = &mut ctx.accounts.room;
+    require!(
+        room.status == RoomStatus::Picking,
+        BeaglyError::WrongRoomStatus
+    );
+    let i = index as usize;
+    require!(i < room.player_count as usize, BeaglyError::PlayerNotInRoom);
+    require!(room.committed & (1 << i) != 0, BeaglyError::NotCommitted);
+    require!(room.revealed & (1 << i) == 0, BeaglyError::AlreadyRevealed);
+    let all_in = room.committed & room.alive == room.alive;
+    require!(
+        (now >= room.pick_deadline || all_in) && now < room.reveal_deadline,
+        BeaglyError::RevealNotOpen
+    );
+    require!(side <= SIDE_RUG, BeaglyError::InvalidOutcome);
+    let h = hashing::picks_hash(
+        room.draw_id,
+        &room.players[i].to_bytes(),
+        side as u16,
+        &salt,
+    );
+    require!(h == room.commits[i], BeaglyError::PickHashMismatch);
+    room.revealed |= 1 << i;
+    if side == SIDE_RUG {
+        room.picks |= 1 << i;
+    }
+    emit!(PickRevealed {
+        room_id: room.room_id,
+        round: room.round,
+        index,
+        side,
+    });
+    Ok(())
+}
