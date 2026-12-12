@@ -7,7 +7,9 @@ use anchor_lang::{
     AccountDeserialize, InstructionData, ToAccountMetas,
 };
 use anchor_spl::token::spl_token;
-pub use beagly::state::{CardSet, CardSetKind, PlayerAccount, QuickDeal};
+pub use beagly::state::{
+    CardSet, CardSetKind, PlayerAccount, QuickDeal, Room, RoomStatus, RoyaleParams,
+};
 use beagly::{constants::*, state::*};
 use litesvm::{
     types::{FailedTransactionMetadata, TransactionMetadata},
@@ -918,4 +920,338 @@ impl Env {
 pub fn tx_size(ixs: &[Instruction], payer: &Pubkey, signers: usize) -> usize {
     let msg = Message::new(ixs, Some(payer));
     1 + 64 * signers + msg.serialize().len()
+}
+
+// ---- Battle Royale ----
+
+pub fn default_royale_params() -> RoyaleParams {
+    RoyaleParams {
+        pick_time_secs: 15,
+        reveal_time_secs: 15,
+        rounds_max: 3,
+        allowed_entries: [5 * USDC, 10 * USDC, 0, 0],
+        max_players: 4,
+        fee_bps: 200,
+        min_lead_secs: 0,
+        max_lead_secs: 3600,
+        stuck_timeout_secs: 300,
+    }
+}
+
+/// How a player behaves in one round.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Pick {
+    Right,
+    Wrong,
+    /// Never commits.
+    Skip,
+    /// Commits the right side but never reveals.
+    Hide,
+}
+
+pub fn pick_salt(room_id: u64, round: u8, index: usize) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[b"pick-salt", &room_id.to_le_bytes(), &[round, index as u8]])
+        .to_bytes()
+}
+
+impl Env {
+    pub fn set_royale_settings_ix(&self, admin: &Pubkey, params: RoyaleParams) -> Instruction {
+        ix(
+            beagly::accounts::SetRoyaleSettings {
+                admin: *admin,
+                config: config_pda(),
+                royale_settings: royale_settings_pda(),
+                system_program: SYSTEM_ID,
+            },
+            beagly::instruction::SetRoyaleSettings { params },
+        )
+    }
+
+    pub fn set_royale_settings(&mut self, params: RoyaleParams) {
+        let auth = self.authority.insecure_clone();
+        let i = self.set_royale_settings_ix(&auth.pubkey(), params);
+        ok(self.send(&[i], &auth, &[]));
+    }
+
+    pub fn schedule_room_ix(
+        &self,
+        admin: &Pubkey,
+        room_id: u64,
+        set_id: u32,
+        entry: u64,
+        start_ts: i64,
+        private: bool,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::ScheduleRoom {
+                admin: *admin,
+                config: config_pda(),
+                royale_settings: royale_settings_pda(),
+                card_set: card_set_pda(set_id),
+                room: room_pda(room_id),
+                system_program: SYSTEM_ID,
+            },
+            beagly::instruction::ScheduleRoom {
+                room_id,
+                entry,
+                start_ts,
+                private,
+            },
+        )
+    }
+
+    pub fn schedule_room(
+        &mut self,
+        room_id: u64,
+        set_id: u32,
+        entry: u64,
+        start_ts: i64,
+        private: bool,
+    ) {
+        let auth = self.authority.insecure_clone();
+        let i = self.schedule_room_ix(&auth.pubkey(), room_id, set_id, entry, start_ts, private);
+        ok(self.send(&[i], &auth, &[]));
+    }
+
+    pub fn create_private_room_ix(
+        &self,
+        signer: &Pubkey,
+        p: &Player,
+        room_id: u64,
+        set_id: u32,
+        entry: u64,
+        start_ts: i64,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::CreatePrivateRoom {
+                signer: *signer,
+                payer: self.relayer.pubkey(),
+                config: config_pda(),
+                royale_settings: royale_settings_pda(),
+                player_account: p.account(),
+                card_set: card_set_pda(set_id),
+                room: room_pda(room_id),
+                system_program: SYSTEM_ID,
+            },
+            beagly::instruction::CreatePrivateRoom {
+                room_id,
+                entry,
+                start_ts,
+            },
+        )
+    }
+
+    pub fn join_ix(
+        &self,
+        signer: &Pubkey,
+        p: &Player,
+        room_id: u64,
+        cosigner: Option<Pubkey>,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::JoinRoom {
+                signer: *signer,
+                config: config_pda(),
+                player_account: p.account(),
+                room: room_pda(room_id),
+                cosigner,
+            },
+            beagly::instruction::JoinRoom {},
+        )
+    }
+
+    /// Session key joins, relayer pays (and co-signs, which private rooms need).
+    pub fn join(&mut self, p: &Player, room_id: u64) -> TxResult {
+        let relayer = self.relayer.insecure_clone();
+        let i = self.join_ix(&p.session.pubkey(), p, room_id, Some(relayer.pubkey()));
+        self.send(&[i], &relayer, &[&p.session])
+    }
+
+    pub fn start_room_ix(&self, room_id: u64, set_id: u32) -> Instruction {
+        ix(
+            beagly::accounts::StartRoom {
+                room: room_pda(room_id),
+                card_set: card_set_pda(set_id),
+            },
+            beagly::instruction::StartRoom {},
+        )
+    }
+
+    pub fn royale_draw_ix(&self, room_id: u64, set_id: u32) -> Instruction {
+        ix(
+            beagly::accounts::RoyaleDraw {
+                room: room_pda(room_id),
+                card_set: card_set_pda(set_id),
+                slot_hashes: SLOT_HASHES_ID,
+            },
+            beagly::instruction::RoyaleDraw {},
+        )
+    }
+
+    pub fn commit_ix(
+        &self,
+        signer: &Pubkey,
+        p: &Player,
+        room_id: u64,
+        commitment: [u8; 32],
+    ) -> Instruction {
+        ix(
+            beagly::accounts::RoyaleCommit {
+                signer: *signer,
+                player_account: p.account(),
+                room: room_pda(room_id),
+            },
+            beagly::instruction::RoyaleCommit { commitment },
+        )
+    }
+
+    pub fn reveal_pick_ix(&self, room_id: u64, index: u8, side: u8, salt: [u8; 32]) -> Instruction {
+        ix(
+            beagly::accounts::RoyaleRevealPick {
+                room: room_pda(room_id),
+            },
+            beagly::instruction::RoyaleRevealPick { index, side, salt },
+        )
+    }
+
+    pub fn settle_round_ix(&self, room_id: u64, set_id: u32, r: &CardReveal) -> Instruction {
+        ix(
+            beagly::accounts::RoyaleSettleRound {
+                config: config_pda(),
+                house: house_pda(),
+                room: room_pda(room_id),
+                card_set: card_set_pda(set_id),
+                mint: self.mint,
+                pool_token: pool_token_pda(),
+                house_token: house_token_pda(),
+                token_program: spl_token::ID,
+            },
+            beagly::instruction::RoyaleSettleRound {
+                outcome: r.outcome,
+                meta_hash: r.meta_hash,
+                salt: r.salt,
+                proof: r.proof.clone(),
+            },
+        )
+    }
+
+    pub fn cancel_room_ix(&self, room_id: u64) -> Instruction {
+        ix(
+            beagly::accounts::CancelRoom {
+                room: room_pda(room_id),
+            },
+            beagly::instruction::CancelRoom {},
+        )
+    }
+
+    pub fn claim_ix(&self, room_id: u64, player_account: &Pubkey) -> Instruction {
+        ix(
+            beagly::accounts::RoyaleClaim {
+                room: room_pda(room_id),
+                player_account: *player_account,
+            },
+            beagly::instruction::RoyaleClaim {},
+        )
+    }
+
+    pub fn close_room_ix(&self, room_id: u64, rent_payer: &Pubkey) -> Instruction {
+        ix(
+            beagly::accounts::CloseRoom {
+                room: room_pda(room_id),
+                rent_payer: *rent_payer,
+            },
+            beagly::instruction::CloseRoom {},
+        )
+    }
+
+    pub fn room(&self, room_id: u64) -> Room {
+        self.fetch(&room_pda(room_id))
+    }
+
+    /// Relayer sends a permissionless instruction.
+    pub fn crank(&mut self, i: Instruction) -> TxResult {
+        let relayer = self.relayer.insecure_clone();
+        self.send(&[i], &relayer, &[])
+    }
+
+    /// Starts room `room_id` (jumping to its start time) and runs until the first card is drawn.
+    pub fn start_and_draw(&mut self, room_id: u64, set_id: u32) {
+        let start = self.room(room_id).start_ts;
+        if self.now() < start {
+            self.set_time(start);
+        }
+        ok(self.crank(self.start_room_ix(room_id, set_id)));
+        self.advance_slots(2);
+        ok(self.crank(self.royale_draw_ix(room_id, set_id)));
+    }
+
+    /// Plays the current round: commits, reveals and settles following `picks` (one per player,
+    /// eliminated players ignored). Draws the next card afterwards if the room continues.
+    pub fn play_round(
+        &mut self,
+        room_id: u64,
+        set: &TestSet,
+        players: &[&Player],
+        picks: &[Pick],
+    ) -> TransactionMetadata {
+        let room = self.room(room_id);
+        assert_eq!(room.status, RoomStatus::Picking);
+        let truth = set.outcomes[room.card as usize];
+        let relayer = self.relayer.insecure_clone();
+        let mut sides = vec![None; players.len()];
+        for (i, p) in players.iter().enumerate() {
+            if room.alive & (1 << i) == 0 || picks[i] == Pick::Skip {
+                continue;
+            }
+            let side = if picks[i] == Pick::Wrong {
+                truth ^ 1
+            } else {
+                truth
+            };
+            let salt = pick_salt(room_id, room.round, i);
+            let c = beagly::hashing::picks_hash(
+                room.draw_id,
+                &room.players[i].to_bytes(),
+                side as u16,
+                &salt,
+            );
+            let ix = self.commit_ix(&p.session.pubkey(), p, room_id, c);
+            ok(self.send(&[ix], &relayer, &[&p.session]));
+            sides[i] = Some((side, salt));
+        }
+        let room = self.room(room_id);
+        if room.committed & room.alive != room.alive {
+            self.set_time(room.pick_deadline);
+        }
+        let mut hidden = false;
+        for i in 0..players.len() {
+            if let Some((side, salt)) = sides[i] {
+                if picks[i] == Pick::Hide {
+                    hidden = true;
+                    continue;
+                }
+                ok(self.crank(self.reveal_pick_ix(room_id, i as u8, side, salt)));
+            }
+        }
+        if hidden {
+            self.set_time(room.reveal_deadline);
+        }
+        let m = ok(self.crank(self.settle_round_ix(room_id, set.set_id, &set.reveal(room.card))));
+        if self.room(room_id).status == RoomStatus::AwaitingDraw {
+            self.advance_slots(2);
+            ok(self.crank(self.royale_draw_ix(room_id, set.set_id)));
+        }
+        m
+    }
+
+    pub fn claim_all(&mut self, room_id: u64, players: &[&Player]) -> Vec<u64> {
+        players
+            .iter()
+            .map(|p| {
+                let before = self.player_account(p).balance;
+                ok(self.crank(self.claim_ix(room_id, &p.account())));
+                self.player_account(p).balance - before
+            })
+            .collect()
+    }
 }
