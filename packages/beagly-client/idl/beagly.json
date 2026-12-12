@@ -4,37 +4,5182 @@
     "name": "beagly",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "Beagly: commit-reveal rounds, signed picks and parimutuel pools"
+    "description": "Beagly: RUG/RUN prediction game (Practice, Quick, Battle Royale)"
   },
   "instructions": [
     {
-      "name": "initialize",
+      "name": "add_admin",
       "discriminator": [
-        175,
-        175,
-        109,
-        31,
-        13,
+        177,
+        236,
+        33,
+        205,
+        124,
         152,
-        155,
+        55,
+        186
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "admin",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "cancel_room",
+      "docs": [
+        "Permissionless: cancels an under-filled or stuck room; entries become refundable."
+      ],
+      "discriminator": [
+        91,
+        107,
+        215,
+        178,
+        200,
+        224,
+        241,
         237
       ],
-      "accounts": [],
+      "accounts": [
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        }
+      ],
       "args": []
+    },
+    {
+      "name": "close_player_account",
+      "discriminator": [
+        244,
+        181,
+        162,
+        146,
+        184,
+        133,
+        216,
+        95
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "player_account"
+          ]
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_payer",
+          "writable": true,
+          "relations": [
+            "player_account"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_quick_deal",
+      "discriminator": [
+        255,
+        144,
+        165,
+        104,
+        19,
+        162,
+        75,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The owner or its session key."
+          ],
+          "signer": true
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          },
+          "relations": [
+            "quick_deal"
+          ]
+        },
+        {
+          "name": "quick_deal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  105,
+                  99,
+                  107,
+                  95,
+                  100,
+                  101,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account"
+              },
+              {
+                "kind": "account",
+                "path": "quick_deal.seq",
+                "account": "QuickDeal"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_payer",
+          "writable": true,
+          "relations": [
+            "quick_deal"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_room",
+      "discriminator": [
+        152,
+        197,
+        88,
+        192,
+        98,
+        197,
+        51,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_payer",
+          "writable": true,
+          "relations": [
+            "room"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_private_room",
+      "docs": [
+        "A player creates a private room (joins need the relayer's co-signature)."
+      ],
+      "discriminator": [
+        99,
+        37,
+        104,
+        97,
+        27,
+        140,
+        254,
+        8
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The player's owner wallet or session key."
+          ],
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "Pays the room's rent (the relayer)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "royale_settings",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  121,
+                  97,
+                  108,
+                  101,
+                  95,
+                  115,
+                  101,
+                  116,
+                  116,
+                  105,
+                  110,
+                  103,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  114,
+                  100,
+                  95,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card_set.set_id",
+                "account": "CardSet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "room_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "room_id",
+          "type": "u64"
+        },
+        {
+          "name": "entry",
+          "type": "u64"
+        },
+        {
+          "name": "start_ts",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "deposit",
+      "docs": [
+        "Moves tokens into the program and credits the internal balance. Creates the player",
+        "account on first use (rent paid by `payer`, usually the relayer)."
+      ],
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "Pays the player account's rent on first deposit (the relayer, or the owner)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "owner_token",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "fund_house",
+      "docs": [
+        "Admin moves tokens into the house vault."
+      ],
+      "discriminator": [
+        175,
+        231,
+        49,
+        44,
+        144,
+        102,
+        41,
+        69
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "admin_token",
+          "writable": true
+        },
+        {
+          "name": "house_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "init_config",
+      "discriminator": [
+        23,
+        235,
+        115,
+        232,
+        168,
+        96,
+        1,
+        231
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "docs": [
+            "Must be the program's upgrade authority, so nobody can front-run initialization."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  116,
+                  111,
+                  107,
+                  101,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house_token",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101,
+                  95,
+                  116,
+                  111,
+                  107,
+                  101,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program",
+          "address": "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "relayer",
+          "type": "pubkey"
+        },
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "ConfigParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "join_room",
+      "docs": [
+        "Joins before the start time; the entry comes from the internal balance."
+      ],
+      "discriminator": [
+        95,
+        232,
+        188,
+        81,
+        124,
+        130,
+        78,
+        139
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The player's owner wallet or session key."
+          ],
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cosigner",
+          "docs": [
+            "Private rooms: the relayer, after it checked the room code."
+          ],
+          "signer": true,
+          "optional": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "publish_card_set",
+      "discriminator": [
+        37,
+        22,
+        237,
+        186,
+        92,
+        179,
+        158,
+        77
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  114,
+                  100,
+                  95,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "args.set_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "PublishCardSetArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "quick_claim_timeout",
+      "docs": [
+        "Permissionless: pays a prediction as right when no reveal arrived in time."
+      ],
+      "discriminator": [
+        135,
+        101,
+        167,
+        129,
+        160,
+        117,
+        173,
+        67
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          },
+          "relations": [
+            "quick_deal"
+          ]
+        },
+        {
+          "name": "quick_deal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  105,
+                  99,
+                  107,
+                  95,
+                  100,
+                  101,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account"
+              },
+              {
+                "kind": "account",
+                "path": "quick_deal.seq",
+                "account": "QuickDeal"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "relations": [
+            "quick_deal"
+          ]
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "house_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "card_index",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "quick_draw",
+      "docs": [
+        "Permissionless: draws the requested deal from SlotHashes."
+      ],
+      "discriminator": [
+        154,
+        9,
+        167,
+        174,
+        203,
+        7,
+        41,
+        42
+      ],
+      "accounts": [
+        {
+          "name": "quick_deal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  105,
+                  99,
+                  107,
+                  95,
+                  100,
+                  101,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "quick_deal.player_account",
+                "account": "QuickDeal"
+              },
+              {
+                "kind": "account",
+                "path": "quick_deal.seq",
+                "account": "QuickDeal"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "writable": true,
+          "relations": [
+            "quick_deal"
+          ]
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "quick_predict",
+      "docs": [
+        "Predicts RUG or RUN on one dealt card with a stake from the internal balance."
+      ],
+      "discriminator": [
+        115,
+        202,
+        168,
+        11,
+        60,
+        13,
+        64,
+        65
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The owner or its session key."
+          ],
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house_token",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          },
+          "relations": [
+            "quick_deal"
+          ]
+        },
+        {
+          "name": "quick_deal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  105,
+                  99,
+                  107,
+                  95,
+                  100,
+                  101,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account"
+              },
+              {
+                "kind": "account",
+                "path": "quick_deal.seq",
+                "account": "QuickDeal"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "relations": [
+            "quick_deal"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "card_index",
+          "type": "u8"
+        },
+        {
+          "name": "side",
+          "type": "u8"
+        },
+        {
+          "name": "stake",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "quick_request_deal",
+      "docs": [
+        "Requests a deal of `DEAL_SIZE` Quick cards (owner or session key); `quick_draw` deals it."
+      ],
+      "discriminator": [
+        217,
+        90,
+        36,
+        32,
+        101,
+        182,
+        31,
+        200
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The owner or its session key."
+          ],
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "Pays the deal's rent (the relayer)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  114,
+                  100,
+                  95,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card_set.set_id",
+                "account": "CardSet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "quick_deal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  105,
+                  99,
+                  107,
+                  95,
+                  100,
+                  101,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account"
+              },
+              {
+                "kind": "account",
+                "path": "player_account.deal_seq",
+                "account": "PlayerAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "quick_settle",
+      "docs": [
+        "Permissionless: reveals a predicted card with its Merkle proof and settles it."
+      ],
+      "discriminator": [
+        148,
+        243,
+        145,
+        60,
+        14,
+        64,
+        198,
+        193
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          },
+          "relations": [
+            "quick_deal"
+          ]
+        },
+        {
+          "name": "quick_deal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  105,
+                  99,
+                  107,
+                  95,
+                  100,
+                  101,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account"
+              },
+              {
+                "kind": "account",
+                "path": "quick_deal.seq",
+                "account": "QuickDeal"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "relations": [
+            "quick_deal"
+          ]
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "house_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "card_index",
+          "type": "u8"
+        },
+        {
+          "name": "outcome",
+          "type": "u8"
+        },
+        {
+          "name": "meta_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "salt",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove_admin",
+      "discriminator": [
+        74,
+        202,
+        71,
+        106,
+        252,
+        31,
+        72,
+        183
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "admin",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "reveal_card",
+      "docs": [
+        "Proves a Practice card's outcome against its set root. Practice cards are reusable."
+      ],
+      "discriminator": [
+        152,
+        230,
+        28,
+        32,
+        204,
+        156,
+        215,
+        35
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  114,
+                  100,
+                  95,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card_set.set_id",
+                "account": "CardSet"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "leaf_index",
+          "type": "u32"
+        },
+        {
+          "name": "outcome",
+          "type": "u8"
+        },
+        {
+          "name": "meta_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "salt",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "revoke_session",
+      "discriminator": [
+        86,
+        92,
+        198,
+        120,
+        144,
+        2,
+        7,
+        194
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "player_account"
+          ]
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "royale_claim",
+      "docs": [
+        "Permissionless: credits a player's share or refund."
+      ],
+      "discriminator": [
+        49,
+        177,
+        201,
+        80,
+        46,
+        214,
+        199,
+        127
+      ],
+      "accounts": [
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "royale_commit",
+      "docs": [
+        "Owner or session key: seals this round's pick."
+      ],
+      "discriminator": [
+        209,
+        72,
+        20,
+        214,
+        137,
+        67,
+        129,
+        181
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The player's owner wallet or session key."
+          ],
+          "signer": true
+        },
+        {
+          "name": "player_account",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player_account.owner",
+                "account": "PlayerAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "commitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "royale_draw",
+      "docs": [
+        "Permissionless: draws the round's card from SlotHashes and opens the pick window."
+      ],
+      "discriminator": [
+        170,
+        116,
+        243,
+        180,
+        173,
+        184,
+        236,
+        208
+      ],
+      "accounts": [
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "writable": true,
+          "relations": [
+            "room"
+          ]
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "royale_reveal_pick",
+      "docs": [
+        "Permissionless: opens a sealed pick."
+      ],
+      "discriminator": [
+        124,
+        249,
+        122,
+        96,
+        18,
+        113,
+        27,
+        222
+      ],
+      "accounts": [
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "index",
+          "type": "u8"
+        },
+        {
+          "name": "side",
+          "type": "u8"
+        },
+        {
+          "name": "salt",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "royale_settle_round",
+      "docs": [
+        "Permissionless: reveals the card, eliminates wrong players, finishes or queues the next round."
+      ],
+      "discriminator": [
+        56,
+        27,
+        72,
+        255,
+        119,
+        56,
+        160,
+        140
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "writable": true,
+          "relations": [
+            "room"
+          ]
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "house_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "outcome",
+          "type": "u8"
+        },
+        {
+          "name": "meta_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "salt",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "schedule_room",
+      "docs": [
+        "Admin: schedules a room with a start time."
+      ],
+      "discriminator": [
+        236,
+        236,
+        224,
+        11,
+        234,
+        177,
+        184,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "royale_settings",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  121,
+                  97,
+                  108,
+                  101,
+                  95,
+                  115,
+                  101,
+                  116,
+                  116,
+                  105,
+                  110,
+                  103,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  114,
+                  100,
+                  95,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card_set.set_id",
+                "account": "CardSet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "room_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "room_id",
+          "type": "u64"
+        },
+        {
+          "name": "entry",
+          "type": "u64"
+        },
+        {
+          "name": "start_ts",
+          "type": "i64"
+        },
+        {
+          "name": "private",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_pause",
+      "discriminator": [
+        63,
+        32,
+        154,
+        2,
+        56,
+        103,
+        79,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "set_relayer",
+      "discriminator": [
+        23,
+        243,
+        33,
+        88,
+        110,
+        84,
+        196,
+        37
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "relayer",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_royale_settings",
+      "docs": [
+        "Admin: rules every new room copies."
+      ],
+      "discriminator": [
+        87,
+        70,
+        249,
+        69,
+        205,
+        251,
+        139,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "royale_settings",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  121,
+                  97,
+                  108,
+                  101,
+                  95,
+                  115,
+                  101,
+                  116,
+                  116,
+                  105,
+                  110,
+                  103,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "RoyaleParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_session",
+      "docs": [
+        "Registers a browser session key that may only place predictions."
+      ],
+      "discriminator": [
+        156,
+        135,
+        126,
+        111,
+        184,
+        206,
+        194,
+        141
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "player_account"
+          ]
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "session_key",
+          "type": "pubkey"
+        },
+        {
+          "name": "expiry",
+          "type": "i64"
+        },
+        {
+          "name": "limit",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "start_room",
+      "docs": [
+        "Permissionless: starts a room with at least 2 players and queues round 1's draw."
+      ],
+      "discriminator": [
+        1,
+        255,
+        77,
+        194,
+        171,
+        170,
+        62,
+        248
+      ],
+      "accounts": [
+        {
+          "name": "room",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  111,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "room.room_id",
+                "account": "Room"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "writable": true,
+          "relations": [
+            "room"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "transfer_authority",
+      "discriminator": [
+        48,
+        169,
+        76,
+        72,
+        229,
+        180,
+        55,
+        161
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "update_config",
+      "discriminator": [
+        29,
+        158,
+        252,
+        191,
+        10,
+        83,
+        219,
+        99
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "ConfigParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "docs": [
+        "Main wallet only."
+      ],
+      "discriminator": [
+        183,
+        18,
+        70,
+        156,
+        148,
+        109,
+        161,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "docs": [
+            "The main wallet. A session key can never sign here: the PDA is derived from this key."
+          ],
+          "signer": true,
+          "relations": [
+            "player_account"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "withdraw_house",
+      "docs": [
+        "Authority takes out free house balance (never the reserved part)."
+      ],
+      "discriminator": [
+        226,
+        236,
+        222,
+        156,
+        198,
+        230,
+        70,
+        147
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "house",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  117,
+                  115,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "house_token",
+          "writable": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "CardSet",
+      "discriminator": [
+        81,
+        217,
+        1,
+        174,
+        190,
+        199,
+        11,
+        159
+      ]
+    },
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "HouseVault",
+      "discriminator": [
+        125,
+        17,
+        104,
+        101,
+        16,
+        34,
+        39,
+        135
+      ]
+    },
+    {
+      "name": "PlayerAccount",
+      "discriminator": [
+        224,
+        184,
+        224,
+        50,
+        98,
+        72,
+        48,
+        236
+      ]
+    },
+    {
+      "name": "QuickDeal",
+      "discriminator": [
+        55,
+        222,
+        162,
+        163,
+        220,
+        199,
+        152,
+        247
+      ]
+    },
+    {
+      "name": "Room",
+      "discriminator": [
+        156,
+        199,
+        67,
+        27,
+        222,
+        23,
+        185,
+        94
+      ]
+    },
+    {
+      "name": "RoyaleSettings",
+      "discriminator": [
+        103,
+        66,
+        158,
+        236,
+        97,
+        228,
+        37,
+        35
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AdminAdded",
+      "discriminator": [
+        23,
+        13,
+        37,
+        90,
+        130,
+        53,
+        75,
+        251
+      ]
+    },
+    {
+      "name": "AdminRemoved",
+      "discriminator": [
+        59,
+        133,
+        36,
+        27,
+        156,
+        79,
+        75,
+        146
+      ]
+    },
+    {
+      "name": "CardRevealed",
+      "discriminator": [
+        252,
+        80,
+        147,
+        240,
+        129,
+        145,
+        231,
+        208
+      ]
+    },
+    {
+      "name": "CardSetPublished",
+      "discriminator": [
+        224,
+        178,
+        105,
+        8,
+        28,
+        209,
+        181,
+        254
+      ]
+    },
+    {
+      "name": "ConfigUpdated",
+      "discriminator": [
+        40,
+        241,
+        230,
+        122,
+        11,
+        19,
+        198,
+        194
+      ]
+    },
+    {
+      "name": "Deposited",
+      "discriminator": [
+        111,
+        141,
+        26,
+        45,
+        161,
+        35,
+        100,
+        57
+      ]
+    },
+    {
+      "name": "HouseFunded",
+      "discriminator": [
+        153,
+        127,
+        126,
+        162,
+        239,
+        83,
+        35,
+        120
+      ]
+    },
+    {
+      "name": "HouseWithdrawn",
+      "discriminator": [
+        207,
+        57,
+        254,
+        62,
+        148,
+        108,
+        100,
+        178
+      ]
+    },
+    {
+      "name": "PauseChanged",
+      "discriminator": [
+        238,
+        188,
+        213,
+        78,
+        134,
+        209,
+        178,
+        218
+      ]
+    },
+    {
+      "name": "PickRevealed",
+      "discriminator": [
+        24,
+        4,
+        252,
+        59,
+        78,
+        49,
+        254,
+        111
+      ]
+    },
+    {
+      "name": "QuickDealRequested",
+      "discriminator": [
+        101,
+        36,
+        253,
+        53,
+        54,
+        86,
+        143,
+        8
+      ]
+    },
+    {
+      "name": "QuickDealt",
+      "discriminator": [
+        243,
+        236,
+        60,
+        88,
+        76,
+        150,
+        105,
+        93
+      ]
+    },
+    {
+      "name": "QuickPredicted",
+      "discriminator": [
+        139,
+        76,
+        255,
+        111,
+        29,
+        186,
+        86,
+        219
+      ]
+    },
+    {
+      "name": "QuickSettled",
+      "discriminator": [
+        190,
+        189,
+        151,
+        195,
+        107,
+        117,
+        127,
+        209
+      ]
+    },
+    {
+      "name": "RoomCancelled",
+      "discriminator": [
+        139,
+        79,
+        156,
+        200,
+        40,
+        164,
+        207,
+        171
+      ]
+    },
+    {
+      "name": "RoomClaimed",
+      "discriminator": [
+        157,
+        177,
+        246,
+        94,
+        16,
+        121,
+        129,
+        66
+      ]
+    },
+    {
+      "name": "RoomCreated",
+      "discriminator": [
+        9,
+        177,
+        128,
+        166,
+        26,
+        19,
+        14,
+        243
+      ]
+    },
+    {
+      "name": "RoomFinished",
+      "discriminator": [
+        230,
+        151,
+        239,
+        137,
+        210,
+        191,
+        65,
+        49
+      ]
+    },
+    {
+      "name": "RoomJoined",
+      "discriminator": [
+        72,
+        221,
+        8,
+        87,
+        75,
+        143,
+        178,
+        49
+      ]
+    },
+    {
+      "name": "RoundAwaitingDraw",
+      "discriminator": [
+        204,
+        238,
+        102,
+        58,
+        148,
+        11,
+        65,
+        108
+      ]
+    },
+    {
+      "name": "RoundCardDrawn",
+      "discriminator": [
+        159,
+        122,
+        106,
+        112,
+        12,
+        151,
+        44,
+        134
+      ]
+    },
+    {
+      "name": "RoundSettled",
+      "discriminator": [
+        249,
+        225,
+        66,
+        54,
+        157,
+        200,
+        234,
+        222
+      ]
+    },
+    {
+      "name": "RoyaleSettingsUpdated",
+      "discriminator": [
+        76,
+        49,
+        27,
+        178,
+        134,
+        19,
+        198,
+        235
+      ]
+    },
+    {
+      "name": "SessionSet",
+      "discriminator": [
+        217,
+        40,
+        191,
+        250,
+        153,
+        135,
+        184,
+        144
+      ]
+    },
+    {
+      "name": "Withdrawn",
+      "discriminator": [
+        20,
+        89,
+        223,
+        198,
+        194,
+        124,
+        219,
+        13
+      ]
     }
   ],
   "errors": [
     {
       "code": 6000,
-      "name": "CustomError",
-      "msg": "Custom error message"
+      "name": "Unauthorized",
+      "msg": "Signer is not authorized for this action"
+    },
+    {
+      "code": 6001,
+      "name": "Paused",
+      "msg": "This mode is paused"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidParams",
+      "msg": "Invalid configuration parameter"
+    },
+    {
+      "code": 6003,
+      "name": "AdminListFull",
+      "msg": "Admin list is full"
+    },
+    {
+      "code": 6004,
+      "name": "AlreadyAdmin",
+      "msg": "Wallet is already an admin"
+    },
+    {
+      "code": 6005,
+      "name": "NotAdmin",
+      "msg": "Wallet is not an admin"
+    },
+    {
+      "code": 6006,
+      "name": "MathOverflow",
+      "msg": "Math overflow"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidCardSet",
+      "msg": "Invalid card set parameters"
+    },
+    {
+      "code": 6008,
+      "name": "WrongCardSetKind",
+      "msg": "Card set is of the wrong kind for this instruction"
+    },
+    {
+      "code": 6009,
+      "name": "CardsExhausted",
+      "msg": "No unused card left in this set"
+    },
+    {
+      "code": 6010,
+      "name": "InvalidOutcome",
+      "msg": "Outcome must be 0 (RUN) or 1 (RUG)"
+    },
+    {
+      "code": 6011,
+      "name": "InvalidCardIndex",
+      "msg": "Card index out of range"
+    },
+    {
+      "code": 6012,
+      "name": "InvalidProofLength",
+      "msg": "Merkle proof length must equal the set depth"
+    },
+    {
+      "code": 6013,
+      "name": "CommitmentMismatch",
+      "msg": "Revealed card does not match the committed root"
+    },
+    {
+      "code": 6014,
+      "name": "BadSlotHashes",
+      "msg": "SlotHashes sysvar data malformed"
+    },
+    {
+      "code": 6015,
+      "name": "SeedSlotNotReached",
+      "msg": "Seed slot has not been produced yet"
+    },
+    {
+      "code": 6016,
+      "name": "SeedSlotExpired",
+      "msg": "Seed slot is no longer in SlotHashes"
+    },
+    {
+      "code": 6017,
+      "name": "InsufficientBalance",
+      "msg": "Not enough internal balance"
+    },
+    {
+      "code": 6018,
+      "name": "SessionExpired",
+      "msg": "Session key has expired"
+    },
+    {
+      "code": 6019,
+      "name": "SessionLimitExceeded",
+      "msg": "Session key spending limit reached"
+    },
+    {
+      "code": 6020,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6021,
+      "name": "InvalidSession",
+      "msg": "Invalid session parameters"
+    },
+    {
+      "code": 6022,
+      "name": "PlayerAccountInUse",
+      "msg": "Player account still has a balance, open deals or open rooms"
+    },
+    {
+      "code": 6023,
+      "name": "InsufficientHouseFunds",
+      "msg": "House vault does not hold that much free balance"
+    },
+    {
+      "code": 6024,
+      "name": "WrongDealStatus",
+      "msg": "Deal is not in the expected status"
+    },
+    {
+      "code": 6025,
+      "name": "StakeTooSmall",
+      "msg": "Stake is below the minimum"
+    },
+    {
+      "code": 6026,
+      "name": "AlreadyPredicted",
+      "msg": "Card already has a prediction"
+    },
+    {
+      "code": 6027,
+      "name": "DailyLimitExceeded",
+      "msg": "Daily Quick limit reached"
+    },
+    {
+      "code": 6028,
+      "name": "LiabilityCapExceeded",
+      "msg": "Prediction exceeds the house liability cap"
+    },
+    {
+      "code": 6029,
+      "name": "NotPredicted",
+      "msg": "Card has no prediction"
+    },
+    {
+      "code": 6030,
+      "name": "AlreadySettled",
+      "msg": "Prediction already settled"
+    },
+    {
+      "code": 6031,
+      "name": "RevealTimeoutNotReached",
+      "msg": "Reveal timeout not reached yet"
+    },
+    {
+      "code": 6032,
+      "name": "DealNotClosable",
+      "msg": "Deal still has unsettled predictions or can still be drawn"
+    },
+    {
+      "code": 6033,
+      "name": "EntryNotAllowed",
+      "msg": "Entry amount is not allowed by the Battle Royale settings"
+    },
+    {
+      "code": 6034,
+      "name": "InvalidStartTime",
+      "msg": "Start time is outside the registration window"
+    },
+    {
+      "code": 6035,
+      "name": "WrongRoomStatus",
+      "msg": "Room is not in the expected status"
+    },
+    {
+      "code": 6036,
+      "name": "RegistrationClosed",
+      "msg": "Registration for this room has closed"
+    },
+    {
+      "code": 6037,
+      "name": "CosignerRequired",
+      "msg": "Private room: the relayer must co-sign the join"
+    },
+    {
+      "code": 6038,
+      "name": "AlreadyJoined",
+      "msg": "Player already joined this room"
+    },
+    {
+      "code": 6039,
+      "name": "RoomFull",
+      "msg": "Room is full"
+    },
+    {
+      "code": 6040,
+      "name": "NotEnoughPlayers",
+      "msg": "A room needs at least 2 players to start"
+    },
+    {
+      "code": 6041,
+      "name": "RoundNotReady",
+      "msg": "Round is not ready for this step yet"
+    },
+    {
+      "code": 6042,
+      "name": "PickWindowClosed",
+      "msg": "Pick window has closed"
+    },
+    {
+      "code": 6043,
+      "name": "PlayerNotInRoom",
+      "msg": "Player is not an alive member of this room"
+    },
+    {
+      "code": 6044,
+      "name": "AlreadyCommitted",
+      "msg": "Pick already committed this round"
+    },
+    {
+      "code": 6045,
+      "name": "NotCommitted",
+      "msg": "No committed pick to reveal"
+    },
+    {
+      "code": 6046,
+      "name": "AlreadyRevealed",
+      "msg": "Pick already revealed"
+    },
+    {
+      "code": 6047,
+      "name": "RevealNotOpen",
+      "msg": "Pick reveal window is not open"
+    },
+    {
+      "code": 6048,
+      "name": "PickHashMismatch",
+      "msg": "Revealed pick does not match its commitment"
+    },
+    {
+      "code": 6049,
+      "name": "CannotCancel",
+      "msg": "Room cannot be cancelled"
+    },
+    {
+      "code": 6050,
+      "name": "AlreadyClaimed",
+      "msg": "Already claimed"
+    },
+    {
+      "code": 6051,
+      "name": "RoomNotClosable",
+      "msg": "Room has not ended or not every player has claimed"
+    }
+  ],
+  "types": [
+    {
+      "name": "AdminAdded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AdminRemoved",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CardRevealed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "set_id",
+            "type": "u32"
+          },
+          {
+            "name": "leaf_index",
+            "type": "u32"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "meta_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CardSet",
+      "docs": [
+        "A committed set of cards. PDA `[\"card_set\", set_id u32 LE]`. Published before any card is",
+        "dealt; the operator cannot change it afterwards."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "set_id",
+            "type": "u32"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "CardSetKind"
+              }
+            }
+          },
+          {
+            "name": "merkle_root",
+            "docs": [
+              "Root of the leaf tree (hash scheme v1, padded to 2^depth with zero leaves)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "leaf_count",
+            "type": "u32"
+          },
+          {
+            "name": "depth",
+            "type": "u8"
+          },
+          {
+            "name": "p_rug_bps",
+            "docs": [
+              "Share of RUG outcomes in the set, in basis points. Sets the Quick multipliers."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "rule_version",
+            "docs": [
+              "Version of the public RUG/RUN rule that produced the outcomes."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "publisher",
+            "type": "pubkey"
+          },
+          {
+            "name": "published_at",
+            "type": "i64"
+          },
+          {
+            "name": "draw_nonce",
+            "docs": [
+              "Next draw id; mixed into every draw seed so two draws never share a seed."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "used_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "used",
+            "docs": [
+              "Bit i set = leaf i was dealt. Empty for Practice sets (cards are reusable)."
+            ],
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CardSetKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Practice"
+          },
+          {
+            "name": "Quick"
+          },
+          {
+            "name": "Royale"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CardSetPublished",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "set_id",
+            "type": "u32"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "CardSetKind"
+              }
+            }
+          },
+          {
+            "name": "merkle_root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "leaf_count",
+            "type": "u32"
+          },
+          {
+            "name": "depth",
+            "type": "u8"
+          },
+          {
+            "name": "p_rug_bps",
+            "type": "u16"
+          },
+          {
+            "name": "rule_version",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "docs": [
+        "Global settings. PDA `[\"config\"]`. Also the token authority of the pool and house token",
+        "accounts."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "docs": [
+              "Edits the admin list, the relayer and withdraws house profit. Set to the program's",
+              "upgrade authority at `init_config`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "relayer",
+            "docs": [
+              "Backend sponsor key: pays fees and rent, co-signs private room joins."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "docs": [
+              "The tUSDC mint every balance is denominated in."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "pool_token",
+            "docs": [
+              "Token account holding every player's deposited balance (internal ledger in `PlayerAccount`)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "house_token",
+            "docs": [
+              "Token account of the Quick house vault (also receives Battle Royale fees)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "admins",
+            "type": {
+              "array": [
+                "pubkey",
+                8
+              ]
+            }
+          },
+          {
+            "name": "admin_count",
+            "type": "u8"
+          },
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "ConfigParams"
+              }
+            }
+          },
+          {
+            "name": "paused",
+            "docs": [
+              "Bit set of `PAUSE_*` flags."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "pool_token_bump",
+            "type": "u8"
+          },
+          {
+            "name": "house_token_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigParams",
+      "docs": [
+        "Game parameters an admin may change. Bounds are checked in `ConfigParams::validate`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "house_edge_bps",
+            "docs": [
+              "Quick house edge `h` in basis points (300 = 3%)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "max_liability_bps",
+            "docs": [
+              "Max house liability of one Quick prediction, in bps of the free vault (100 = 1%)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "quick_min_stake",
+            "docs": [
+              "Smallest Quick stake, in token base units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "quick_daily_limit",
+            "docs": [
+              "Most a player may stake in Quick per UTC day, in token base units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "quick_reveal_timeout_secs",
+            "docs": [
+              "Seconds after a Quick prediction before `quick_claim_timeout` is allowed."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "ConfigParams"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DealStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "AwaitingDraw"
+          },
+          {
+            "name": "Dealt"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Deposited",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "balance",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HouseFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HouseVault",
+      "docs": [
+        "Quick house vault bookkeeping. PDA `[\"house\"]`. Tokens live in `Config::house_token`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "reserved",
+            "docs": [
+              "Sum of the house's possible payouts (profit part) on predictions not yet settled."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_funded",
+            "docs": [
+              "Tokens admins put in through `fund_house`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_withdrawn",
+            "docs": [
+              "Tokens the authority took out through `withdraw_house`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_won",
+            "docs": [
+              "Stakes the house kept on wrong Quick predictions."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_paid",
+            "docs": [
+              "Profit the house paid on right Quick predictions (and timeouts)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_fees",
+            "docs": [
+              "Battle Royale fees and rounding remainders received."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "predictions",
+            "type": "u64"
+          },
+          {
+            "name": "player_wins",
+            "type": "u64"
+          },
+          {
+            "name": "player_losses",
+            "type": "u64"
+          },
+          {
+            "name": "timeouts",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HouseWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PauseChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "paused",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PickRevealed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "round",
+            "type": "u8"
+          },
+          {
+            "name": "index",
+            "type": "u8"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PlayerAccount",
+      "docs": [
+        "A player's internal balance and session key. PDA `[\"player\", owner]`.",
+        "Tokens sit in `Config::pool_token`; predictions only move numbers here."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "docs": [
+              "Main wallet. The only key that can withdraw, change the session or close the account."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "balance",
+            "type": "u64"
+          },
+          {
+            "name": "session_key",
+            "docs": [
+              "Temporary browser key that may only place predictions (Quick and Battle Royale) from",
+              "`balance`, within `session_limit` and before `session_expiry`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "session_expiry",
+            "type": "i64"
+          },
+          {
+            "name": "session_limit",
+            "type": "u64"
+          },
+          {
+            "name": "session_spent",
+            "type": "u64"
+          },
+          {
+            "name": "quick_day",
+            "docs": [
+              "UTC day (unix_timestamp / 86400) that `quick_day_staked` counts."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "quick_day_staked",
+            "type": "u64"
+          },
+          {
+            "name": "deal_seq",
+            "docs": [
+              "Sequence number of the next Quick deal (part of the deal PDA seeds)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "open_deals",
+            "docs": [
+              "Quick deals not yet closed."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "open_rooms",
+            "docs": [
+              "Battle Royale rooms joined and not yet claimed."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "rent_payer",
+            "docs": [
+              "Who paid this account's rent; receives it back on close."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PublishCardSetArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "set_id",
+            "type": "u32"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "CardSetKind"
+              }
+            }
+          },
+          {
+            "name": "merkle_root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "leaf_count",
+            "type": "u32"
+          },
+          {
+            "name": "depth",
+            "type": "u8"
+          },
+          {
+            "name": "p_rug_bps",
+            "type": "u16"
+          },
+          {
+            "name": "rule_version",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuickDeal",
+      "docs": [
+        "Up to `DEAL_SIZE` Quick cards dealt to one player. PDA",
+        "`[\"quick_deal\", player_account, seq u64 LE]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "player_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "card_set",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u64"
+          },
+          {
+            "name": "draw_id",
+            "docs": [
+              "Card-set draw id mixed into the seed."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "seed_slot",
+            "docs": [
+              "The draw uses the hash of the first produced slot >= this one."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "DealStatus"
+              }
+            }
+          },
+          {
+            "name": "cards",
+            "docs": [
+              "Leaf indices in the card set."
+            ],
+            "type": {
+              "array": [
+                "u32",
+                5
+              ]
+            }
+          },
+          {
+            "name": "sides",
+            "docs": [
+              "Predicted side per card (0 = RUN, 1 = RUG), valid where `predicted_mask` is set."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                5
+              ]
+            }
+          },
+          {
+            "name": "stakes",
+            "type": {
+              "array": [
+                "u64",
+                5
+              ]
+            }
+          },
+          {
+            "name": "payouts",
+            "docs": [
+              "Gross amount credited if the prediction is right (stake included)."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                5
+              ]
+            }
+          },
+          {
+            "name": "predicted_at",
+            "type": {
+              "array": [
+                "i64",
+                5
+              ]
+            }
+          },
+          {
+            "name": "predicted_mask",
+            "type": "u8"
+          },
+          {
+            "name": "settled_mask",
+            "type": "u8"
+          },
+          {
+            "name": "rent_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuickDealRequested",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "deal",
+            "type": "pubkey"
+          },
+          {
+            "name": "player_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "card_set",
+            "type": "pubkey"
+          },
+          {
+            "name": "draw_id",
+            "type": "u64"
+          },
+          {
+            "name": "seed_slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuickDealt",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "deal",
+            "type": "pubkey"
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "cards",
+            "type": {
+              "array": [
+                "u32",
+                5
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuickPredicted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "deal",
+            "type": "pubkey"
+          },
+          {
+            "name": "card_index",
+            "type": "u8"
+          },
+          {
+            "name": "leaf_index",
+            "type": "u32"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "stake",
+            "type": "u64"
+          },
+          {
+            "name": "payout_if_right",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuickSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "deal",
+            "type": "pubkey"
+          },
+          {
+            "name": "player_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "card_index",
+            "type": "u8"
+          },
+          {
+            "name": "leaf_index",
+            "type": "u32"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "side",
+            "type": "u8"
+          },
+          {
+            "name": "stake",
+            "type": "u64"
+          },
+          {
+            "name": "credited",
+            "docs": [
+              "Amount credited to the player's balance (0 when wrong)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "meta_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "timeout",
+            "docs": [
+              "True when paid by `quick_claim_timeout` (no reveal arrived in time)."
+            ],
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Room",
+      "docs": [
+        "One Battle Royale room. PDA `[\"room\", room_id u64 LE]`. Players are identified by their",
+        "`PlayerAccount` address; bit i of every mask is player i."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "creator",
+            "type": "pubkey"
+          },
+          {
+            "name": "private",
+            "docs": [
+              "Private rooms need the relayer's co-signature to join (it checks the room code)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "card_set",
+            "type": "pubkey"
+          },
+          {
+            "name": "entry",
+            "type": "u64"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_players",
+            "type": "u8"
+          },
+          {
+            "name": "rounds_max",
+            "type": "u8"
+          },
+          {
+            "name": "pick_time_secs",
+            "type": "i64"
+          },
+          {
+            "name": "reveal_time_secs",
+            "type": "i64"
+          },
+          {
+            "name": "stuck_timeout_secs",
+            "type": "i64"
+          },
+          {
+            "name": "start_ts",
+            "type": "i64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "RoomStatus"
+              }
+            }
+          },
+          {
+            "name": "players",
+            "type": {
+              "array": [
+                "pubkey",
+                16
+              ]
+            }
+          },
+          {
+            "name": "player_count",
+            "type": "u8"
+          },
+          {
+            "name": "alive",
+            "type": "u16"
+          },
+          {
+            "name": "round",
+            "docs": [
+              "Rounds settled so far (void rounds included)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "draw_id",
+            "docs": [
+              "Card-set draw id of the current round; also the `round_id` in pick commitments."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "seed_slot",
+            "type": "u64"
+          },
+          {
+            "name": "card",
+            "docs": [
+              "Leaf index of the current round's card."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "pick_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "reveal_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "commits",
+            "docs": [
+              "sha256 commitment per player (hash scheme `picks`), current round."
+            ],
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                },
+                16
+              ]
+            }
+          },
+          {
+            "name": "committed",
+            "type": "u16"
+          },
+          {
+            "name": "revealed",
+            "type": "u16"
+          },
+          {
+            "name": "picks",
+            "docs": [
+              "Bit set = revealed pick is RUG."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "pot",
+            "docs": [
+              "Sum of entries."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "docs": [
+              "Fee taken from the pot when the room finishes."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "share",
+            "docs": [
+              "What each survivor receives."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "claimed",
+            "type": "u16"
+          },
+          {
+            "name": "deadline",
+            "docs": [
+              "After this time a started room counts as stuck and may be cancelled."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "rent_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoomCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoomClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "player_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoomCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "creator",
+            "type": "pubkey"
+          },
+          {
+            "name": "private",
+            "type": "bool"
+          },
+          {
+            "name": "card_set",
+            "type": "pubkey"
+          },
+          {
+            "name": "entry",
+            "type": "u64"
+          },
+          {
+            "name": "start_ts",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoomFinished",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "survivors",
+            "type": "u16"
+          },
+          {
+            "name": "share",
+            "type": "u64"
+          },
+          {
+            "name": "to_house",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoomJoined",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "player_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoomStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Open"
+          },
+          {
+            "name": "AwaitingDraw"
+          },
+          {
+            "name": "Picking"
+          },
+          {
+            "name": "Finished"
+          },
+          {
+            "name": "Cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundAwaitingDraw",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "round",
+            "type": "u8"
+          },
+          {
+            "name": "draw_id",
+            "type": "u64"
+          },
+          {
+            "name": "seed_slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundCardDrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "round",
+            "type": "u8"
+          },
+          {
+            "name": "card",
+            "type": "u32"
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "pick_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "reveal_deadline",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "room_id",
+            "type": "u64"
+          },
+          {
+            "name": "round",
+            "type": "u8"
+          },
+          {
+            "name": "card",
+            "type": "u32"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "meta_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "right",
+            "docs": [
+              "Alive players who were right this round."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "void",
+            "docs": [
+              "True when nobody was right: nobody is eliminated."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "alive",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoyaleParams",
+      "docs": [
+        "Admin-set rules every Battle Royale room copies at creation. PDA `[\"royale_settings\"]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pick_time_secs",
+            "docs": [
+              "Seconds players have to commit a sealed pick after a card is drawn."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "reveal_time_secs",
+            "docs": [
+              "Seconds after the pick deadline to reveal picks."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "rounds_max",
+            "type": "u8"
+          },
+          {
+            "name": "allowed_entries",
+            "docs": [
+              "Entry amounts a room may use (token base units); unused slots are 0."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                4
+              ]
+            }
+          },
+          {
+            "name": "max_players",
+            "docs": [
+              "2..=16."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "fee_bps",
+            "docs": [
+              "Protocol fee `f` on the pot, in bps; paid to the house vault when a room finishes."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "min_lead_secs",
+            "docs": [
+              "Registration window: a room's start time is between now + min_lead and now + max_lead."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "max_lead_secs",
+            "type": "i64"
+          },
+          {
+            "name": "stuck_timeout_secs",
+            "docs": [
+              "A room that makes no progress for this long after its last step may be cancelled."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoyaleSettings",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "RoyaleParams"
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoyaleSettingsUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "RoyaleParams"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "SessionSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "session_key",
+            "type": "pubkey"
+          },
+          {
+            "name": "expiry",
+            "type": "i64"
+          },
+          {
+            "name": "limit",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Withdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "balance",
+            "type": "u64"
+          }
+        ]
+      }
     }
   ],
   "constants": [
     {
-      "name": "SEED",
-      "type": "string",
-      "value": "\"anchor\""
+      "name": "CARD_SET_SEED",
+      "type": "bytes",
+      "value": "[99, 97, 114, 100, 95, 115, 101, 116]"
+    },
+    {
+      "name": "CONFIG_SEED",
+      "type": "bytes",
+      "value": "[99, 111, 110, 102, 105, 103]"
+    },
+    {
+      "name": "HOUSE_SEED",
+      "type": "bytes",
+      "value": "[104, 111, 117, 115, 101]"
+    },
+    {
+      "name": "HOUSE_TOKEN_SEED",
+      "type": "bytes",
+      "value": "[104, 111, 117, 115, 101, 95, 116, 111, 107, 101, 110]"
+    },
+    {
+      "name": "PAUSE_PRACTICE",
+      "docs": [
+        "Pause bits in `Config::paused`, one per mode."
+      ],
+      "type": "u8",
+      "value": "1"
+    },
+    {
+      "name": "PAUSE_QUICK",
+      "type": "u8",
+      "value": "2"
+    },
+    {
+      "name": "PAUSE_ROYALE",
+      "type": "u8",
+      "value": "4"
+    },
+    {
+      "name": "PLAYER_SEED",
+      "type": "bytes",
+      "value": "[112, 108, 97, 121, 101, 114]"
+    },
+    {
+      "name": "POOL_TOKEN_SEED",
+      "type": "bytes",
+      "value": "[112, 111, 111, 108, 95, 116, 111, 107, 101, 110]"
+    },
+    {
+      "name": "QUICK_DEAL_SEED",
+      "type": "bytes",
+      "value": "[113, 117, 105, 99, 107, 95, 100, 101, 97, 108]"
+    },
+    {
+      "name": "ROOM_SEED",
+      "type": "bytes",
+      "value": "[114, 111, 111, 109]"
+    },
+    {
+      "name": "ROYALE_SETTINGS_SEED",
+      "type": "bytes",
+      "value": "[114, 111, 121, 97, 108, 101, 95, 115, 101, 116, 116, 105, 110, 103, 115]"
+    },
+    {
+      "name": "SIDE_RUG",
+      "type": "u8",
+      "value": "1"
+    },
+    {
+      "name": "SIDE_RUN",
+      "docs": [
+        "Outcome / prediction side, same encoding as `Outcome` in packages/shared/src/hash.ts."
+      ],
+      "type": "u8",
+      "value": "0"
     }
   ]
 }
