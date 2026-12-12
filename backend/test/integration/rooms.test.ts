@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import {
   CardSetKind,
   fetchMaybeRoom,
+  fetchPlayerAccount,
   fetchRoom,
   findCardSetPda,
   findRoomPda,
@@ -486,9 +487,16 @@ describe("Battle Royale rooms on a surfnet running the Beagly program", {
     await reader.cancel();
   });
 
-  test("an empty scheduled room is cancelled at its start and closed, rent back to the scheduler", async () => {
+  test("a public room with one player is cancelled at its start, refunded and closed", async () => {
     const list = await get<RoomsResponse>(app, "/v1/rooms");
     const addr = list.body.rooms[0]?.address as Address;
+    const d = ps[3] as Player;
+    const cosigned = await post<ApiError>(`/v1/rooms/${addr}/join`, { tx: await joinTx(d, addr) });
+    assert.equal(cosigned.body.error.code, "unexpected_instruction");
+    const ok = await post<RoomTxResponse>(`/v1/rooms/${addr}/join`, {
+      tx: await joinTx(d, addr, { cosign: false }),
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
     const start = (await roomState(addr)).startTs;
     const now = (await env.clock()).unixTimestamp;
     if (now <= start) await env.advanceTime(Number(start - now) + 1);
@@ -496,5 +504,9 @@ describe("Battle Royale rooms on a surfnet running the Beagly program", {
     const [row] = await gs`SELECT status, closed_at FROM rooms WHERE room_address = ${addr}`;
     assert.equal(row?.status, "cancelled");
     assert.ok(row?.closed_at);
+    const [refund] =
+      await gs`SELECT payout::text AS payout FROM room_players WHERE room_address = ${addr}`;
+    assert.equal(refund?.payout, ENTRY.toString());
+    assert.equal((await fetchPlayerAccount(env.rpc, d.account)).data.balance, 20n * USDC);
   });
 });
