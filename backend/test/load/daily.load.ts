@@ -12,14 +12,14 @@ import { openDb } from "../../src/data/db.ts";
 const SECS = Number(process.env.DAILY_LOAD_SECS ?? 30);
 const CONC = Number(process.env.DAILY_LOAD_CONCURRENCY ?? 32);
 const PLAYER = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
-const { DATABASE_URL } = process.env;
-if (!DATABASE_URL) {
-  console.log("not run: DATABASE_URL is not set");
+const { DATABASE_URL, DAILY_SET_ID } = process.env;
+if (!DATABASE_URL || !DAILY_SET_ID) {
+  console.log("not run: DATABASE_URL or DAILY_SET_ID is not set");
   process.exit(0);
 }
 const sql = openDb(DATABASE_URL, process.env.DATASET_SCHEMA ?? "dataset", { readOnly: true });
 const rpcUrl = process.env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com";
-const source = dbDailySource(sql);
+const source = dbDailySource(sql, Number(DAILY_SET_ID));
 const onchain = rpcCardSetReader(rpcUrl, process.env.BEAGLY_PROGRAM_ID);
 // Before the first challenge day, run at noon UTC of day 1 so the card path is measured.
 const set = await source.set();

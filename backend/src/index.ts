@@ -3,23 +3,42 @@ import { serve } from "@hono/node-server";
 import { createKeyPairSignerFromBytes } from "@solana/kit";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { dbDailySource } from "./actions/db-source.ts";
+import { dailySetError, dbDailySource } from "./actions/db-source.ts";
 import { dailyActions } from "./actions/index.ts";
 import { cardApi, rpcChainReader } from "./api/index.ts";
 import { cg } from "./coingecko/client.ts";
 import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
 import { createFaucet, faucetApi } from "./faucet/index.ts";
+import { bodyLimitJson } from "./http.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
 import { createSweeper, sweeperApi } from "./relay/sweeper.ts";
 
+if (env.DATABASE_URL && env.DAILY_SET_ID === undefined) {
+  console.error("DAILY_SET_ID is required when DATABASE_URL is set (the Daily Challenge set id)");
+  process.exit(1);
+}
+if (env.DAILY_SET_ID !== undefined && env.DAILY_SET_ID === env.PRACTICE_SET_ID) {
+  console.error("DAILY_SET_ID must differ from PRACTICE_SET_ID");
+  process.exit(1);
+}
+
 const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
+app.use("/v1/*", bodyLimitJson);
 
 const dataset = env.DATABASE_URL
   ? openDb(env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: true })
   : null;
+
+if (dataset && env.DAILY_SET_ID !== undefined) {
+  const error = await dailySetError(dataset, env.DAILY_SET_ID);
+  if (error) {
+    console.error(error);
+    process.exit(1);
+  }
+}
 
 app.get("/health", (c) => c.json({ ok: true }));
 
@@ -31,8 +50,8 @@ app.route(
     programId: env.BEAGLY_PROGRAM_ID,
     publicUrl: env.PUBLIC_API_URL,
     appUrl: env.FRONTEND_ORIGIN,
-    // The published Practice set, read-only. Without DATABASE_URL: "no challenge today".
-    ...(dataset ? { source: dbDailySource(dataset) } : {}),
+    // The published Practice set DAILY_SET_ID, read-only. Without DATABASE_URL: "no challenge today".
+    ...(dataset ? { source: dbDailySource(dataset, env.DAILY_SET_ID as number) } : {}),
   }),
 );
 
@@ -45,6 +64,8 @@ if (env.DATABASE_URL && dataset)
       chain: rpcChainReader(env.SOLANA_RPC_URL, env.BEAGLY_PROGRAM_ID),
       programId: env.BEAGLY_PROGRAM_ID ?? BEAGLY_PROGRAM_ADDRESS,
       practiceSetId: env.PRACTICE_SET_ID,
+      dailySetId: env.DAILY_SET_ID as number,
+      chainReadsPerIpPerMinute: env.CHAIN_READS_PER_IP_PER_MINUTE,
     }),
   );
 

@@ -22,6 +22,7 @@ const BLOCKHASH = {
   lastValidBlockHeight: 1000n,
 };
 
+const dailySetId = process.env.DAILY_SET_ID ? Number(process.env.DAILY_SET_ID) : null;
 let sql: Sql;
 let skip: string | false = false;
 let set: PracticeSet | null = null;
@@ -29,8 +30,12 @@ let set: PracticeSet | null = null;
 before(async () => {
   try {
     sql = openDb(url, "dataset", { readOnly: true });
-    set = await dbDailySource(sql).set();
-    if (!set) skip = "no published Practice set in dataset.card_sets";
+    if (dailySetId === null) skip = "DAILY_SET_ID is not set";
+    else {
+      set = await dbDailySource(sql, dailySetId).set();
+      if (!set)
+        skip = `DAILY_SET_ID ${dailySetId} is not a published Practice set in dataset.card_sets`;
+    }
   } catch (e) {
     skip = `local Postgres not reachable (${(e as Error).message})`;
   }
@@ -39,9 +44,9 @@ after(async () => {
   await sql?.end();
 });
 
-test("the newest published Practice set, its cards and reveals verify against its root", async (t) => {
+test("the DAILY_SET_ID Practice set, its cards and reveals verify against its root", async (t) => {
   if (skip || !set) return t.skip(skip || "no set");
-  const src = dbDailySource(sql);
+  const src = dbDailySource(sql, dailySetId as number);
   for (const i of [0, 1, set.leafCount - 1]) {
     const card = await src.card(set.setId, i);
     assert.ok(card, `card ${i}`);
@@ -74,7 +79,7 @@ test("devnet CardSet matches the database set, and the Blink serves a playable c
   const day = addDays(dayOf(oc.publishedAt * 1000), 1);
   const now = Date.parse(`${day}T12:00:00Z`);
   const app = actionsApp({
-    source: dbDailySource(sql),
+    source: dbDailySource(sql, dailySetId as number),
     onchain: rpcCardSetReader(rpc, undefined),
     blockhash: async () => BLOCKHASH,
     appUrl: "http://localhost:3000",
@@ -97,7 +102,7 @@ test("devnet CardSet matches the database set, and the Blink serves a playable c
     403,
   );
   const later = actionsApp({
-    source: dbDailySource(sql),
+    source: dbDailySource(sql, dailySetId as number),
     onchain: rpcCardSetReader(rpc, undefined),
     blockhash: async () => BLOCKHASH,
     appUrl: "http://localhost:3000",

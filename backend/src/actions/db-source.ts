@@ -1,4 +1,4 @@
-// DailySource over the dataset tables: the newest Practice set that has a publish tx, its cards
+// DailySource over the dataset tables: the Practice set DAILY_SET_ID with a publish tx, its cards
 // (leak-checked T0+24h features only) and, after the day closes, the reveal. Open the connection
 // read-only (`openDb(url, "dataset", { readOnly: true })`): the Blink never writes.
 
@@ -10,15 +10,21 @@ import type { DailySource, PracticeSet, RevealedCard, SafeCard } from "./source.
 const baseFromPoolName = (name: string | null): string | null =>
   name ? (name.split(" / ")[0]?.trim() ?? null) || null : null;
 
-export function dbDailySource(sql: Sql): DailySource {
+export async function dailySetError(sql: Sql, setId: number): Promise<string | null> {
+  const [s] = await sql`
+    SELECT 1 FROM card_sets
+    WHERE set_id = ${setId} AND kind = 'practice' AND published_tx IS NOT NULL`;
+  return s ? null : `DAILY_SET_ID ${setId} is not a published Practice set`;
+}
+
+export function dbDailySource(sql: Sql, setId: number): DailySource {
   return {
     async set(): Promise<PracticeSet | null> {
       const [s] = await sql`
         SELECT set_id, merkle_root, leaf_count, rule_code, rule_version,
           extract(epoch FROM created_at)::bigint AS created
         FROM card_sets
-        WHERE kind = 'practice' AND published_tx IS NOT NULL
-        ORDER BY set_id DESC LIMIT 1`;
+        WHERE set_id = ${setId} AND kind = 'practice' AND published_tx IS NOT NULL`;
       if (!s) return null;
       return {
         setId: Number(s.set_id),

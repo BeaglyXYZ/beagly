@@ -35,6 +35,8 @@ const schema = z.object({
   DATASET_SCHEMA: z.string().default("dataset"),
   GAME_SCHEMA: z.string().default("game"),
   PRACTICE_SET_ID: z.coerce.number().int().min(0).default(1),
+  DAILY_SET_ID: z.coerce.number().int().min(0).optional(),
+  CHAIN_READS_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(300),
   // Hard cap on CoinGecko calls recorded in <schema>.api_calls; the pipeline stops before it.
   DATA_MAX_CALLS: z.coerce.number().int().positive().default(20000),
   // 32-byte hex, HMAC key for per-leaf salts.
@@ -67,4 +69,13 @@ const schema = z.object({
   FAUCET_MIN_SOL: z.coerce.number().nonnegative().default(0.1),
 });
 
-export const env = schema.parse(process.env);
+export const env = schema
+  .superRefine((e, ctx) => {
+    if (process.env.NODE_ENV === "production" && !e.PUBLIC_API_URL)
+      ctx.addIssue({
+        code: "custom",
+        path: ["PUBLIC_API_URL"],
+        message: "PUBLIC_API_URL is required when NODE_ENV=production",
+      });
+  })
+  .parse(process.env);

@@ -10,6 +10,7 @@ import type {
 } from "@beagly/shared";
 import { cardMetaHash, leafHash, rootFromProof } from "@beagly/shared";
 import { address, getAddressEncoder } from "@solana/kit";
+import { dailySetError, dbDailySource } from "../../src/actions/db-source.ts";
 import {
   type CardApiDeps,
   type ChainReader,
@@ -18,6 +19,7 @@ import {
 } from "../../src/api/index.ts";
 import { openDb, type Sql } from "../../src/data/db.ts";
 import { dropSchema, migrate } from "../../src/data/migrate.ts";
+import { createCardSet } from "../../src/data/sets.ts";
 import { migrateGame } from "../../src/game/migrate.ts";
 import { type SeedPool, seedDataset, seedSets } from "./api-seed.ts";
 
@@ -48,6 +50,7 @@ const deps = (): CardApiDeps => ({
   chain,
   programId: PROGRAM,
   practiceSetId: sets.practice.setId,
+  dailySetId: sets.daily.setId,
   now: () => NOW,
 });
 
@@ -459,4 +462,61 @@ test("card aliases are stable and do not repeat the token's data", async () => {
     one.body.cards.map((c) => c.alias),
     two.body.cards.map((c) => c.alias),
   );
+});
+
+test("DAILY_SET_ID is excluded even when a newer Practice set is published", async () => {
+  const newer = await createCardSet(
+    { sql: ds, log: () => {} },
+    { kind: "practice", size: 4, seed: "it-practice-newer", saltKeyHex: "11".repeat(32) },
+  );
+  await ds`UPDATE card_sets SET published_tx = 'publishTx' || set_id WHERE set_id = ${newer.setId}`;
+  try {
+    const a = cardApi(deps());
+    assert.equal((await get(`/v1/practice/next?set=${sets.daily.setId}`, a)).status, 404);
+    assert.equal((await get(`/v1/reveal/${sets.daily.setId}/0`, a)).status, 404);
+    const r = await get<PracticeNextResponse>(`/v1/practice/next?set=${newer.setId}`, a);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.card.setId, newer.setId);
+    assert.equal((await dbDailySource(ds, sets.daily.setId).set())?.setId, sets.daily.setId);
+    for (const path of [
+      `/v1/practice/next?set=${sets.daily.setId}`,
+      `/v1/cards/${sets.daily.setId}/0/hints`,
+    ])
+      assert.equal((await get(path, a)).status, 404, path);
+  } finally {
+    await ds`DELETE FROM card_set_leaves WHERE set_id = ${newer.setId}`;
+    await ds`DELETE FROM card_sets WHERE set_id = ${newer.setId}`;
+  }
+});
+
+test("routes that read the chain are rate limited per IP", async () => {
+  const a = cardApi({ ...deps(), chainReadsPerIpPerMinute: 2 });
+  const from = (ip: string, path: string) =>
+    a.request(path, { headers: { "x-forwarded-for": `9.9.9.9, ${ip}` } });
+  assert.equal((await from("1.1.1.1", `/v1/quick/deal/${DEAL}`)).status, 200);
+  assert.equal((await from("1.1.1.1", `/v1/rooms/${ROOM}/round`)).status, 200);
+  const limited = await from("1.1.1.1", `/v1/cards/${sets.quick.setId}/5/hints?deal=${DEAL}`);
+  assert.equal(limited.status, 429);
+  assert.equal(((await limited.json()) as { error: { code: string } }).error.code, "rate_limited");
+  assert.equal((await from("1.1.1.1", `/v1/quick/deal/${DEAL}`)).status, 429);
+  assert.equal((await from("1.1.1.1", `/v1/practice/next`)).status, 200);
+  assert.equal((await from("1.1.1.1", `/v1/cards/${sets.practice.setId}/1/hints`)).status, 200);
+  assert.equal((await from("2.2.2.2", `/v1/quick/deal/${DEAL}`)).status, 200);
+});
+
+test("DAILY_SET_ID must name a published Practice set", async () => {
+  assert.equal(await dailySetError(ds, sets.daily.setId), null);
+  for (const id of [sets.quick.setId, sets.royale.setId, 999])
+    assert.match((await dailySetError(ds, id)) ?? "", /published Practice set/, `set ${id}`);
+  const unpublished = await createCardSet(
+    { sql: ds, log: () => {} },
+    { kind: "practice", size: 4, seed: "it-practice-unpublished", saltKeyHex: "11".repeat(32) },
+  );
+  try {
+    assert.match((await dailySetError(ds, unpublished.setId)) ?? "", /published Practice set/);
+    assert.equal(await dbDailySource(ds, unpublished.setId).set(), null);
+  } finally {
+    await ds`DELETE FROM card_set_leaves WHERE set_id = ${unpublished.setId}`;
+    await ds`DELETE FROM card_sets WHERE set_id = ${unpublished.setId}`;
+  }
 });
