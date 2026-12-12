@@ -639,6 +639,28 @@ describe("devnet-init on a surfnet", () => {
     await ops.setRelayer(before.relayer);
     assert.equal((await fetchConfig(env.rpc, configPda)).data.relayer, before.relayer);
   });
+
+  test("add-admin lists a new admin once; only the Config authority can", async () => {
+    const configPda = (await findConfigPda())[0];
+    const admins = async () => {
+      const c = (await fetchConfig(env.rpc, configPda)).data;
+      return c.admins.slice(0, c.adminCount);
+    };
+    const before = await admins();
+    const next = await keypair();
+    const added = await ops.addAdmin(next.signer.address);
+    assert.ok(added.tx);
+    assert.deepEqual(await admins(), [...before, next.signer.address]);
+    assert.equal((await ops.addAdmin(next.signer.address)).tx, null);
+    assert.equal((await admins()).length, before.length + 1);
+    const stranger = await keypair();
+    const asStranger = createDevnetInit(
+      { rpcUrl: env.surfnet.rpcUrl, wsUrl: env.surfnet.wsUrl, statePath, rpcIntervalMs: 0 },
+      { deployer: deployer.signer, authority: stranger.signer, relayer: next.signer.address },
+    );
+    await assert.rejects(asStranger.addAdmin(stranger.signer.address), /refusing/);
+    assert.ok(!(await admins()).includes(stranger.signer.address));
+  });
 });
 
 describe("devnet-init helpers", () => {
