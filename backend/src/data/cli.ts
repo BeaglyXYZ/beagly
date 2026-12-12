@@ -49,12 +49,9 @@ const commands: Record<string, Command> = {
   build: async ({ sql }) => {
     await buildCards({ sql, log: (m) => console.log(m) });
   },
-  // --limit 100 --max-pages 20: first-24h trades for qualifying cards
+  // --limit 100: first-24h trades (4 slices x 300) for qualifying cards
   trades: async ({ flags, ctx }) => {
-    await enrichTrades(await ctx(), {
-      limit: Number(flags.limit ?? 100),
-      maxPages: Number(flags["max-pages"] ?? 20),
-    });
+    await enrichTrades(await ctx(), { limit: Number(flags.limit ?? 100) });
   },
   // --limit 200 [--dex pumpswap]
   screen: async ({ flags, ctx }) => {

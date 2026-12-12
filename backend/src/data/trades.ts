@@ -1,5 +1,5 @@
-// Step 3, first-24h trades: trades/range over [T0, T0+24h), 300 per page, following the cursor.
-// Only qualifying cards are enriched; paging stops at a cap and the row is marked incomplete.
+// Step 3, first-24h trades: trades/range over [T0, T0+24h), sampled per 6-hour slice.
+// Only qualifying cards are enriched.
 import { BudgetExceededError, type Response } from "../coingecko/client.ts";
 import type { Ctx } from "./context.ts";
 import { parseTrades, type Trade, tradeFeatures } from "./features.ts";
@@ -13,50 +13,57 @@ interface TradesBody {
   meta?: { next_cursor?: string | null };
 }
 
-export async function fetchTrades24h(ctx: Ctx, pool: string, t0: number, maxPages: number) {
+export const SLICES = 4;
+
+/**
+ * Fetches the newest page (≤ 300 trades) of each of the four 6-hour slices of [T0, T0+24h).
+ * A slice with fewer than 300 trades is complete; when every slice is complete the features are
+ * exact, otherwise they describe a sample spread evenly over the day and counts are lower bounds.
+ */
+export async function fetchTrades24h(ctx: Ctx, pool: string, t0: number) {
+  const step = D / SLICES;
   const trades: Trade[] = [];
-  let cursor: string | null = null;
-  let pages = 0;
-  let status = 0;
+  const slices: { from: number; to: number; status: number; n: number; complete: boolean }[] = [];
   let firstPath = "";
   let fetchedAt = new Date();
-  let complete = false;
-  let failed = false;
-  do {
+  for (let k = 0; k < SLICES; k++) {
+    const from = t0 + k * step;
+    const to = from + step - 1;
     const r: Response<TradesBody> = await ctx.cg.request<TradesBody>({
       task: "trades",
       endpoint: TRADES_RANGE,
       params: { pool },
-      query: { from: t0, to: t0 + D - 1, per_page: 300, cursor },
+      query: { from, to, per_page: 300 },
     });
-    pages++;
-    status = r.status;
-    if (pages === 1) {
+    if (k === 0) {
       firstPath = r.path;
       fetchedAt = r.fetchedAt;
     }
-    if (!r.ok || !r.data) {
-      failed = true;
-      break;
-    }
-    trades.push(...parseTrades(r.data));
-    cursor = r.data.meta?.next_cursor ?? null;
-    if (!cursor) complete = true;
-  } while (cursor && pages < maxPages);
-  const features =
-    failed && trades.length === 0 ? null : tradeFeatures(trades, t0, complete && !failed);
+    const got = r.ok && r.data ? parseTrades(r.data) : [];
+    trades.push(...got);
+    slices.push({
+      from,
+      to,
+      status: r.status,
+      n: got.length,
+      complete: r.ok && !r.data?.meta?.next_cursor,
+    });
+  }
+  const failed = slices.some((x) => x.status < 200 || x.status >= 300);
+  const complete = slices.every((x) => x.complete);
+  const features = failed ? null : tradeFeatures(trades, t0, complete);
   await ctx.sql`
     INSERT INTO trades_24h_features (pool_address, from_ts, to_ts, status, pages, trades_fetched,
-      complete, features, source_endpoint, fetched_at)
-    VALUES (${pool}, ${t0}, ${t0 + D - 1}, ${status}, ${pages}, ${trades.length},
-      ${complete && !failed}, ${features ? ctx.sql.json(features as never) : null}, ${firstPath},
-      ${fetchedAt})
+      complete, features, source_endpoint, fetched_at, method, slices)
+    VALUES (${pool}, ${t0}, ${t0 + D - 1}, ${Math.max(...slices.map((x) => x.status))},
+      ${SLICES}, ${trades.length}, ${complete}, ${features ? ctx.sql.json(features as never) : null},
+      ${firstPath}, ${fetchedAt}, ${"slices4x300"}, ${ctx.sql.json(slices as never)})
     ON CONFLICT (pool_address) DO NOTHING`;
-  return { pages, trades: trades.length, complete };
+  return { pages: SLICES, trades: trades.length, complete };
 }
 
 /** Enriches up to `limit` qualifying cards that have no trades row yet. */
-export async function enrichTrades(ctx: Ctx, o: { limit: number; maxPages: number }) {
+export async function enrichTrades(ctx: Ctx, o: { limit: number }) {
   const todo = await ctx.sql`
     SELECT c.pool_address, c.t0 FROM cards c
     WHERE c.qualifies
@@ -67,7 +74,7 @@ export async function enrichTrades(ctx: Ctx, o: { limit: number; maxPages: numbe
   let incomplete = 0;
   await pmap([...todo], 4, async (p) => {
     try {
-      const r = await fetchTrades24h(ctx, p.pool_address as string, Number(p.t0), o.maxPages);
+      const r = await fetchTrades24h(ctx, p.pool_address as string, Number(p.t0));
       pages += r.pages;
       if (!r.complete) incomplete++;
     } catch (e) {
