@@ -9,9 +9,10 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "turbo run typecheck",
-    "contract:build": "cd contract && anchor build",
-    "contract:test": "cd contract && anchor test",
-    "clean": "turbo run clean && rm -rf node_modules"
+    "contract:build": "pnpm --filter @beagly/contract build",
+    "contract:test": "pnpm --filter @beagly/contract test",
+    "clean": "turbo run clean && rm -rf node_modules",
+    "contract:e2e": "pnpm --filter @beagly/contract test:e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
