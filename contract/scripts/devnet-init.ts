@@ -671,6 +671,27 @@ export function createDevnetInit(opts: Options, keys: Keys) {
     return { tx, relayer: to };
   }
 
+  async function addAdmin(who: Address) {
+    log(`add-admin: ${who}`);
+    const c = await config();
+    if (!c.exists) throw new Error("Config not initialized; run `init` first");
+    if (c.data.authority !== keys.authority.address)
+      throw new Error(
+        `Config.authority is ${c.data.authority}, not the authority key ${keys.authority.address}; refusing`,
+      );
+    const listed = async () => {
+      const now = await config();
+      return now.exists && now.data.admins.slice(0, now.data.adminCount).includes(who);
+    };
+    const tx = await step("add_admin", listed, async () => [
+      await getAddAdminInstructionAsync({ authority: keys.authority, admin: who }),
+    ]);
+    const after = await config();
+    const admins = after.exists ? after.data.admins.slice(0, after.data.adminCount) : [];
+    log(`  admins ${admins.join(", ")}`);
+    return { tx, admins };
+  }
+
   async function fundHouse(target: bigint) {
     if (target <= 0n) throw new Error("fund-house needs a positive tUSDC amount");
     log(`fund-house: house vault to at least ${formatTusdc(target)} tUSDC`);
@@ -1007,6 +1028,7 @@ export function createDevnetInit(opts: Options, keys: Keys) {
     fundHouse,
     setMintAuthority,
     setRelayer,
+    addAdmin,
     publishSet,
     status,
     readSet,
@@ -1048,7 +1070,7 @@ export const loadSigner = async (path: string) =>
 async function cli(argv: string[]) {
   const [cmd, ...rest] = argv;
   const usage =
-    "usage: node scripts/devnet-init.ts mint | init | fund-house <tUSDC> | publish-set <set_id> [--stake <tUSDC>] [--any-rule] | set-mint-authority <address> | set-relayer <address> | status";
+    "usage: node scripts/devnet-init.ts mint | init | fund-house <tUSDC> | publish-set <set_id> [--stake <tUSDC>] [--any-rule] | set-mint-authority <address> | set-relayer <address> | add-admin <address> | status";
   if (!cmd) throw new Error(usage);
   const env = process.env;
   const rpcUrl = env.BEAGLY_RPC ?? "https://api.devnet.solana.com";
@@ -1103,6 +1125,11 @@ async function cli(argv: string[]) {
     case "set-relayer": {
       if (!rest[0]) throw new Error(usage);
       await ops.setRelayer(address(rest[0]));
+      break;
+    }
+    case "add-admin": {
+      if (!rest[0]) throw new Error(usage);
+      await ops.addAdmin(address(rest[0]));
       break;
     }
     case "status": {

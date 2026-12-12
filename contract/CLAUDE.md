@@ -95,7 +95,7 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
 - Deploy to devnet only with Axel's approval, after `cargo test` passes; record the tx and
   program ID in the PR.
 
-## Devnet state (12 Dec 2026)
+## Devnet state (13 Dec 2026)
 
 Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-only).
 
@@ -109,6 +109,7 @@ Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-onl
 | Config | `FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK` |
 | Config authority and admin | `D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK` (`~/.config/beagly/authority.json`) |
 | Relayer (Config.relayer) | `5Xdf5re29oJpuvtxXxW7g1kK1TUZkSxWswLcfjkZtqh7`, the backend server's key (#23), set by `set_relayer` tx `ug5XNWF28wYvWGVpK6FJpqXwFprJS5e6stVAwBRBXgLAerzD6PT3rMMkmKk6AX7FAHjhDKttzioJ4VmQUtZAf1a` (13 Dec 2026). The old relayer `J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2` (`~/.config/beagly/relayer.json`) still pays fees for `devnet:smoke`, which only needs Config.relayer for private rooms |
+| Room scheduler (admin) | `8YAtjhrTdaf3GT7UTumJqLw68ua8iDEnaiEwXEb2G4Wk`, the backend room worker's own key (#24), schedules public rooms from `RoyaleSettings`. Added by `add_admin` tx `dZdhc64m34LM6xTnLdk62BC6QefTP7kPJicfYFCiaWTzVDtxncDUqzu4zEC95QsS8LYQigYQxvi2YSStdDWNkgD` (13 Dec 2026), funded 1 SOL for room rent. Separate from the relayer on purpose: an admin can `update_config`, `set_pause`, publish sets and `fund_house`, and the relayer co-signs transactions players build |
 | House vault token account | `EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E`, funded 10,000 tUSDC |
 | Quick params | house edge 300 bps, max liability 100 bps, daily limit 500 tUSDC, reveal timeout 300 s, deal TTL 7,200 s |
 | Royale settings | pick 15 s, reveal 15 s, 10 rounds, 2–16 players, fee 200 bps, entries 1 / 5 / 10 tUSDC |
@@ -220,6 +221,7 @@ the authority key pays the rent of the Royale settings and of each card set.
 | `publish-set <id> [--stake <tUSDC>]` | reads the set from Postgres (`DATABASE_URL`, schema `BEAGLY_DB_SCHEMA`, default `dataset`) in a read-only transaction, recomputes every leaf hash, the root and every stored proof, then `publish_card_set`. Refuses a set whose rule is not R6v1 unless `--any-rule` (a root is permanent for its set id) | the CardSet exists with the same root, size, depth, kind, p_rug and rule (different values = error) |
 | `set-mint-authority <address>` | SPL `SetAuthority(MintTokens)` on tUSDC to `<address>`, signed by whichever key holds it now: the authority key (first hand-over to the faucet key, #57) or `BEAGLY_MINTER` (default `~/.config/beagly/faucet.json` when present; rotating the faucet key, e.g. to a key generated on the backend server). Config is untouched. Afterwards `fund-house` mints with `BEAGLY_MINTER` | the mint authority already is `<address>` (a current authority held by neither key is refused) |
 | `set-relayer <address>` | `set_relayer` signed by the Config authority: Config.relayer = `<address>` (the backend server's own relayer key; its private key never leaves the server). Only private rooms check it onchain | Config.relayer already is `<address>` |
+| `add-admin <address>` | `add_admin` signed by the Config authority (max 8 admins). Give it a key that does nothing else: admins can change Config, pause, publish sets and schedule rooms | `<address>` already in the admin list |
 | `status` | JSON: upgrade authority, key balances, mint, Config, Royale settings, house balance and counters, every CardSet (getProgramAccounts) with its recorded tx | |
 
 Defaults (all changeable later with `update_config`, `set_royale_settings`, `set_card_set_stake`):
@@ -326,7 +328,7 @@ Rules for every future program version (the e2e upgrade test is the template for
   (`withdraw` logs `beagly:upgrade-probe`); `test:e2e` builds it before the normal build. Its
   deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
   program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes),
-  plus 15 in `devnet-init.e2e.test.ts` and 8 in `devnet-smoke.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
+  plus 16 in `devnet-init.e2e.test.ts` and 8 in `devnet-smoke.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
   `postgres://beagly:beagly@localhost:54329/beagly`) for their throwaway schemas.
 
 Compute units measured on 12 Dec 2026, after the version / reserved fields (LiteSVM / surfnet):
