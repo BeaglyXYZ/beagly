@@ -1,0 +1,151 @@
+// Dataset pipeline CLI: `pnpm --filter @beagly/backend data:<step> [--flag value ...]`.
+// Settings come from src/env.ts (backend/.env, or BEAGLY_ENV_FILE=/path/to/.env).
+import { env } from "../env.ts";
+import { buildCards } from "./build.ts";
+import { collect } from "./collect.ts";
+import { type Ctx, createCtx } from "./context.ts";
+import { openDb, type Sql } from "./db.ts";
+import { discover } from "./discover.ts";
+import { enrichLiquidity, loadLiquidity } from "./liquidity.ts";
+import { migrate } from "./migrate.ts";
+import { screen } from "./ohlcv.ts";
+import { createCardSet, type SetKind } from "./sets.ts";
+import { loadRows, signalReport } from "./signal.ts";
+import { stats } from "./stats.ts";
+import { enrichTrades } from "./trades.ts";
+
+export type Flags = Record<string, string>;
+
+export function parseFlags(argv: string[]): Flags {
+  const out: Flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] as string;
+    if (!a.startsWith("--")) continue;
+    const [k, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
+    if (inline !== undefined) out[k] = inline;
+    else if (argv[i + 1] && !(argv[i + 1] as string).startsWith("--")) out[k] = argv[++i] as string;
+    else out[k] = "true";
+  }
+  return out;
+}
+
+type Command = (a: { sql: Sql; flags: Flags; ctx: () => Promise<Ctx> }) => Promise<void>;
+
+const commands: Record<string, Command> = {
+  migrate: async ({ sql }) => {
+    const applied = await migrate(sql, env.DATASET_SCHEMA);
+    console.log(applied.length ? `applied: ${applied.join(", ")}` : "up to date");
+  },
+  // --dex pumpswap --windows 10 --per-window 10 [--window-hours 6] [--page 1]
+  // [--weeks 2026-07-06,2026-07-13] [--seed beagly-v1]
+  discover: async ({ flags, ctx }) => {
+    const c = await ctx();
+    await discover(c, {
+      dex: flags.dex ?? "pumpswap",
+      windows: Number(flags.windows ?? 10),
+      perWindow: Number(flags["per-window"] ?? 10),
+      seed: flags.seed ?? "beagly-v1",
+      windowHours: Number(flags["window-hours"] ?? 6),
+      page: Number(flags.page ?? 1),
+      ...(flags.weeks ? { weeks: flags.weeks.split(",") } : {}),
+    });
+  },
+  // --target 1000 [--max-rounds 12] [--no-enrich]: the whole collection, resumable
+  collect: async ({ flags, ctx }) => {
+    await collect(await ctx(), {
+      target: Number(flags.target ?? 1000),
+      maxRounds: Number(flags["max-rounds"] ?? 12),
+      enrich: flags["no-enrich"] !== "true",
+      ...(flags.seed ? { seed: flags.seed } : {}),
+    });
+  },
+  // --kind practice|quick|royale --size 200 [--rug-share 0.6] [--rule R7v1] [--seed s]. No API calls.
+  sets: async ({ sql, flags }) => {
+    if (!env.SALT_MASTER_KEY) throw new Error("SALT_MASTER_KEY is required to build card sets");
+    const kind = (flags.kind ?? "practice") as SetKind;
+    if (!["practice", "quick", "royale"].includes(kind)) throw new Error(`unknown kind ${kind}`);
+    await createCardSet(
+      { sql, log: (m) => console.log(m) },
+      {
+        kind,
+        size: Number(flags.size ?? 100),
+        rugShare: Number(flags["rug-share"] ?? 0.6),
+        seed: flags.seed ?? `${kind}-v1`,
+        ...(flags.rule ? { ruleVersion: flags.rule } : {}),
+        saltKeyHex: env.SALT_MASTER_KEY,
+      },
+    );
+  },
+  // [--rule R7v1] [--out file.json]: signal check on qualifying cards. No API calls.
+  signal: async ({ sql, flags }) => {
+    const { writeFileSync } = await import("node:fs");
+    for (const rule of (flags.rule ?? "R7v1,R6v1").split(",")) {
+      const r = signalReport(await loadRows(sql, rule), rule);
+      console.log(r.md);
+      if (flags.out)
+        writeFileSync(
+          flags.out.replace(/\.json$/, `.${rule}.json`),
+          JSON.stringify(r.json, null, 1),
+        );
+    }
+  },
+  // [--rule R7v1]: calls per task and qualifying cards per venue/label. No API calls.
+  stats: async ({ sql, flags }) => {
+    const s = await stats(sql, flags.rule ?? "R7v1");
+    console.table(s.calls);
+    console.table(s.screened);
+    console.table(s.byVenue);
+  },
+  // No API calls: recompute every card and outcome from stored data.
+  build: async ({ sql }) => {
+    await buildCards({ sql, log: (m) => console.log(m) }, { loadLiquidity });
+  },
+  // --limit 100: first-24h trades (4 slices x 300) for qualifying cards
+  trades: async ({ flags, ctx }) => {
+    await enrichTrades(await ctx(), { limit: Number(flags.limit ?? 100) });
+  },
+  // --limit 100 --max-pages 4: LP removes for qualifying PumpSwap / DAMM v2 cards
+  liquidity: async ({ flags, ctx }) => {
+    await enrichLiquidity(await ctx(), {
+      limit: Number(flags.limit ?? 100),
+      maxPages: Number(flags["max-pages"] ?? 4),
+    });
+  },
+  // --limit 200 [--dex pumpswap]
+  screen: async ({ flags, ctx }) => {
+    await screen(await ctx(), {
+      limit: Number(flags.limit ?? 200),
+      ...(flags.dex ? { dex: flags.dex } : {}),
+    });
+  },
+};
+
+async function main() {
+  const [name, ...rest] = process.argv.slice(2);
+  const cmd = name ? commands[name] : undefined;
+  if (!cmd) {
+    console.error(`usage: cli.ts <${Object.keys(commands).join("|")}> [--flags]`);
+    process.exit(2);
+  }
+  if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required for the dataset pipeline");
+  const sql = openDb(env.DATABASE_URL, env.DATASET_SCHEMA);
+  try {
+    if (name !== "migrate") await migrate(sql, env.DATASET_SCHEMA);
+    await cmd({
+      sql,
+      flags: parseFlags(rest),
+      ctx: () =>
+        createCtx({
+          sql,
+          apiKey: env.COINGECKO_API_KEY,
+          baseUrl: env.COINGECKO_BASE_URL,
+          rpm: env.COINGECKO_RPM,
+          maxCallsTotal: env.DATA_MAX_CALLS,
+        }),
+    });
+  } finally {
+    await sql.end();
+  }
+}
+
+if (import.meta.main) await main();

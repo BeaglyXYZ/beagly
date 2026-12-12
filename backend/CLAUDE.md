@@ -41,11 +41,48 @@ rooms, admin API and deploy are Dimas's. Game modes and formulas: `docs/design/g
   every 24h, encrypted, and deleted if access ends. Do not build a permanent store until the team
   has CoinGecko's answer (see docs/research/hackathon-rules-attribution.md §4).
 
+## Dataset pipeline (`src/data/`, schema `dataset`)
+
+Plain SQL migrations in `migrations/` run in `DATASET_SCHEMA` (default `dataset`) via
+search_path. Every step is idempotent and resumable; every CoinGecko attempt is written to
+`dataset.api_calls` (endpoint, path without key, status, ms, credits), and the client stops at
+`DATA_MAX_CALLS` total. From a worktree, point at the main checkout's env file with
+`BEAGLY_ENV_FILE=/path/to/backend/.env`.
+
+```sh
+pnpm --filter @beagly/backend data:migrate
+pnpm --filter @beagly/backend data:collect --target 1000   # discover → screen → build → trades → liquidity → build
+pnpm --filter @beagly/backend data:discover --dex pumpswap --windows 10 --per-window 8 [--window-hours 168 --page 2 --weeks 2026-10-05]
+pnpm --filter @beagly/backend data:screen --limit 200       # hourly OHLCV, launchpad migration follow-up
+pnpm --filter @beagly/backend data:build                    # cards + R7v1/R6v1 outcomes, no API calls
+pnpm --filter @beagly/backend data:trades --limit 100       # 4 × 6h slices of trades/range
+pnpm --filter @beagly/backend data:liquidity --limit 100    # LP removes, PumpSwap / DAMM v2
+pnpm --filter @beagly/backend data:sets --kind practice --size 200 [--rug-share 0.6]
+pnpm --filter @beagly/backend data:signal [--out /tmp/signal.json]
+pnpm --filter @beagly/backend test               # unit (fixtures, no key)
+pnpm --filter @beagly/backend test:integration   # local Postgres + a few live calls
+pnpm --filter @beagly/backend test:e2e           # 5 pools end to end in dataset_e2e (~35 calls)
+```
+
+| Table | Holds |
+| --- | --- |
+| `api_calls` | every request attempt: run, task, endpoint, path, status, ms, credits |
+| `discovery_pages`, `pools` | megafilter pages fetched; sampled pools with T0, launch week, today's values (reveal-only) |
+| `token_info` | launchpad migration destination (only `launchpad_details` kept) |
+| `ohlcv_fetches`, `ohlcv_hourly` | hourly candles per card pool (own series + migration destination) |
+| `trades_24h_features` | trade features over [T0, T0+24h), sampled as 4 × 6h slices of ≤ 300 |
+| `liquidity_fetches`, `liquidity_events` | LP removes between T0 and T0+30d |
+| `cards` | leak-checked T0+24h features, canonical snapshot bytes + sha256, sources |
+| `outcomes` | label per rule version with the metrics it came from |
+| `card_sets`, `card_set_leaves` | sets with Merkle root; per leaf: meta, salt, leaf hash, proof |
+
 ## RUG/RUN rule (proposal R7 v1, 30-day horizon; R6 for 7-day/Live)
 
 Card price `p0` = close of the last hourly candle starting before T0+24h. RUG if
 `p30 < 0.10 × p0` OR daily volume < $100 on each of the last 7 days before T0+30d; else RUN.
-Store `rule_version` with every outcome. Sampling: ≥ $10k volume and ≥ 12 active hours in the
+Store `rule_version` with every outcome (`R7v1` = meta-hash code 1, `R6v1` = code 2, in
+`src/data/rules.ts`). The card window is the candles starting in [floor_hour(T0), T0+24h), so the
+last hourly candle may close up to 59 minutes after T0+24h. Sampling: ≥ $10k volume and ≥ 12 active hours in the
 first 24h; decks 60 RUG : 40 RUN. Details: docs/research/dataset-feasibility.md.
 
 ## Rules
