@@ -278,6 +278,50 @@ fn daily_limit_applies_and_resets_next_day() {
     ok(env.predict_and_settle(&p, &deal, &set, 1, SIDE_RUG, 2 * USDC));
 }
 
+#[test]
+fn settle_rejects_wrong_proofs_and_unpredicted_cards() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let relayer = env.relayer.insecure_clone();
+    let d = env.quick_deal_state(&deal);
+    let good = set.reveal(d.cards[0]);
+    // A card without a prediction cannot be revealed through Quick (no early outcome leak).
+    let i = env.settle_ix(&p, &deal, 1, 0, &good);
+    assert_beagly_err(env.send(&[i], &relayer, &[]), BeaglyError::NotPredicted);
+    let i = env.predict_ix(&p.session.pubkey(), &p, &deal, 1, 0, SIDE_RUG, USDC);
+    let m = ok(env.send(&[i], &relayer, &[&p.session]));
+    // The prediction event carries no outcome.
+    assert_eq!(events::<QuickPredicted>(&m.logs).len(), 1);
+    assert!(events::<QuickSettled>(&m.logs).is_empty());
+
+    let mut bad = good.clone();
+    bad.outcome ^= 1;
+    let i = env.settle_ix(&p, &deal, 1, 0, &bad);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[]),
+        BeaglyError::CommitmentMismatch,
+    );
+    let mut bad = good.clone();
+    bad.proof[0][5] ^= 0xff;
+    let i = env.settle_ix(&p, &deal, 1, 0, &bad);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[]),
+        BeaglyError::CommitmentMismatch,
+    );
+    // A valid reveal of a different card does not fit this card's leaf index.
+    let other = set.reveal(d.cards[1]);
+    let i = env.settle_ix(&p, &deal, 1, 0, &other);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[]),
+        BeaglyError::CommitmentMismatch,
+    );
+
+    let i = env.settle_ix(&p, &deal, 1, 0, &good);
+    ok(env.send(&[i], &relayer, &[]));
+    let i = env.settle_ix(&p, &deal, 1, 0, &good);
+    assert_beagly_err(env.send(&[i], &relayer, &[]), BeaglyError::AlreadySettled);
+}
+
 /// Depth 14 (16,384 cards): the relayer's predict + settle transaction must stay under the
 /// 1,232-byte packet limit and the compute limit.
 #[test]
