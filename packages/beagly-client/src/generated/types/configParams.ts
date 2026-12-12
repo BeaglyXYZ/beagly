@@ -27,12 +27,15 @@ export type ConfigParams = {
   houseEdgeBps: number;
   /** Max house liability of one Quick prediction, in bps of the free vault (100 = 1%). */
   maxLiabilityBps: number;
-  /** Smallest Quick stake, in token base units. */
-  quickMinStake: bigint;
   /** Most a player may stake in Quick per UTC day, in token base units. */
   quickDailyLimit: bigint;
   /** Seconds after a Quick prediction before `quick_claim_timeout` is allowed. */
   quickRevealTimeoutSecs: bigint;
+  /**
+   * Seconds a Quick deal stays open for predictions after it is requested. A card not
+   * predicted by then is skipped for good (it stays used and never moves money).
+   */
+  quickDealTtlSecs: bigint;
 };
 
 export type ConfigParamsArgs = {
@@ -40,21 +43,24 @@ export type ConfigParamsArgs = {
   houseEdgeBps: number;
   /** Max house liability of one Quick prediction, in bps of the free vault (100 = 1%). */
   maxLiabilityBps: number;
-  /** Smallest Quick stake, in token base units. */
-  quickMinStake: number | bigint;
   /** Most a player may stake in Quick per UTC day, in token base units. */
   quickDailyLimit: number | bigint;
   /** Seconds after a Quick prediction before `quick_claim_timeout` is allowed. */
   quickRevealTimeoutSecs: number | bigint;
+  /**
+   * Seconds a Quick deal stays open for predictions after it is requested. A card not
+   * predicted by then is skipped for good (it stays used and never moves money).
+   */
+  quickDealTtlSecs: number | bigint;
 };
 
 export function getConfigParamsEncoder(): FixedSizeEncoder<ConfigParamsArgs> {
   return getStructEncoder([
     ["houseEdgeBps", getU16Encoder()],
     ["maxLiabilityBps", getU16Encoder()],
-    ["quickMinStake", getU64Encoder()],
     ["quickDailyLimit", getU64Encoder()],
     ["quickRevealTimeoutSecs", getI64Encoder()],
+    ["quickDealTtlSecs", getI64Encoder()],
   ]);
 }
 
@@ -62,9 +68,9 @@ export function getConfigParamsDecoder(): FixedSizeDecoder<ConfigParams> {
   return getStructDecoder([
     ["houseEdgeBps", getU16Decoder()],
     ["maxLiabilityBps", getU16Decoder()],
-    ["quickMinStake", getU64Decoder()],
     ["quickDailyLimit", getU64Decoder()],
     ["quickRevealTimeoutSecs", getI64Decoder()],
+    ["quickDealTtlSecs", getI64Decoder()],
   ]);
 }
 

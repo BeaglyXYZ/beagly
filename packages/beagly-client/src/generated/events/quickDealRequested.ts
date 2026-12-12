@@ -21,6 +21,8 @@ import {
   getStructEncoder,
   getU64Decoder,
   getU64Encoder,
+  getU8Decoder,
+  getU8Encoder,
   type Address,
   type FixedSizeCodec,
   type FixedSizeDecoder,
@@ -44,6 +46,7 @@ export type QuickDealRequestedEvent = {
   cardSet: Address;
   drawId: bigint;
   seedSlot: bigint;
+  count: number;
 };
 
 export type QuickDealRequestedEventArgs = {
@@ -52,6 +55,7 @@ export type QuickDealRequestedEventArgs = {
   cardSet: Address | HasAddress;
   drawId: number | bigint;
   seedSlot: number | bigint;
+  count: number;
 };
 
 /** Gets the encoder for {@link QuickDealRequestedEventArgs} event data. */
@@ -63,6 +67,7 @@ export function getQuickDealRequestedEventEncoder(): FixedSizeEncoder<QuickDealR
       ["cardSet", getAddressEncoder()],
       ["drawId", getU64Encoder()],
       ["seedSlot", getU64Encoder()],
+      ["count", getU8Encoder()],
     ]),
     [getConstantEncoder(QUICK_DEAL_REQUESTED_EVENT_DISCRIMINATOR)],
   );
@@ -77,6 +82,7 @@ export function getQuickDealRequestedEventDecoder(): FixedSizeDecoder<QuickDealR
       ["cardSet", getAddressDecoder()],
       ["drawId", getU64Decoder()],
       ["seedSlot", getU64Decoder()],
+      ["count", getU8Decoder()],
     ]),
     [getConstantDecoder(QUICK_DEAL_REQUESTED_EVENT_DISCRIMINATOR)],
   );

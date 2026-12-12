@@ -23,6 +23,8 @@ import {
   getU16Encoder,
   getU32Decoder,
   getU32Encoder,
+  getU64Decoder,
+  getU64Encoder,
   getU8Decoder,
   getU8Encoder,
   type FixedSizeCodec,
@@ -54,6 +56,7 @@ export type CardSetPublishedEvent = {
   depth: number;
   pRugBps: number;
   ruleVersion: number;
+  stake: bigint;
 };
 
 export type CardSetPublishedEventArgs = {
@@ -64,6 +67,7 @@ export type CardSetPublishedEventArgs = {
   depth: number;
   pRugBps: number;
   ruleVersion: number;
+  stake: number | bigint;
 };
 
 /** Gets the encoder for {@link CardSetPublishedEventArgs} event data. */
@@ -77,6 +81,7 @@ export function getCardSetPublishedEventEncoder(): FixedSizeEncoder<CardSetPubli
       ["depth", getU8Encoder()],
       ["pRugBps", getU16Encoder()],
       ["ruleVersion", getU16Encoder()],
+      ["stake", getU64Encoder()],
     ]),
     [getConstantEncoder(CARD_SET_PUBLISHED_EVENT_DISCRIMINATOR)],
   );
@@ -93,6 +98,7 @@ export function getCardSetPublishedEventDecoder(): FixedSizeDecoder<CardSetPubli
       ["depth", getU8Decoder()],
       ["pRugBps", getU16Decoder()],
       ["ruleVersion", getU16Decoder()],
+      ["stake", getU64Decoder()],
     ]),
     [getConstantDecoder(CARD_SET_PUBLISHED_EVENT_DISCRIMINATOR)],
   );

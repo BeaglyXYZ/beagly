@@ -25,6 +25,8 @@ import {
   getStructEncoder,
   getU32Decoder,
   getU32Encoder,
+  getU8Decoder,
+  getU8Encoder,
   type Address,
   type FixedSizeCodec,
   type FixedSizeDecoder,
@@ -45,13 +47,17 @@ export function getQuickDealtEventDiscriminatorBytes(): ReadonlyUint8Array {
 export type QuickDealtEvent = {
   deal: Address;
   seed: ReadonlyUint8Array;
+  /** Valid up to `count`; the rest are 0. */
   cards: Array<number>;
+  count: number;
 };
 
 export type QuickDealtEventArgs = {
   deal: Address | HasAddress;
   seed: ReadonlyUint8Array;
+  /** Valid up to `count`; the rest are 0. */
   cards: Array<number>;
+  count: number;
 };
 
 /** Gets the encoder for {@link QuickDealtEventArgs} event data. */
@@ -61,6 +67,7 @@ export function getQuickDealtEventEncoder(): FixedSizeEncoder<QuickDealtEventArg
       ["deal", getAddressEncoder()],
       ["seed", fixEncoderSize(getBytesEncoder(), 32)],
       ["cards", getArrayEncoder(getU32Encoder(), { size: 5 })],
+      ["count", getU8Encoder()],
     ]),
     [getConstantEncoder(QUICK_DEALT_EVENT_DISCRIMINATOR)],
   );
@@ -73,6 +80,7 @@ export function getQuickDealtEventDecoder(): FixedSizeDecoder<QuickDealtEvent> {
       ["deal", getAddressDecoder()],
       ["seed", fixDecoderSize(getBytesDecoder(), 32)],
       ["cards", getArrayDecoder(getU32Decoder(), { size: 5 })],
+      ["count", getU8Decoder()],
     ]),
     [getConstantDecoder(QUICK_DEALT_EVENT_DISCRIMINATOR)],
   );

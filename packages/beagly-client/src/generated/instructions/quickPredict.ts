@@ -14,8 +14,6 @@ import {
   getBytesEncoder,
   getStructDecoder,
   getStructEncoder,
-  getU64Decoder,
-  getU64Encoder,
   getU8Decoder,
   getU8Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
@@ -100,13 +98,11 @@ export type QuickPredictInstructionData = {
   discriminator: ReadonlyUint8Array;
   cardIndex: number;
   side: number;
-  stake: bigint;
 };
 
 export type QuickPredictInstructionDataArgs = {
   cardIndex: number;
   side: number;
-  stake: number | bigint;
 };
 
 export function getQuickPredictInstructionDataEncoder(): FixedSizeEncoder<QuickPredictInstructionDataArgs> {
@@ -115,7 +111,6 @@ export function getQuickPredictInstructionDataEncoder(): FixedSizeEncoder<QuickP
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["cardIndex", getU8Encoder()],
       ["side", getU8Encoder()],
-      ["stake", getU64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: QUICK_PREDICT_DISCRIMINATOR }),
   );
@@ -126,7 +121,6 @@ export function getQuickPredictInstructionDataDecoder(): FixedSizeDecoder<QuickP
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["cardIndex", getU8Decoder()],
     ["side", getU8Decoder()],
-    ["stake", getU64Decoder()],
   ]);
 }
 
@@ -160,7 +154,6 @@ export type QuickPredictAsyncInput<
   cardSet: TAccountCardSet;
   cardIndex: QuickPredictInstructionDataArgs["cardIndex"];
   side: QuickPredictInstructionDataArgs["side"];
-  stake: QuickPredictInstructionDataArgs["stake"];
 };
 
 export async function getQuickPredictInstructionAsync<
@@ -337,7 +330,6 @@ export type QuickPredictInput<
   cardSet: TAccountCardSet;
   cardIndex: QuickPredictInstructionDataArgs["cardIndex"];
   side: QuickPredictInstructionDataArgs["side"];
-  stake: QuickPredictInstructionDataArgs["stake"];
 };
 
 export function getQuickPredictInstruction<

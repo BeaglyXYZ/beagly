@@ -1160,7 +1160,8 @@
     {
       "name": "quick_predict",
       "docs": [
-        "Predicts RUG or RUN on one dealt card with a stake from the internal balance."
+        "Predicts RUG or RUN on one dealt card. The stake is the set's fixed stake (snapshotted in",
+        "the deal), debited from the internal balance."
       ],
       "discriminator": [
         115,
@@ -1296,17 +1297,14 @@
         {
           "name": "side",
           "type": "u8"
-        },
-        {
-          "name": "stake",
-          "type": "u64"
         }
       ]
     },
     {
       "name": "quick_request_deal",
       "docs": [
-        "Requests a deal of `DEAL_SIZE` Quick cards (owner or session key); `quick_draw` deals it."
+        "Requests a deal of `count` (1..=MAX_DEAL_SIZE) Quick cards (owner or session key);",
+        "`quick_draw` deals it."
       ],
       "discriminator": [
         217,
@@ -1439,7 +1437,12 @@
           "address": "11111111111111111111111111111111"
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "count",
+          "type": "u8"
+        }
+      ]
     },
     {
       "name": "quick_settle",
@@ -2350,6 +2353,78 @@
       ]
     },
     {
+      "name": "set_card_set_stake",
+      "docs": [
+        "Admin: changes a Quick set's fixed stake for deals requested from now on."
+      ],
+      "discriminator": [
+        118,
+        120,
+        141,
+        151,
+        94,
+        228,
+        22,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "card_set",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  114,
+                  100,
+                  95,
+                  115,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card_set.set_id",
+                "account": "CardSet"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "stake",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "set_pause",
       "discriminator": [
         63,
@@ -3058,6 +3133,19 @@
       ]
     },
     {
+      "name": "CardSetStakeUpdated",
+      "discriminator": [
+        237,
+        210,
+        141,
+        17,
+        208,
+        128,
+        45,
+        113
+      ]
+    },
+    {
       "name": "ConfigUpdated",
       "discriminator": [
         40,
@@ -3459,8 +3547,8 @@
     },
     {
       "code": 6025,
-      "name": "StakeTooSmall",
-      "msg": "Stake is below the minimum"
+      "name": "DealExpired",
+      "msg": "Quick deal expired; its unpredicted cards are skipped"
     },
     {
       "code": 6026,
@@ -3703,6 +3791,14 @@
             "type": "u16"
           },
           {
+            "name": "stake",
+            "docs": [
+              "Quick only: fixed stake of every prediction on a card of this set, in token base units.",
+              "Snapshotted into each deal, so a change only affects later deals. 0 for other kinds."
+            ],
+            "type": "u64"
+          },
+          {
             "name": "publisher",
             "type": "pubkey"
           },
@@ -3793,6 +3889,26 @@
           {
             "name": "rule_version",
             "type": "u16"
+          },
+          {
+            "name": "stake",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CardSetStakeUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "set_id",
+            "type": "u32"
+          },
+          {
+            "name": "stake",
+            "type": "u64"
           }
         ]
       }
@@ -3908,13 +4024,6 @@
             "type": "u16"
           },
           {
-            "name": "quick_min_stake",
-            "docs": [
-              "Smallest Quick stake, in token base units."
-            ],
-            "type": "u64"
-          },
-          {
             "name": "quick_daily_limit",
             "docs": [
               "Most a player may stake in Quick per UTC day, in token base units."
@@ -3925,6 +4034,14 @@
             "name": "quick_reveal_timeout_secs",
             "docs": [
               "Seconds after a Quick prediction before `quick_claim_timeout` is allowed."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "quick_deal_ttl_secs",
+            "docs": [
+              "Seconds a Quick deal stays open for predictions after it is requested. A card not",
+              "predicted by then is skipped for good (it stays used and never moves money)."
             ],
             "type": "i64"
           }
@@ -4245,6 +4362,10 @@
           {
             "name": "rule_version",
             "type": "u16"
+          },
+          {
+            "name": "stake",
+            "type": "u64"
           }
         ]
       }
@@ -4252,7 +4373,7 @@
     {
       "name": "QuickDeal",
       "docs": [
-        "Up to `DEAL_SIZE` Quick cards dealt to one player. PDA",
+        "Up to `MAX_DEAL_SIZE` Quick cards dealt to one player. PDA",
         "`[\"quick_deal\", player_account, seq u64 LE]`."
       ],
       "type": {
@@ -4278,11 +4399,25 @@
             "type": "u64"
           },
           {
+            "name": "stake",
+            "docs": [
+              "The set's fixed stake when the deal was requested; every prediction on it stakes this."
+            ],
+            "type": "u64"
+          },
+          {
             "name": "seed_slot",
             "docs": [
               "The draw uses the hash of the first produced slot >= this one."
             ],
             "type": "u64"
+          },
+          {
+            "name": "expires_at",
+            "docs": [
+              "Predictions are accepted until this unix time; unpredicted cards are skipped afterwards."
+            ],
+            "type": "i64"
           },
           {
             "name": "status",
@@ -4291,6 +4426,13 @@
                 "name": "DealStatus"
               }
             }
+          },
+          {
+            "name": "count",
+            "docs": [
+              "Cards in this deal (1..=MAX_DEAL_SIZE); only `cards[..count]` are valid."
+            ],
+            "type": "u8"
           },
           {
             "name": "cards",
@@ -4312,15 +4454,6 @@
             "type": {
               "array": [
                 "u8",
-                5
-              ]
-            }
-          },
-          {
-            "name": "stakes",
-            "type": {
-              "array": [
-                "u64",
                 5
               ]
             }
@@ -4389,6 +4522,10 @@
           {
             "name": "seed_slot",
             "type": "u64"
+          },
+          {
+            "name": "count",
+            "type": "u8"
           }
         ]
       }
@@ -4413,12 +4550,19 @@
           },
           {
             "name": "cards",
+            "docs": [
+              "Valid up to `count`; the rest are 0."
+            ],
             "type": {
               "array": [
                 "u32",
                 5
               ]
             }
+          },
+          {
+            "name": "count",
+            "type": "u8"
           }
         ]
       }

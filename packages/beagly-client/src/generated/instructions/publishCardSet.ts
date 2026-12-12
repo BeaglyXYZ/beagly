@@ -18,6 +18,8 @@ import {
   getU16Encoder,
   getU32Decoder,
   getU32Encoder,
+  getU64Decoder,
+  getU64Encoder,
   getU8Decoder,
   getU8Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
@@ -101,6 +103,7 @@ export type PublishCardSetInstructionData = {
   depth: number;
   pRugBps: number;
   ruleVersion: number;
+  stake: bigint;
 };
 
 export type PublishCardSetInstructionDataArgs = {
@@ -111,6 +114,7 @@ export type PublishCardSetInstructionDataArgs = {
   depth: number;
   pRugBps: number;
   ruleVersion: number;
+  stake: number | bigint;
 };
 
 export function getPublishCardSetInstructionDataEncoder(): FixedSizeEncoder<PublishCardSetInstructionDataArgs> {
@@ -124,6 +128,7 @@ export function getPublishCardSetInstructionDataEncoder(): FixedSizeEncoder<Publ
       ["depth", getU8Encoder()],
       ["pRugBps", getU16Encoder()],
       ["ruleVersion", getU16Encoder()],
+      ["stake", getU64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: PUBLISH_CARD_SET_DISCRIMINATOR }),
   );
@@ -139,6 +144,7 @@ export function getPublishCardSetInstructionDataDecoder(): FixedSizeDecoder<Publ
     ["depth", getU8Decoder()],
     ["pRugBps", getU16Decoder()],
     ["ruleVersion", getU16Decoder()],
+    ["stake", getU64Decoder()],
   ]);
 }
 
@@ -170,6 +176,7 @@ export type PublishCardSetAsyncInput<
   depth: PublishCardSetInstructionDataArgs["depth"];
   pRugBps: PublishCardSetInstructionDataArgs["pRugBps"];
   ruleVersion: PublishCardSetInstructionDataArgs["ruleVersion"];
+  stake: PublishCardSetInstructionDataArgs["stake"];
 };
 
 export async function getPublishCardSetInstructionAsync<
@@ -301,6 +308,7 @@ export type PublishCardSetInput<
   depth: PublishCardSetInstructionDataArgs["depth"];
   pRugBps: PublishCardSetInstructionDataArgs["pRugBps"];
   ruleVersion: PublishCardSetInstructionDataArgs["ruleVersion"];
+  stake: PublishCardSetInstructionDataArgs["stake"];
 };
 
 export function getPublishCardSetInstruction<

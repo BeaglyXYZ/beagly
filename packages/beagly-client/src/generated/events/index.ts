@@ -10,6 +10,7 @@ export * from "./adminAdded.ts";
 export * from "./adminRemoved.ts";
 export * from "./cardRevealed.ts";
 export * from "./cardSetPublished.ts";
+export * from "./cardSetStakeUpdated.ts";
 export * from "./configUpdated.ts";
 export * from "./deposited.ts";
 export * from "./houseFunded.ts";

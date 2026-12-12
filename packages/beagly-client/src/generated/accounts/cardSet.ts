@@ -77,6 +77,11 @@ export type CardSet = {
   pRugBps: number;
   /** Version of the public RUG/RUN rule that produced the outcomes. */
   ruleVersion: number;
+  /**
+   * Quick only: fixed stake of every prediction on a card of this set, in token base units.
+   * Snapshotted into each deal, so a change only affects later deals. 0 for other kinds.
+   */
+  stake: bigint;
   publisher: Address;
   publishedAt: bigint;
   /** Next draw id; mixed into every draw seed so two draws never share a seed. */
@@ -98,6 +103,11 @@ export type CardSetArgs = {
   pRugBps: number;
   /** Version of the public RUG/RUN rule that produced the outcomes. */
   ruleVersion: number;
+  /**
+   * Quick only: fixed stake of every prediction on a card of this set, in token base units.
+   * Snapshotted into each deal, so a change only affects later deals. 0 for other kinds.
+   */
+  stake: number | bigint;
   publisher: Address | HasAddress;
   publishedAt: number | bigint;
   /** Next draw id; mixed into every draw seed so two draws never share a seed. */
@@ -120,6 +130,7 @@ export function getCardSetEncoder(): Encoder<CardSetArgs> {
       ["depth", getU8Encoder()],
       ["pRugBps", getU16Encoder()],
       ["ruleVersion", getU16Encoder()],
+      ["stake", getU64Encoder()],
       ["publisher", getAddressEncoder()],
       ["publishedAt", getI64Encoder()],
       ["drawNonce", getU64Encoder()],
@@ -142,6 +153,7 @@ export function getCardSetDecoder(): Decoder<CardSet> {
     ["depth", getU8Decoder()],
     ["pRugBps", getU16Decoder()],
     ["ruleVersion", getU16Decoder()],
+    ["stake", getU64Decoder()],
     ["publisher", getAddressDecoder()],
     ["publishedAt", getI64Decoder()],
     ["drawNonce", getU64Decoder()],

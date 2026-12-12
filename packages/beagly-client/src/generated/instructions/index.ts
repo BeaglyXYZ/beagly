@@ -31,6 +31,7 @@ export * from "./royaleDraw.ts";
 export * from "./royaleRevealPick.ts";
 export * from "./royaleSettleRound.ts";
 export * from "./scheduleRoom.ts";
+export * from "./setCardSetStake.ts";
 export * from "./setPause.ts";
 export * from "./setRelayer.ts";
 export * from "./setRoyaleSettings.ts";

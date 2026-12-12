@@ -70,14 +70,19 @@ export type QuickDeal = {
   seq: bigint;
   /** Card-set draw id mixed into the seed. */
   drawId: bigint;
+  /** The set's fixed stake when the deal was requested; every prediction on it stakes this. */
+  stake: bigint;
   /** The draw uses the hash of the first produced slot >= this one. */
   seedSlot: bigint;
+  /** Predictions are accepted until this unix time; unpredicted cards are skipped afterwards. */
+  expiresAt: bigint;
   status: DealStatus;
+  /** Cards in this deal (1..=MAX_DEAL_SIZE); only `cards[..count]` are valid. */
+  count: number;
   /** Leaf indices in the card set. */
   cards: Array<number>;
   /** Predicted side per card (0 = RUN, 1 = RUG), valid where `predicted_mask` is set. */
   sides: ReadonlyUint8Array;
-  stakes: Array<bigint>;
   /** Gross amount credited if the prediction is right (stake included). */
   payouts: Array<bigint>;
   predictedAt: Array<bigint>;
@@ -93,14 +98,19 @@ export type QuickDealArgs = {
   seq: number | bigint;
   /** Card-set draw id mixed into the seed. */
   drawId: number | bigint;
+  /** The set's fixed stake when the deal was requested; every prediction on it stakes this. */
+  stake: number | bigint;
   /** The draw uses the hash of the first produced slot >= this one. */
   seedSlot: number | bigint;
+  /** Predictions are accepted until this unix time; unpredicted cards are skipped afterwards. */
+  expiresAt: number | bigint;
   status: DealStatusArgs;
+  /** Cards in this deal (1..=MAX_DEAL_SIZE); only `cards[..count]` are valid. */
+  count: number;
   /** Leaf indices in the card set. */
   cards: Array<number>;
   /** Predicted side per card (0 = RUN, 1 = RUG), valid where `predicted_mask` is set. */
   sides: ReadonlyUint8Array;
-  stakes: Array<number | bigint>;
   /** Gross amount credited if the prediction is right (stake included). */
   payouts: Array<number | bigint>;
   predictedAt: Array<number | bigint>;
@@ -119,11 +129,13 @@ export function getQuickDealEncoder(): FixedSizeEncoder<QuickDealArgs> {
       ["cardSet", getAddressEncoder()],
       ["seq", getU64Encoder()],
       ["drawId", getU64Encoder()],
+      ["stake", getU64Encoder()],
       ["seedSlot", getU64Encoder()],
+      ["expiresAt", getI64Encoder()],
       ["status", getDealStatusEncoder()],
+      ["count", getU8Encoder()],
       ["cards", getArrayEncoder(getU32Encoder(), { size: 5 })],
       ["sides", fixEncoderSize(getBytesEncoder(), 5)],
-      ["stakes", getArrayEncoder(getU64Encoder(), { size: 5 })],
       ["payouts", getArrayEncoder(getU64Encoder(), { size: 5 })],
       ["predictedAt", getArrayEncoder(getI64Encoder(), { size: 5 })],
       ["predictedMask", getU8Encoder()],
@@ -143,11 +155,13 @@ export function getQuickDealDecoder(): FixedSizeDecoder<QuickDeal> {
     ["cardSet", getAddressDecoder()],
     ["seq", getU64Decoder()],
     ["drawId", getU64Decoder()],
+    ["stake", getU64Decoder()],
     ["seedSlot", getU64Decoder()],
+    ["expiresAt", getI64Decoder()],
     ["status", getDealStatusDecoder()],
+    ["count", getU8Decoder()],
     ["cards", getArrayDecoder(getU32Decoder(), { size: 5 })],
     ["sides", fixDecoderSize(getBytesDecoder(), 5)],
-    ["stakes", getArrayDecoder(getU64Decoder(), { size: 5 })],
     ["payouts", getArrayDecoder(getU64Decoder(), { size: 5 })],
     ["predictedAt", getArrayDecoder(getI64Decoder(), { size: 5 })],
     ["predictedMask", getU8Decoder()],
@@ -232,5 +246,5 @@ export async function fetchAllMaybeQuickDeal(
 }
 
 export function getQuickDealSize(): number {
-  return 277;
+  return 254;
 }

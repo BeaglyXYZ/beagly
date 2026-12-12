@@ -65,8 +65,8 @@ export const BEAGLY_ERROR__PLAYER_ACCOUNT_IN_USE = 0x1786; // 6022
 export const BEAGLY_ERROR__INSUFFICIENT_HOUSE_FUNDS = 0x1787; // 6023
 /** WrongDealStatus: Deal is not in the expected status */
 export const BEAGLY_ERROR__WRONG_DEAL_STATUS = 0x1788; // 6024
-/** StakeTooSmall: Stake is below the minimum */
-export const BEAGLY_ERROR__STAKE_TOO_SMALL = 0x1789; // 6025
+/** DealExpired: Quick deal expired; its unpredicted cards are skipped */
+export const BEAGLY_ERROR__DEAL_EXPIRED = 0x1789; // 6025
 /** AlreadyPredicted: Card already has a prediction */
 export const BEAGLY_ERROR__ALREADY_PREDICTED = 0x178a; // 6026
 /** DailyLimitExceeded: Daily Quick limit reached */
@@ -135,6 +135,7 @@ export type BeaglyError =
   | typeof BEAGLY_ERROR__COMMITMENT_MISMATCH
   | typeof BEAGLY_ERROR__COSIGNER_REQUIRED
   | typeof BEAGLY_ERROR__DAILY_LIMIT_EXCEEDED
+  | typeof BEAGLY_ERROR__DEAL_EXPIRED
   | typeof BEAGLY_ERROR__DEAL_NOT_CLOSABLE
   | typeof BEAGLY_ERROR__ENTRY_NOT_ALLOWED
   | typeof BEAGLY_ERROR__INSUFFICIENT_BALANCE
@@ -167,7 +168,6 @@ export type BeaglyError =
   | typeof BEAGLY_ERROR__SEED_SLOT_NOT_REACHED
   | typeof BEAGLY_ERROR__SESSION_EXPIRED
   | typeof BEAGLY_ERROR__SESSION_LIMIT_EXCEEDED
-  | typeof BEAGLY_ERROR__STAKE_TOO_SMALL
   | typeof BEAGLY_ERROR__UNAUTHORIZED
   | typeof BEAGLY_ERROR__WRONG_CARD_SET_KIND
   | typeof BEAGLY_ERROR__WRONG_DEAL_STATUS
@@ -191,6 +191,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [BEAGLY_ERROR__COMMITMENT_MISMATCH]: `Revealed card does not match the committed root`,
     [BEAGLY_ERROR__COSIGNER_REQUIRED]: `Private room: the relayer must co-sign the join`,
     [BEAGLY_ERROR__DAILY_LIMIT_EXCEEDED]: `Daily Quick limit reached`,
+    [BEAGLY_ERROR__DEAL_EXPIRED]: `Quick deal expired; its unpredicted cards are skipped`,
     [BEAGLY_ERROR__DEAL_NOT_CLOSABLE]: `Deal still has unsettled predictions or can still be drawn`,
     [BEAGLY_ERROR__ENTRY_NOT_ALLOWED]: `Entry amount is not allowed by the Battle Royale settings`,
     [BEAGLY_ERROR__INSUFFICIENT_BALANCE]: `Not enough internal balance`,
@@ -223,7 +224,6 @@ if (process.env["NODE_ENV"] !== "production") {
     [BEAGLY_ERROR__SEED_SLOT_NOT_REACHED]: `Seed slot has not been produced yet`,
     [BEAGLY_ERROR__SESSION_EXPIRED]: `Session key has expired`,
     [BEAGLY_ERROR__SESSION_LIMIT_EXCEEDED]: `Session key spending limit reached`,
-    [BEAGLY_ERROR__STAKE_TOO_SMALL]: `Stake is below the minimum`,
     [BEAGLY_ERROR__UNAUTHORIZED]: `Signer is not authorized for this action`,
     [BEAGLY_ERROR__WRONG_CARD_SET_KIND]: `Card set is of the wrong kind for this instruction`,
     [BEAGLY_ERROR__WRONG_DEAL_STATUS]: `Deal is not in the expected status`,

@@ -14,6 +14,8 @@ import {
   getBytesEncoder,
   getStructDecoder,
   getStructEncoder,
+  getU8Decoder,
+  getU8Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
   SolanaError,
   transformEncoder,
@@ -96,13 +98,17 @@ export type QuickRequestDealInstruction<
 
 export type QuickRequestDealInstructionData = {
   discriminator: ReadonlyUint8Array;
+  count: number;
 };
 
-export type QuickRequestDealInstructionDataArgs = {};
+export type QuickRequestDealInstructionDataArgs = { count: number };
 
 export function getQuickRequestDealInstructionDataEncoder(): FixedSizeEncoder<QuickRequestDealInstructionDataArgs> {
   return transformEncoder(
-    getStructEncoder([["discriminator", fixEncoderSize(getBytesEncoder(), 8)]]),
+    getStructEncoder([
+      ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["count", getU8Encoder()],
+    ]),
     (value) => ({ ...value, discriminator: QUICK_REQUEST_DEAL_DISCRIMINATOR }),
   );
 }
@@ -110,6 +116,7 @@ export function getQuickRequestDealInstructionDataEncoder(): FixedSizeEncoder<Qu
 export function getQuickRequestDealInstructionDataDecoder(): FixedSizeDecoder<QuickRequestDealInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["count", getU8Decoder()],
   ]);
 }
 
@@ -143,6 +150,7 @@ export type QuickRequestDealAsyncInput<
   cardSet: TAccountCardSet;
   quickDeal: TAccountQuickDeal;
   systemProgram?: TAccountSystemProgram;
+  count: QuickRequestDealInstructionDataArgs["count"];
 };
 
 export async function getQuickRequestDealInstructionAsync<
@@ -241,6 +249,9 @@ export async function getQuickRequestDealInstructionAsync<
     ResolvedInstructionAccount
   >;
 
+  // Original args.
+  const args = { ...input };
+
   // Resolve default values.
   if (!accounts.config.value) {
     accounts.config.value = await findConfigPda({ programAddress });
@@ -260,7 +271,9 @@ export async function getQuickRequestDealInstructionAsync<
       getAccountMeta("quickDeal", accounts.quickDeal),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getQuickRequestDealInstructionDataEncoder().encode({}),
+    data: getQuickRequestDealInstructionDataEncoder().encode(
+      args as QuickRequestDealInstructionDataArgs,
+    ),
     programAddress,
   } as QuickRequestDealInstruction<
     TProgramAddress,
@@ -315,6 +328,7 @@ export type QuickRequestDealInput<
   cardSet: TAccountCardSet;
   quickDeal: TAccountQuickDeal;
   systemProgram?: TAccountSystemProgram;
+  count: QuickRequestDealInstructionDataArgs["count"];
 };
 
 export function getQuickRequestDealInstruction<
@@ -411,6 +425,9 @@ export function getQuickRequestDealInstruction<
     ResolvedInstructionAccount
   >;
 
+  // Original args.
+  const args = { ...input };
+
   // Resolve default values.
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
@@ -427,7 +444,9 @@ export function getQuickRequestDealInstruction<
       getAccountMeta("quickDeal", accounts.quickDeal),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getQuickRequestDealInstructionDataEncoder().encode({}),
+    data: getQuickRequestDealInstructionDataEncoder().encode(
+      args as QuickRequestDealInstructionDataArgs,
+    ),
     programAddress,
   } as QuickRequestDealInstruction<
     TProgramAddress,

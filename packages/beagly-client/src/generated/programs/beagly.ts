@@ -84,6 +84,7 @@ import {
   getRoyaleRevealPickInstruction,
   getRoyaleSettleRoundInstructionAsync,
   getScheduleRoomInstructionAsync,
+  getSetCardSetStakeInstructionAsync,
   getSetPauseInstructionAsync,
   getSetRelayerInstructionAsync,
   getSetRoyaleSettingsInstructionAsync,
@@ -118,6 +119,7 @@ import {
   parseRoyaleRevealPickInstruction,
   parseRoyaleSettleRoundInstruction,
   parseScheduleRoomInstruction,
+  parseSetCardSetStakeInstruction,
   parseSetPauseInstruction,
   parseSetRelayerInstruction,
   parseSetRoyaleSettingsInstruction,
@@ -162,6 +164,7 @@ import {
   type ParsedRoyaleRevealPickInstruction,
   type ParsedRoyaleSettleRoundInstruction,
   type ParsedScheduleRoomInstruction,
+  type ParsedSetCardSetStakeInstruction,
   type ParsedSetPauseInstruction,
   type ParsedSetRelayerInstruction,
   type ParsedSetRoyaleSettingsInstruction,
@@ -186,6 +189,7 @@ import {
   type RoyaleRevealPickInput,
   type RoyaleSettleRoundAsyncInput,
   type ScheduleRoomAsyncInput,
+  type SetCardSetStakeAsyncInput,
   type SetPauseAsyncInput,
   type SetRelayerAsyncInput,
   type SetRoyaleSettingsAsyncInput,
@@ -323,52 +327,54 @@ export const BeaglyEvent = {
   1: "AdminRemoved",
   2: "CardRevealed",
   3: "CardSetPublished",
-  4: "ConfigUpdated",
-  5: "Deposited",
-  6: "HouseFunded",
-  7: "HouseWithdrawn",
-  8: "PauseChanged",
-  9: "PickRevealed",
-  10: "QuickDealRequested",
-  11: "QuickDealt",
-  12: "QuickPredicted",
-  13: "QuickSettled",
-  14: "RoomCancelled",
-  15: "RoomClaimed",
-  16: "RoomCreated",
-  17: "RoomFinished",
-  18: "RoomJoined",
-  19: "RoundAwaitingDraw",
-  20: "RoundCardDrawn",
-  21: "RoundSettled",
-  22: "RoyaleSettingsUpdated",
-  23: "SessionSet",
-  24: "Withdrawn",
+  4: "CardSetStakeUpdated",
+  5: "ConfigUpdated",
+  6: "Deposited",
+  7: "HouseFunded",
+  8: "HouseWithdrawn",
+  9: "PauseChanged",
+  10: "PickRevealed",
+  11: "QuickDealRequested",
+  12: "QuickDealt",
+  13: "QuickPredicted",
+  14: "QuickSettled",
+  15: "RoomCancelled",
+  16: "RoomClaimed",
+  17: "RoomCreated",
+  18: "RoomFinished",
+  19: "RoomJoined",
+  20: "RoundAwaitingDraw",
+  21: "RoundCardDrawn",
+  22: "RoundSettled",
+  23: "RoyaleSettingsUpdated",
+  24: "SessionSet",
+  25: "Withdrawn",
   AdminAdded: 0,
   AdminRemoved: 1,
   CardRevealed: 2,
   CardSetPublished: 3,
-  ConfigUpdated: 4,
-  Deposited: 5,
-  HouseFunded: 6,
-  HouseWithdrawn: 7,
-  PauseChanged: 8,
-  PickRevealed: 9,
-  QuickDealRequested: 10,
-  QuickDealt: 11,
-  QuickPredicted: 12,
-  QuickSettled: 13,
-  RoomCancelled: 14,
-  RoomClaimed: 15,
-  RoomCreated: 16,
-  RoomFinished: 17,
-  RoomJoined: 18,
-  RoundAwaitingDraw: 19,
-  RoundCardDrawn: 20,
-  RoundSettled: 21,
-  RoyaleSettingsUpdated: 22,
-  SessionSet: 23,
-  Withdrawn: 24,
+  CardSetStakeUpdated: 4,
+  ConfigUpdated: 5,
+  Deposited: 6,
+  HouseFunded: 7,
+  HouseWithdrawn: 8,
+  PauseChanged: 9,
+  PickRevealed: 10,
+  QuickDealRequested: 11,
+  QuickDealt: 12,
+  QuickPredicted: 13,
+  QuickSettled: 14,
+  RoomCancelled: 15,
+  RoomClaimed: 16,
+  RoomCreated: 17,
+  RoomFinished: 18,
+  RoomJoined: 19,
+  RoundAwaitingDraw: 20,
+  RoundCardDrawn: 21,
+  RoundSettled: 22,
+  RoyaleSettingsUpdated: 23,
+  SessionSet: 24,
+  Withdrawn: 25,
 } as const;
 
 export type BeaglyEvent = (typeof BeaglyEvent)[Exclude<
@@ -423,6 +429,17 @@ export function identifyBeaglyEvent(
     )
   ) {
     return BeaglyEvent.CardSetPublished;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([237, 210, 141, 17, 208, 128, 45, 113]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.CardSetStakeUpdated;
   }
   if (
     containsBytes(
@@ -686,15 +703,16 @@ export const BeaglyInstruction = {
   22: "RoyaleRevealPick",
   23: "RoyaleSettleRound",
   24: "ScheduleRoom",
-  25: "SetPause",
-  26: "SetRelayer",
-  27: "SetRoyaleSettings",
-  28: "SetSession",
-  29: "StartRoom",
-  30: "TransferAuthority",
-  31: "UpdateConfig",
-  32: "Withdraw",
-  33: "WithdrawHouse",
+  25: "SetCardSetStake",
+  26: "SetPause",
+  27: "SetRelayer",
+  28: "SetRoyaleSettings",
+  29: "SetSession",
+  30: "StartRoom",
+  31: "TransferAuthority",
+  32: "UpdateConfig",
+  33: "Withdraw",
+  34: "WithdrawHouse",
   AddAdmin: 0,
   CancelRoom: 1,
   ClosePlayerAccount: 2,
@@ -720,15 +738,16 @@ export const BeaglyInstruction = {
   RoyaleRevealPick: 22,
   RoyaleSettleRound: 23,
   ScheduleRoom: 24,
-  SetPause: 25,
-  SetRelayer: 26,
-  SetRoyaleSettings: 27,
-  SetSession: 28,
-  StartRoom: 29,
-  TransferAuthority: 30,
-  UpdateConfig: 31,
-  Withdraw: 32,
-  WithdrawHouse: 33,
+  SetCardSetStake: 25,
+  SetPause: 26,
+  SetRelayer: 27,
+  SetRoyaleSettings: 28,
+  SetSession: 29,
+  StartRoom: 30,
+  TransferAuthority: 31,
+  UpdateConfig: 32,
+  Withdraw: 33,
+  WithdrawHouse: 34,
 } as const;
 
 export type BeaglyInstruction = (typeof BeaglyInstruction)[Exclude<
@@ -1019,6 +1038,17 @@ export function identifyBeaglyInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([118, 120, 141, 151, 94, 228, 22, 210]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.SetCardSetStake;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([63, 32, 154, 2, 56, 103, 79, 45]),
       ),
       0,
@@ -1198,6 +1228,9 @@ export type ParsedBeaglyInstruction<
   | ({
       instructionType: typeof BeaglyInstruction.ScheduleRoom;
     } & ParsedScheduleRoomInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.SetCardSetStake;
+    } & ParsedSetCardSetStakeInstruction<TProgram>)
   | ({
       instructionType: typeof BeaglyInstruction.SetPause;
     } & ParsedSetPauseInstruction<TProgram>)
@@ -1404,6 +1437,13 @@ export function parseBeaglyInstruction<TProgram extends string>(
       return {
         instructionType: BeaglyInstruction.ScheduleRoom,
         ...parseScheduleRoomInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.SetCardSetStake: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.SetCardSetStake,
+        ...parseSetCardSetStakeInstruction(instruction),
       };
     }
     case BeaglyInstruction.SetPause: {
@@ -1620,6 +1660,11 @@ export type BeaglyPluginInstructions = {
     input: ScheduleRoomAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getScheduleRoomInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setCardSetStake: (
+    input: SetCardSetStakeAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetCardSetStakeInstructionAsync> &
     SelfPlanAndSendFunctions;
   setPause: (
     input: SetPauseAsyncInput,
@@ -1910,6 +1955,14 @@ export function beaglyProgram(
             addSelfPlanAndSendFunctions(
               client,
               getScheduleRoomInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setCardSetStake: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetCardSetStakeInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
