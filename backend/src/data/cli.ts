@@ -5,6 +5,7 @@ import { buildCards } from "./build.ts";
 import { type Ctx, createCtx } from "./context.ts";
 import { openDb, type Sql } from "./db.ts";
 import { discover } from "./discover.ts";
+import { enrichLiquidity, loadLiquidity } from "./liquidity.ts";
 import { migrate } from "./migrate.ts";
 import { screen } from "./ohlcv.ts";
 import { enrichTrades } from "./trades.ts";
@@ -47,11 +48,18 @@ const commands: Record<string, Command> = {
   },
   // No API calls: recompute every card and outcome from stored data.
   build: async ({ sql }) => {
-    await buildCards({ sql, log: (m) => console.log(m) });
+    await buildCards({ sql, log: (m) => console.log(m) }, { loadLiquidity });
   },
   // --limit 100: first-24h trades (4 slices x 300) for qualifying cards
   trades: async ({ flags, ctx }) => {
     await enrichTrades(await ctx(), { limit: Number(flags.limit ?? 100) });
+  },
+  // --limit 100 --max-pages 4: LP removes for qualifying PumpSwap / DAMM v2 cards
+  liquidity: async ({ flags, ctx }) => {
+    await enrichLiquidity(await ctx(), {
+      limit: Number(flags.limit ?? 100),
+      maxPages: Number(flags["max-pages"] ?? 4),
+    });
   },
   // --limit 200 [--dex pumpswap]
   screen: async ({ flags, ctx }) => {
