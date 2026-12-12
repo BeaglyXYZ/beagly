@@ -59,7 +59,9 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
         game: openDb(env.DATABASE_URL, env.GAME_SCHEMA),
         limits: {
           perMinute: env.RELAY_PER_MINUTE,
+          perIpPerMinute: env.RELAY_PER_IP_PER_MINUTE,
           maxOpenDeals: env.RELAY_MAX_OPEN_DEALS,
+          maxSkippedPerHour: env.RELAY_MAX_SKIPPED_PER_HOUR,
           minRelayerLamports: BigInt(Math.round(env.RELAYER_MIN_SOL * 1e9)),
         },
       }),

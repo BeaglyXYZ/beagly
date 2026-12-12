@@ -152,8 +152,14 @@ signs it with the session key and leaves the relayer signature empty.
   on-chain state: `Config.houseToken`, `PlayerAccount` (signer = owner or session key, PDA of owner),
   the next `QuickDeal` PDA, a published Quick set from `card_sets`. Then a `sigVerify` simulation;
   any program error → 422 with its name. The relayer never signs a tx it has not rebuilt.
-- **Limits**: `RELAY_PER_MINUTE` relayed txs per player account (default 30), `RELAY_MAX_OPEN_DEALS`
-  (default 2, from `PlayerAccount.openDeals`), one in-flight request per deal card, refuses with
+- **Limits**: `RELAY_PER_IP_PER_MINUTE` (default 120) before anything else; `RELAY_PER_MINUTE` per
+  player account (default 30), counted only after the signer is proven to own the account, so nobody
+  can use up another player's budget; `RELAY_MAX_OPEN_DEALS` (default 2, from
+  `PlayerAccount.openDeals`). Against empty-deal loops (each draw burns cards of the whole set and
+  relayer SOL): no new deal while the player's last deal is unexpired and has no prediction (409
+  `last_deal_unplayed`), and at most `RELAY_MAX_SKIPPED_PER_HOUR` (default 10) dealt-but-unpredicted
+  cards per player per hour, counting the new request (429 `too_many_skips`). One in-flight request
+  per deal card; refuses with
   503 `relayer_low_sol` below `RELAYER_MIN_SOL` (default 0.05). A predict is refused (503 `no_proof`)
   when its leaf is missing from `card_set_leaves`, so we never land a prediction we cannot settle.
   Counters are in memory (one process).

@@ -174,10 +174,15 @@ export async function predictTx(
   return wireOf(r, [ix]);
 }
 
-export async function post<T>(r: RelayEnv, path: string, tx: string) {
+let ipSeq = 0;
+
+export async function post<T>(r: RelayEnv, path: string, tx: string, ip?: string) {
   const res = await r.app.request(path, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": ip ?? `100.64.${(++ipSeq >> 8) & 255}.${ipSeq & 255}`,
+    },
     body: JSON.stringify({ tx }),
   });
   return { status: res.status, body: (await res.json()) as T };

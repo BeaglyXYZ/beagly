@@ -47,7 +47,9 @@ import { decodeRelayTx, RelayError } from "./validate.ts";
 
 export interface RelayLimitsConfig {
   perMinute: number;
+  perIpPerMinute: number;
   maxOpenDeals: number;
+  maxSkippedPerHour: number;
   minRelayerLamports: bigint;
   maxPriorityLamports: bigint;
   maxComputeUnits: number;
@@ -56,7 +58,9 @@ export interface RelayLimitsConfig {
 
 export const DEFAULT_RELAY_LIMITS: RelayLimitsConfig = {
   perMinute: 30,
+  perIpPerMinute: 120,
   maxOpenDeals: 2,
+  maxSkippedPerHour: 10,
   minRelayerLamports: 50_000_000n,
   maxPriorityLamports: 10_000n,
   maxComputeUnits: 400_000,
@@ -102,6 +106,9 @@ export function createRelayer(deps: RelayerDeps) {
   const relayer = deps.relayer.address;
   const programId = BEAGLY_PROGRAM_ADDRESS;
   const limiter = createLimiter({ max: limits.perMinute, windowMs: 60_000 });
+  const ipLimiter = createLimiter({ max: limits.perIpPerMinute, windowMs: 60_000 });
+  const tooMany = () =>
+    new RelayError(429, "rate_limited", "Too many requests. Slow down a little.");
   const locks = createLimiter({ max: 1, windowMs: 1 });
 
   let configCache: Promise<{ houseToken: Address; mint: Address; poolToken: Address }> | null =
@@ -286,7 +293,36 @@ export function createRelayer(deps: RelayerDeps) {
     });
   }
 
-  async function deal(wire: string): Promise<RelayDealResponse> {
+  async function unplayed(owner: Address, playerAccount: Address, seq: bigint, count: number) {
+    if (seq > 0n) {
+      const [last] = await findQuickDealPda(playerAccount, seq - 1n);
+      const onchain = await quickDeal(last);
+      const [row] = await deps.game`
+        SELECT d.expires_at, EXISTS (SELECT 1 FROM predictions p WHERE p.deal_address = d.deal_address) AS played
+        FROM deals d WHERE d.deal_address = ${last}`;
+      const played = onchain ? onchain.predictedMask !== 0 : Boolean(row?.played);
+      const expiresAt = onchain ? Number(onchain.expiresAt) : Number(row?.expires_at ?? 0);
+      if ((onchain || row) && !played && now() < expiresAt)
+        throw new RelayError(
+          409,
+          "last_deal_unplayed",
+          "Predict at least one card of your last deal before asking for a new one.",
+        );
+    }
+    const [skipped] = await deps.game`
+      SELECT coalesce(sum(cardinality(d.cards) - (
+        SELECT count(*) FROM predictions p WHERE p.deal_address = d.deal_address)), 0)::int AS n
+      FROM deals d WHERE d.wallet = ${owner} AND d.created_at > now() - interval '1 hour'`;
+    if (Number(skipped?.n ?? 0) + count > limits.maxSkippedPerHour)
+      throw new RelayError(
+        429,
+        "too_many_skips",
+        "Too many cards skipped in the last hour. Predict the cards you get first.",
+      );
+  }
+
+  async function deal(wire: string, ip: string): Promise<RelayDealResponse> {
+    if (!ipLimiter.take(ip)) throw tooMany();
     const decoded = await decodeRelayTx(wire, relayer, { programId, ...limits });
     const ixs = decoded.instructions;
     const request = ixs[ixs.length - 1];
@@ -308,9 +344,8 @@ export function createRelayer(deps: RelayerDeps) {
     const setId = (await quickSets()).get(cardSet);
     if (setId === undefined)
       throw new RelayError(403, "not_quick_set", "This card set is not a published Quick set.");
-    if (!limiter.take(playerAccount))
-      throw new RelayError(429, "rate_limited", "Too many requests. Slow down a little.");
     const p = await player(playerAccount, signer);
+    if (!limiter.take(playerAccount)) throw tooMany();
     const [nextDeal] = await findQuickDealPda(playerAccount, p.dealSeq);
     const expected: Instruction[] = [];
     if (close) {
@@ -336,6 +371,7 @@ export function createRelayer(deps: RelayerDeps) {
       );
     if (p.openDeals - (close ? 1 : 0) >= limits.maxOpenDeals)
       throw new RelayError(429, "too_many_deals", "Finish or close your open deals first.");
+    await unplayed(p.owner, playerAccount, p.dealSeq, count);
     const lockKey = `deal:${playerAccount}`;
     if (!locks.lock(lockKey))
       throw new RelayError(409, "in_flight", "A deal request is already on its way.");
@@ -367,7 +403,8 @@ export function createRelayer(deps: RelayerDeps) {
     }
   }
 
-  async function predict(wire: string): Promise<RelayPredictResponse> {
+  async function predict(wire: string, ip: string): Promise<RelayPredictResponse> {
+    if (!ipLimiter.take(ip)) throw tooMany();
     const decoded = await decodeRelayTx(wire, relayer, { programId, ...limits });
     const ix = decoded.instructions[0];
     if (decoded.instructions.length !== 1 || !ix || !isPredict(ix))
@@ -383,9 +420,8 @@ export function createRelayer(deps: RelayerDeps) {
     const setId = (await quickSets()).get(cardSet);
     if (setId === undefined)
       throw new RelayError(403, "not_quick_set", "This card set is not a published Quick set.");
-    if (!limiter.take(playerAccount))
-      throw new RelayError(429, "rate_limited", "Too many requests. Slow down a little.");
     const p = await player(playerAccount, signer);
+    if (!limiter.take(playerAccount)) throw tooMany();
     const c = await config();
     const expected = await expectedQuickPredict({
       signer,

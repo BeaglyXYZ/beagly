@@ -34,7 +34,9 @@ describe("relayer on a surfnet running the Beagly program", {
     );
 
   before(async () => {
-    r = await startRelayEnv("relay", { limits: { maxOpenDeals: 1 } });
+    r = await startRelayEnv("relay", {
+      limits: { maxOpenDeals: 1, perMinute: 8, perIpPerMinute: 6, maxSkippedPerHour: 3 },
+    });
     p = await player(r);
   });
   after(async () => {
@@ -195,5 +197,119 @@ describe("relayer on a surfnet running the Beagly program", {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.deal, next);
     assert.equal((await r.env.rpc.getAccountInfo(deal.deal as never).send()).value, null);
+  });
+
+  test("an attacker naming the victim's account cannot use up the victim's rate limit", async () => {
+    const victim = await player(r);
+    const attacker = await generateKeyPairSigner();
+    const { getQuickRequestDealInstructionAsync, findQuickDealPda } = await import(
+      "@beagly/client"
+    );
+    const acc = (await fetchPlayerAccount(r.env.rpc, victim.account, { commitment: "confirmed" }))
+      .data;
+    const [next] = await findQuickDealPda(victim.account, acc.dealSeq);
+    const forged = await wireOf(r, [
+      await getQuickRequestDealInstructionAsync({
+        signer: attacker,
+        payer: createNoopSigner(r.env.relayer.address),
+        playerAccount: victim.account,
+        cardSet: r.cardSet,
+        quickDeal: next,
+        count: 1,
+      }),
+    ]);
+    for (let i = 0; i < 10; i++) {
+      const res = await post<ApiError>(r, "/v1/relay/quick/deal", forged, `198.51.100.${i}`);
+      assert.equal(res.body.error.code, "not_your_account");
+    }
+    const own = await post<RelayDealResponse>(
+      r,
+      "/v1/relay/quick/deal",
+      (await dealTx(r, victim, 1)).wire,
+    );
+    assert.equal(own.status, 200, JSON.stringify(own.body));
+  });
+
+  test("one IP is limited before any chain read", async () => {
+    const stranger = await generateKeyPairSigner();
+    const wire = await predictTx(r, p, deal.deal as never, 0, 1, stranger);
+    const codes: string[] = [];
+    for (let i = 0; i < 8; i++)
+      codes.push(
+        (await post<ApiError>(r, "/v1/relay/quick", wire, "203.0.113.200")).body.error.code,
+      );
+    assert.ok(codes.includes("rate_limited"), codes.join());
+  });
+
+  test("an empty-deal loop is refused: no new deal while the last one has no prediction", async () => {
+    const q = await player(r);
+    const first = await post<RelayDealResponse>(
+      r,
+      "/v1/relay/quick/deal",
+      (await dealTx(r, q, 1)).wire,
+    );
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const { getCloseQuickDealInstruction, getQuickRequestDealInstructionAsync, findQuickDealPda } =
+      await import("@beagly/client");
+    const acc = (await fetchPlayerAccount(r.env.rpc, q.account, { commitment: "confirmed" })).data;
+    const [next] = await findQuickDealPda(q.account, acc.dealSeq);
+    const loop = await wireOf(r, [
+      getCloseQuickDealInstruction({
+        signer: q.session,
+        playerAccount: q.account,
+        quickDeal: first.body.deal as never,
+        rentPayer: r.env.relayer.address,
+      }),
+      await getQuickRequestDealInstructionAsync({
+        signer: q.session,
+        payer: createNoopSigner(r.env.relayer.address),
+        playerAccount: q.account,
+        cardSet: r.cardSet,
+        quickDeal: next,
+        count: 5,
+      }),
+    ]);
+    const res = await post<ApiError>(r, "/v1/relay/quick/deal", loop);
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, "last_deal_unplayed");
+  });
+
+  test("unpredicted cards per player per hour are capped", async () => {
+    const q = await player(r);
+    const first = await post<RelayDealResponse>(
+      r,
+      "/v1/relay/quick/deal",
+      (await dealTx(r, q, 3)).wire,
+    );
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const played = await post<RelayPredictResponse>(
+      r,
+      "/v1/relay/quick",
+      await predictTx(r, q, first.body.deal as never, 0, 1),
+    );
+    assert.equal(played.status, 200, JSON.stringify(played.body));
+    const { getCloseQuickDealInstruction, getQuickRequestDealInstructionAsync, findQuickDealPda } =
+      await import("@beagly/client");
+    const acc = (await fetchPlayerAccount(r.env.rpc, q.account, { commitment: "confirmed" })).data;
+    const [next] = await findQuickDealPda(q.account, acc.dealSeq);
+    const more = await wireOf(r, [
+      getCloseQuickDealInstruction({
+        signer: q.session,
+        playerAccount: q.account,
+        quickDeal: first.body.deal as never,
+        rentPayer: r.env.relayer.address,
+      }),
+      await getQuickRequestDealInstructionAsync({
+        signer: q.session,
+        payer: createNoopSigner(r.env.relayer.address),
+        playerAccount: q.account,
+        cardSet: r.cardSet,
+        quickDeal: next,
+        count: 2,
+      }),
+    ]);
+    const res = await post<ApiError>(r, "/v1/relay/quick/deal", more);
+    assert.equal(res.status, 429, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, "too_many_skips");
   });
 });

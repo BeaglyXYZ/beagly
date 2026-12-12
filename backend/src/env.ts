@@ -48,7 +48,9 @@ const schema = z.object({
   PUBLIC_API_URL: z.string().url().optional(),
   RELAYER_SECRET_KEY: keypairBytes,
   RELAY_PER_MINUTE: z.coerce.number().int().positive().default(30),
+  RELAY_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(120),
   RELAY_MAX_OPEN_DEALS: z.coerce.number().int().positive().default(2),
+  RELAY_MAX_SKIPPED_PER_HOUR: z.coerce.number().int().positive().default(10),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
 });
 

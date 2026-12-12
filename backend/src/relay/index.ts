@@ -8,6 +8,15 @@ export { RelayError } from "./validate.ts";
 
 const body = z.object({ tx: z.string().min(1).max(4096) });
 
+export function clientIp(c: Context): string {
+  const hops = (c.req.header("x-forwarded-for") ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+  return hops[hops.length - 1] ?? env?.incoming?.socket?.remoteAddress ?? "unknown";
+}
+
 const fail = (c: Context, e: unknown) => {
   if (e instanceof RelayError)
     return c.json({ error: { code: e.code, message: e.message } }, e.status);
@@ -33,7 +42,7 @@ export function relayApi(relayer: Relayer) {
           400,
         );
       try {
-        return c.json(await run(parsed.data.tx));
+        return c.json(await run(parsed.data.tx, clientIp(c)));
       } catch (e) {
         return fail(c, e);
       }

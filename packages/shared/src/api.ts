@@ -196,8 +196,8 @@ export interface CardSetInfo {
 //        the player). After it the reveal route answers 200.
 //        Relay errors: 400 `bad_tx`; 403 `wrong_fee_payer` | `bad_signature` | `foreign_program` |
 //        `unexpected_instruction` | `not_your_account` | `not_quick_set`; 409 `already_predicted` |
-//        `in_flight` | `deal_not_open`; 422 `simulation_failed` (program error name in message);
-//        429 `rate_limited` | `too_many_deals`; 502 `send_failed` | `settle_failed`; 503
+//        `in_flight` | `deal_not_open` | `last_deal_unplayed`; 422 `simulation_failed` (program error name in message);
+//        429 `rate_limited` | `too_many_deals` | `too_many_skips`; 502 `send_failed` | `settle_failed`; 503
 //        `relayer_low_sol` | `no_proof`.
 // POST /v1/faucet { wallet }                        → { signature; amount; nextClaimAt }
 // GET  /v1/faucet/status?wallet=                   → { nextClaimAt: number | null }
