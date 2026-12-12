@@ -178,6 +178,13 @@ dataset is built. It reads `src/data/rules.ts` and the card's features, and noth
   the same `rule_version`, and an id different from the card in play.
   - The card in play is never counted, whatever label it carries.
   - Cards with an unknown value for a feature are left out of that feature's buckets.
+- **History in the game (#70, `history.ts`):** `loadRevealedHistory(sql, sets)` reads only what the
+  caller says is public. A Practice set is public from its publish time, because its answers are
+  served on demand after a pick: pass `{ setId, revealedAt }` for the Practice set (set 1), never the
+  Daily set. Daily cards count per closed day, settled Quick / Royale cards per settle time
+  (`{ setId, leaves: [{ leafIndex, revealedAt }] }`). Ids are `set:leaf` and every row carries its base
+  token; pass the card from `cardInPlay(sql, set, leaf)` so the card and every card of its token are
+  left out. On the real set 1: 600/600 cards get at least one hint (1,775 hints), each from 599 cards.
 - **When a hint is shown:**
   - The card's own value must be known. An unknown value is skipped, never read as 0.
   - The bucket must hold at least `minN` cards (default 30).

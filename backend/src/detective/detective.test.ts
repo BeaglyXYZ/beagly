@@ -288,6 +288,24 @@ test("revealedPool applies the rules: id, rule version, label, revealedAt ≤ as
   );
 });
 
+test("LEAK: every card of the card in play's token is left out, other tokens stay", () => {
+  const h = [
+    card({}, "RUG", { id: "s1:5", token: "MintA" }),
+    card({}, "RUN", { id: "s2:9", token: "MintA" }),
+    card({}, "RUN", { id: "s1:6", token: "MintB" }),
+    card({}, "RUG", { id: "s1:7" }),
+  ];
+  assert.deepEqual(
+    revealedPool({ id: "s1:5", token: "MintA" }, h, OPTS).map((c) => c.id),
+    ["s1:6", "s1:7"],
+  );
+  // Without a token on the card in play only its own id is dropped (old callers unchanged).
+  assert.deepEqual(
+    revealedPool({ id: "s1:5" }, h, OPTS).map((c) => c.id),
+    ["s2:9", "s1:6", "s1:7"],
+  );
+});
+
 // ---- minimum sample
 test("a bucket below the minimum n gives no hint; at the minimum it does", () => {
   const base = many(40, 60, {});
