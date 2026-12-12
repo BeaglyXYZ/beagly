@@ -249,3 +249,67 @@ fn reveal_window_closes() {
     );
     ok(env.crank(env.settle_round_ix(1, 3, &set.reveal(r.card))));
 }
+
+#[test]
+fn room_with_fewer_than_two_players_is_cancelled_and_refunded() {
+    let mut env = Env::new();
+    env.set_royale_settings(default_royale_params());
+    let set = TestSet::with_rugs(3, 64, 32, 6);
+    env.publish(&set, CardSetKind::Royale);
+    let start = env.now() + 600;
+    env.schedule_room(1, 3, E, start, false);
+    let p = env.player(200 * USDC, 100 * USDC, 100 * USDC);
+    ok(env.join(&p, 1));
+    assert_beagly_err(env.crank(env.cancel_room_ix(1)), BeaglyError::CannotCancel);
+    env.set_time(start);
+    assert_beagly_err(
+        env.crank(env.start_room_ix(1, 3)),
+        BeaglyError::NotEnoughPlayers,
+    );
+    ok(env.crank(env.cancel_room_ix(1)));
+    assert_eq!(env.room(1).status, RoomStatus::Cancelled);
+    assert_beagly_err(
+        env.crank(env.close_room_ix(1, &env.authority.pubkey())),
+        BeaglyError::RoomNotClosable,
+    );
+    assert_eq!(env.claim_all(1, &[&p]), vec![E]);
+    assert_beagly_err(
+        env.crank(env.claim_ix(1, &p.account())),
+        BeaglyError::AlreadyClaimed,
+    );
+    let a = env.player_account(&p);
+    assert_eq!((a.balance, a.open_rooms), (100 * USDC, 0));
+    ok(env.crank(env.close_room_ix(1, &env.authority.pubkey())));
+    assert!(!env.exists(&room_pda(1)));
+}
+
+#[test]
+fn stuck_room_is_cancelled_after_its_deadline_and_refunded_in_full() {
+    let (mut env, _set, ps) = room_with(3);
+    // The card is drawn but nobody ever settles the round (e.g. the reveal is withheld).
+    let r = env.room(1);
+    assert_beagly_err(
+        env.crank(env.claim_ix(1, &ps[0].account())),
+        BeaglyError::WrongRoomStatus,
+    );
+    env.set_time(r.deadline - 1);
+    assert_beagly_err(env.crank(env.cancel_room_ix(1)), BeaglyError::CannotCancel);
+    env.set_time(r.deadline);
+    ok(env.crank(env.cancel_room_ix(1)));
+    assert_eq!(env.claim_all(1, &refs(&ps)), vec![E; 3]);
+    assert_eq!(env.house().total_fees, 0, "no fee on a cancelled room");
+}
+
+#[test]
+fn finished_room_closes_after_every_claim() {
+    let (mut env, set, ps) = room_with(2);
+    env.play_round(1, &set, &refs(&ps), &[Right, Wrong]);
+    let auth = env.authority.pubkey();
+    ok(env.crank(env.claim_ix(1, &ps[0].account())));
+    assert_beagly_err(
+        env.crank(env.close_room_ix(1, &auth)),
+        BeaglyError::RoomNotClosable,
+    );
+    ok(env.crank(env.claim_ix(1, &ps[1].account())));
+    ok(env.crank(env.close_room_ix(1, &auth)));
+}
