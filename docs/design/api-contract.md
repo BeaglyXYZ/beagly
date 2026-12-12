@@ -33,7 +33,8 @@ note explains the rules behind it.
   play Quick: faucet, then this route, then the session key plays through the other relay routes.
   One sponsored account creation per wallet ever (409 `already_sponsored`), a few sponsored deposits
   per wallet and per IP per day (429 `wallet_limit` / `ip_limit`), a global daily creation cap
-  (429 `daily_cap`); 403 `no_tusdc` without faucet tUSDC.
+  (429 `daily_cap`); 403 `no_tusdc` without faucet tUSDC; 403 `bad_session` unless the session
+  expires between now + 60 s and now + 7 days.
 - **Faucet (#57):** `POST /v1/faucet { wallet }` mints devnet tUSDC (creating the token account) and
   returns `FaucetResponse`; 429 `cooldown` also carries `nextClaimAt`. `GET /v1/faucet/status`
   says when the wallet can claim again (`null` = now).

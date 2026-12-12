@@ -204,7 +204,8 @@ export interface CardSetInfo {
 //        relayer, owner token = the wallet's tUSDC ATA, which must already hold tUSDC (faucet).
 //        For players with no SOL. One sponsored player-account creation per wallet ever; a few
 //        sponsored deposits per wallet and per IP per day. The PlayerAccount rent goes back to the
-//        relayer on close_player_account. Errors as above plus 403 `no_tusdc`; 409
+//        relayer on close_player_account. Session expiry must be now + 60 s .. now + 7 days.
+//        Errors as above plus 403 `no_tusdc` | `bad_session`; 409
 //        `already_sponsored`; 429 `ip_limit` | `wallet_limit` | `daily_cap`.
 // POST /v1/faucet { wallet }                        → FaucetResponse  (devnet tUSDC, creates the ATA)
 //        One claim per wallet per cooldown and a few per IP per day; a double click gets the same

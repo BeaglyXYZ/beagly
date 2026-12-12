@@ -179,15 +179,21 @@ signs it with the session key and leaves the relayer signature empty.
   standalone `contract/scripts/devnet-settle-sweeper.ts` (#85) is the same scan, run from outside.
 - **Sponsored deposit** (`deposit.ts`, for players with 0 SOL, since the public devnet SOL faucet
   is closed): exactly `deposit` then `set_session`, rebuilt from `Config` (mint, pool token) and the
-  owner's ATA and byte-matched; the relayer is never the owner or the session key; a compute unit
+  owner's ATA and byte-matched; the relayer is never the owner or the session key; the session
+  must expire between now + 60 s and now + 7 days (403 `bad_session`, so it cannot expire between
+  the simulation and the landing, which would cost a fee for nothing); a compute unit
   price needs a compute unit limit (all relay routes). Sponsored only when the ATA already holds
   tUSDC (403 `no_tusdc`). Under one advisory lock (`beagly:relay-deposit`), like the faucet, the
   limits are recounted from `game.sponsored_deposits` before the `pending` row and the send: one
   account creation per wallet ever (409 `already_sponsored`, also after a close), at most
   `RELAY_DEPOSIT_WALLET_MAX_PER_DAY` (3) and `RELAY_DEPOSIT_IP_MAX_PER_DAY` (10) sponsored txs,
   `RELAY_DEPOSIT_MAX_PER_DAY` (300) creations in total, and the SOL reserve plus one account rent per
-  open creation. `failed` (refused by the program) does not count; `unknown` (not confirmed in time)
-  does. A double submit by one wallet shares the in-flight result. The rent returns to the relayer
+  open creation. Statuses: `rejected` (never landed, nothing paid: refused by the simulation, or
+  expired) is the only one that does not count; `failed` (landed with a program error, the fee is
+  paid) counts toward every limit except the one-creation rule; `unknown` (not confirmed in time)
+  counts. After a send error the status is read from the chain (`getSignatureStatuses` with history).
+  `pending` / `unknown` rows older than 180 s are reconciled from the chain at most every 30 s
+  (`confirmed` also writes `players`; `rejected` frees the creation and the rent reserve). A double submit by one wallet shares the in-flight result. The rent returns to the relayer
   on `close_player_account` (`rent_payer` = relayer).
 - Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room service below.
 - Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering, sweeper
@@ -212,7 +218,9 @@ fee and the ATA rent itself.
 
 - `POST /v1/faucet { wallet }` → `{ signature, amount, nextClaimAt }`; `GET /v1/faucet/status?wallet=`
   → `{ nextClaimAt | null }`. Amount `FAUCET_AMOUNT` (100 tUSDC), cooldown `FAUCET_COOLDOWN_HOURS`
-  (24), `FAUCET_IP_MAX_PER_DAY` (5) claims per IP (last `X-Forwarded-For` hop, the one Caddy adds).
+  (24), `FAUCET_IP_MAX_PER_DAY` (5) claims per IP (`clientIp`: the `X-Forwarded-For` entry the outermost trusted proxy added,
+  `TRUSTED_PROXY_HOPS`, default 1 = Caddy on the same host with the API bound to 127.0.0.1; 0 = no
+  proxy, socket address. A wrong value lets clients pick their own IP).
 - Every claim is reserved under one Postgres advisory lock (`beagly:faucet`): the tx is built,
   signed and simulated first, then inside the locked transaction the wallet cooldown, the per-IP
   count, the global `FAUCET_MAX_PER_DAY` (300) and the SOL reserve (`FAUCET_MIN_SOL` 0.1 plus one ATA
