@@ -143,6 +143,16 @@ test(`pipeline: ${N} pools from discovery to a card set with a valid Merkle root
     assert.equal(Buffer.from(root).toString("hex"), set.root);
   }
 
+  // Cards in a set are frozen: changing their inputs and rebuilding leaves the committed bytes.
+  await sql`UPDATE trades_24h_features SET features = jsonb_set(features, '{buys}', '0')
+            WHERE pool_address IN ${sql(chosen)}`;
+  await buildCards(ctx, { loadLiquidity });
+  const after = await sql`
+    SELECT c.snapshot_sha256 = l.snapshot_sha256 AS same FROM cards c
+    JOIN card_set_leaves l USING (pool_address) WHERE l.set_id = ${set.setId}`;
+  assert.equal(after.length, N);
+  assert.ok(after.every((r) => r.same === true));
+
   // Every request, retries included, is in the ledger.
   const calls = await sql`SELECT status, credits FROM api_calls`;
   assert.equal(calls.length, ctx.cg.callsSent);
