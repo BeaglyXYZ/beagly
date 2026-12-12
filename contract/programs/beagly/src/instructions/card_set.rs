@@ -93,3 +93,34 @@ pub fn publish_card_set_handler(
     });
     Ok(())
 }
+
+// ---- set_card_set_stake ----
+
+#[event]
+pub struct CardSetStakeUpdated {
+    pub set_id: u32,
+    pub stake: u64,
+}
+
+#[derive(Accounts)]
+pub struct SetCardSetStake<'info> {
+    pub admin: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump,
+        constraint = config.is_admin(&admin.key()) @ BeaglyError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [CARD_SET_SEED, card_set.set_id.to_le_bytes().as_ref()], bump = card_set.bump,
+        constraint = card_set.kind == CardSetKind::Quick @ BeaglyError::WrongCardSetKind)]
+    pub card_set: Box<Account<'info, CardSet>>,
+}
+
+/// Changes the fixed stake of a Quick set. Deals already requested keep the stake they snapshotted.
+pub fn set_card_set_stake_handler(ctx: Context<SetCardSetStake>, stake: u64) -> Result<()> {
+    require!(stake > 0, BeaglyError::InvalidParams);
+    let s = &mut ctx.accounts.card_set;
+    s.stake = stake;
+    emit!(CardSetStakeUpdated {
+        set_id: s.set_id,
+        stake,
+    });
+    Ok(())
+}

@@ -568,6 +568,23 @@ impl Env {
         ok(self.send(&[i], &auth, &[]));
     }
 
+    pub fn set_stake_ix(&self, admin: &Pubkey, set_id: u32, stake: u64) -> Instruction {
+        ix(
+            beagly::accounts::SetCardSetStake {
+                admin: *admin,
+                config: config_pda(),
+                card_set: card_set_pda(set_id),
+            },
+            beagly::instruction::SetCardSetStake { stake },
+        )
+    }
+
+    pub fn set_stake(&mut self, set_id: u32, stake: u64) {
+        let auth = self.authority.insecure_clone();
+        let i = self.set_stake_ix(&auth.pubkey(), set_id, stake);
+        ok(self.send(&[i], &auth, &[]));
+    }
+
     pub fn card_set(&self, set_id: u32) -> CardSet {
         self.fetch(&card_set_pda(set_id))
     }
