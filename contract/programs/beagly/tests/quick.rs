@@ -167,6 +167,117 @@ fn liability_cap_is_one_percent_of_free_vault() {
     ok(env.send(&[i], &auth, &[]));
 }
 
+#[test]
+fn predict_validates_inputs() {
+    let (mut env, _set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let s = p.session.insecure_clone();
+    let r = env.relayer.insecure_clone();
+    let try_predict = |env: &mut Env, i: u8, side: u8, stake: u64| {
+        let ix = env.predict_ix(&s.pubkey(), &p, &deal, 1, i, side, stake);
+        env.send(&[ix], &r, &[&s])
+    };
+    assert_beagly_err(
+        try_predict(&mut env, 0, SIDE_RUG, USDC / 10 - 1),
+        BeaglyError::StakeTooSmall,
+    );
+    assert_beagly_err(
+        try_predict(&mut env, 0, 2, USDC),
+        BeaglyError::InvalidOutcome,
+    );
+    assert_beagly_err(
+        try_predict(&mut env, 5, SIDE_RUG, USDC),
+        BeaglyError::InvalidCardIndex,
+    );
+    ok(try_predict(&mut env, 0, SIDE_RUG, USDC));
+    assert_beagly_err(
+        try_predict(&mut env, 0, SIDE_RUN, USDC),
+        BeaglyError::AlreadyPredicted,
+    );
+}
+
+#[test]
+fn predict_needs_balance_and_a_drawn_deal() {
+    let (mut env, _set, p) = setup();
+    let relayer = env.relayer.insecure_clone();
+    let s = p.session.insecure_clone();
+    let i = env.quick_deal_ix(&s.pubkey(), &relayer.pubkey(), &p.account(), 1);
+    ok(env.send(&[i], &relayer, &[&s]));
+    let undrawn = quick_deal_pda(&p.account(), 0);
+    let i = env.predict_ix(&s.pubkey(), &p, &undrawn, 1, 0, SIDE_RUG, USDC);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&s]),
+        BeaglyError::WrongDealStatus,
+    );
+    let deal = env.deal(&p, 1);
+    // Owner signs (no session limit) but the balance is only 100.
+    let o = p.owner.insecure_clone();
+    let i = env.predict_ix(&o.pubkey(), &p, &deal, 1, 0, SIDE_RUG, 100 * USDC + 1);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&o]),
+        BeaglyError::InsufficientBalance,
+    );
+}
+
+#[test]
+fn expired_or_over_limit_session_is_rejected() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let owner = p.owner.insecure_clone();
+    // Lower the session limit to 5.
+    let exp = env.now() + 3600;
+    let i = env.set_session_ix(&owner.pubkey(), &p.session.pubkey(), exp, 5 * USDC);
+    ok(env.send(&[i], &owner, &[]));
+    ok(env.predict_and_settle(&p, &deal, &set, 0, SIDE_RUG, 3 * USDC));
+    assert_beagly_err(
+        env.predict_and_settle(&p, &deal, &set, 1, SIDE_RUG, 2 * USDC + 1),
+        BeaglyError::SessionLimitExceeded,
+    );
+    ok(env.predict_and_settle(&p, &deal, &set, 1, SIDE_RUG, 2 * USDC));
+    assert_eq!(env.player_account(&p).session_spent, 5 * USDC);
+    // A fresh session resets the limit; past its expiry it is rejected.
+    let i = env.set_session_ix(&owner.pubkey(), &p.session.pubkey(), exp, 50 * USDC);
+    ok(env.send(&[i], &owner, &[]));
+    env.advance_time(3600);
+    assert_beagly_err(
+        env.predict_and_settle(&p, &deal, &set, 2, SIDE_RUG, USDC),
+        BeaglyError::SessionExpired,
+    );
+    // A random key is never accepted; the owner always is.
+    let mallory = env.new_wallet();
+    let r = env.relayer.insecure_clone();
+    let i = env.predict_ix(&mallory.pubkey(), &p, &deal, 1, 2, SIDE_RUG, USDC);
+    assert_beagly_err(env.send(&[i], &r, &[&mallory]), BeaglyError::Unauthorized);
+    let i = env.predict_ix(&owner.pubkey(), &p, &deal, 1, 2, SIDE_RUG, USDC);
+    ok(env.send(&[i], &r, &[&owner]));
+}
+
+#[test]
+fn daily_limit_applies_and_resets_next_day() {
+    let (mut env, set, p) = setup();
+    let admin = env.authority.insecure_clone();
+    let mut params = default_params();
+    params.quick_daily_limit = 5 * USDC;
+    let i = env.admin_ix(
+        &admin.pubkey(),
+        beagly::instruction::UpdateConfig { params },
+    );
+    ok(env.send(&[i], &admin, &[]));
+    let deal = env.deal(&p, 1);
+    ok(env.predict_and_settle(&p, &deal, &set, 0, SIDE_RUG, 4 * USDC));
+    assert_beagly_err(
+        env.predict_and_settle(&p, &deal, &set, 1, SIDE_RUG, 2 * USDC),
+        BeaglyError::DailyLimitExceeded,
+    );
+    env.advance_time(86_400);
+    // Keep the session alive across the day change.
+    let owner = p.owner.insecure_clone();
+    let exp = env.now() + 3600;
+    let i = env.set_session_ix(&owner.pubkey(), &p.session.pubkey(), exp, 100 * USDC);
+    ok(env.send(&[i], &owner, &[]));
+    ok(env.predict_and_settle(&p, &deal, &set, 1, SIDE_RUG, 2 * USDC));
+}
+
 /// Depth 14 (16,384 cards): the relayer's predict + settle transaction must stay under the
 /// 1,232-byte packet limit and the compute limit.
 #[test]
