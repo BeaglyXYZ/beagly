@@ -1,4 +1,4 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   BEAGLY_PROGRAM_ADDRESS,
   fetchAllMaybeCardSet,
@@ -39,7 +39,7 @@ import {
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { z } from "zod";
 import type { Sql } from "../data/db.ts";
-import { PRIVATE_ROOM_ID_MIN } from "../rooms/schedule.ts";
+import { randomPublicRoomId } from "../rooms/schedule.ts";
 
 export class AdminError extends Error {
   readonly status: 400 | 403 | 404 | 409 | 422;
@@ -100,6 +100,8 @@ export const ACTIONS = {
 
 export type AdminAction = keyof typeof ACTIONS;
 
+const AUTHORITY_ONLY = new Set<string>(["update_config", "set_card_set_stake"]);
+
 const json = (v: unknown) =>
   JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
 
@@ -121,7 +123,7 @@ export function createAdmin(deps: AdminDeps) {
   let admins: { at: number; v: Promise<Address[]> } | null = null;
   async function isAdmin(wallet: Address) {
     if (!admins || Date.now() - admins.at > 30_000) {
-      const v = config().then((c) => c.admins.slice(0, c.adminCount));
+      const v = config().then((c) => [c.authority, ...c.admins.slice(0, c.adminCount)]);
       admins = { at: Date.now(), v };
       v.catch(() => {
         admins = null;
@@ -319,10 +321,7 @@ export function createAdmin(deps: AdminDeps) {
           if (!s) throw new AdminError(409, "no_royale_set", "No published Royale set.");
           setId = Number(s.set_id);
         }
-        const roomId =
-          PRIVATE_ROOM_ID_MIN / 2n +
-          BigInt(randomInt(2 ** 47)) * 2n ** 14n +
-          BigInt(randomInt(2 ** 14));
+        const roomId = randomPublicRoomId();
         const [room] = await findRoomPda({ roomId });
         extra.setId = setId;
         extra.roomId = roomId.toString();
@@ -402,6 +401,8 @@ export function createAdmin(deps: AdminDeps) {
   async function prepare(admin: Address, action: string, raw: unknown) {
     if (!(action in ACTIONS))
       throw new AdminError(404, "unknown_action", `No admin action ${action}.`);
+    if (AUTHORITY_ONLY.has(action) && (await config()).authority !== admin)
+      throw new AdminError(403, "authority_only", "Only the Config authority can do this.");
     const { ixs, params } = await build(admin, action as AdminAction, raw);
     const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
     const message = pipe(
