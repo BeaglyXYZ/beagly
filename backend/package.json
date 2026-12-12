@@ -13,7 +13,8 @@
     "test:e2e": "node --env-file-if-exists=.env --test test/e2e/pipeline.e2e.test.ts",
     "data:migrate": "node --env-file-if-exists=.env src/data/cli.ts migrate",
     "data:discover": "node --env-file-if-exists=.env src/data/cli.ts discover",
-    "data:screen": "node --env-file-if-exists=.env src/data/cli.ts screen"
+    "data:screen": "node --env-file-if-exists=.env src/data/cli.ts screen",
+    "data:build": "node --env-file-if-exists=.env src/data/cli.ts build"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",

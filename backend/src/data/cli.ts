@@ -1,6 +1,7 @@
 // Dataset pipeline CLI: `pnpm --filter @beagly/backend data:<step> [--flag value ...]`.
 // Settings come from src/env.ts (backend/.env, or BEAGLY_ENV_FILE=/path/to/.env).
 import { env } from "../env.ts";
+import { buildCards } from "./build.ts";
 import { type Ctx, createCtx } from "./context.ts";
 import { openDb, type Sql } from "./db.ts";
 import { discover } from "./discover.ts";
@@ -38,6 +39,10 @@ const commands: Record<string, Command> = {
       perWindow: Number(flags["per-window"] ?? 10),
       seed: flags.seed ?? "beagly-v1",
     });
+  },
+  // No API calls: recompute every card and outcome from stored data.
+  build: async ({ sql }) => {
+    await buildCards({ sql, log: (m) => console.log(m) });
   },
   // --limit 200 [--dex pumpswap]
   screen: async ({ flags, ctx }) => {
