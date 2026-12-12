@@ -126,4 +126,14 @@ pub mod beagly {
     pub fn quick_draw(ctx: Context<QuickDraw>) -> Result<()> {
         quick_draw_handler(ctx)
     }
+
+    /// Predicts RUG or RUN on one dealt card with a stake from the internal balance.
+    pub fn quick_predict(
+        ctx: Context<QuickPredict>,
+        card_index: u8,
+        side: u8,
+        stake: u64,
+    ) -> Result<()> {
+        quick_predict_handler(ctx, card_index, side, stake)
+    }
 }

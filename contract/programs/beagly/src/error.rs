@@ -52,4 +52,12 @@ pub enum BeaglyError {
     InsufficientHouseFunds,
     #[msg("Deal is not in the expected status")]
     WrongDealStatus,
+    #[msg("Stake is below the minimum")]
+    StakeTooSmall,
+    #[msg("Card already has a prediction")]
+    AlreadyPredicted,
+    #[msg("Daily Quick limit reached")]
+    DailyLimitExceeded,
+    #[msg("Prediction exceeds the house liability cap")]
+    LiabilityCapExceeded,
 }

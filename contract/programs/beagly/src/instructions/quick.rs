@@ -225,3 +225,107 @@ pub fn quick_draw_handler(ctx: Context<QuickDraw>) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- quick_predict ----
+
+#[event]
+pub struct QuickPredicted {
+    pub deal: Pubkey,
+    pub card_index: u8,
+    pub leaf_index: u32,
+    pub side: u8,
+    pub stake: u64,
+    pub payout_if_right: u64,
+}
+
+#[derive(Accounts)]
+pub struct QuickPredict<'info> {
+    /// The owner or its session key.
+    pub signer: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = house_token)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [HOUSE_SEED], bump = house.bump)]
+    pub house: Box<Account<'info, HouseVault>>,
+    pub house_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut, seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    #[account(mut, seeds = [QUICK_DEAL_SEED, player_account.key().as_ref(), quick_deal.seq.to_le_bytes().as_ref()],
+        bump = quick_deal.bump, has_one = player_account, has_one = card_set)]
+    pub quick_deal: Box<Account<'info, QuickDeal>>,
+    pub card_set: Box<Account<'info, CardSet>>,
+}
+
+pub fn quick_predict_handler(
+    ctx: Context<QuickPredict>,
+    card_index: u8,
+    side: u8,
+    stake: u64,
+) -> Result<()> {
+    let config = &ctx.accounts.config;
+    config.require_not_paused(PAUSE_QUICK)?;
+    let params = config.params;
+    let now = Clock::get()?.unix_timestamp;
+    let d = &mut ctx.accounts.quick_deal;
+    require!(d.status == DealStatus::Dealt, BeaglyError::WrongDealStatus);
+    let i = card_index as usize;
+    require!(i < DEAL_SIZE, BeaglyError::InvalidCardIndex);
+    require!(
+        d.predicted_mask & (1 << i) == 0,
+        BeaglyError::AlreadyPredicted
+    );
+    require!(side <= SIDE_RUG, BeaglyError::InvalidOutcome);
+    require!(stake >= params.quick_min_stake, BeaglyError::StakeTooSmall);
+
+    let p = &mut ctx.accounts.player_account;
+    p.authorize_prediction(&ctx.accounts.signer.key(), stake, now)?;
+    let day = now.div_euclid(86_400);
+    if p.quick_day != day {
+        p.quick_day = day;
+        p.quick_day_staked = 0;
+    }
+    let staked = p
+        .quick_day_staked
+        .checked_add(stake)
+        .ok_or(BeaglyError::MathOverflow)?;
+    require!(
+        staked <= params.quick_daily_limit,
+        BeaglyError::DailyLimitExceeded
+    );
+    p.quick_day_staked = staked;
+    p.debit(stake)?;
+
+    let payout = quick_payout(
+        stake,
+        side,
+        ctx.accounts.card_set.p_rug_bps,
+        params.house_edge_bps,
+    )?;
+    let profit = payout.saturating_sub(stake);
+    let h = &mut ctx.accounts.house;
+    let free = ctx.accounts.house_token.amount.saturating_sub(h.reserved);
+    let cap = (free as u128) * (params.max_liability_bps as u128) / (BPS as u128);
+    require!((profit as u128) <= cap, BeaglyError::LiabilityCapExceeded);
+    h.reserved = h
+        .reserved
+        .checked_add(profit)
+        .ok_or(BeaglyError::MathOverflow)?;
+    h.predictions = h
+        .predictions
+        .checked_add(1)
+        .ok_or(BeaglyError::MathOverflow)?;
+
+    d.sides[i] = side;
+    d.stakes[i] = stake;
+    d.payouts[i] = payout;
+    d.predicted_at[i] = now;
+    d.predicted_mask |= 1 << i;
+    emit!(QuickPredicted {
+        deal: d.key(),
+        card_index,
+        leaf_index: d.cards[i],
+        side,
+        stake,
+        payout_if_right: payout,
+    });
+    Ok(())
+}
