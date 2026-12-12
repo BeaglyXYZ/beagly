@@ -20,6 +20,13 @@ pub const ROYALE_SETTINGS_SEED: &[u8] = b"royale_settings";
 #[constant]
 pub const ROOM_SEED: &[u8] = b"room";
 
+/// Room ids are split in two halves so a player cannot take the id of a room the backend will
+/// schedule (the Room PDA is seeded by its id): `schedule_room` takes ids below this value,
+/// `create_private_room` takes ids at or above it.
+/// Not `#[constant]` on purpose: Codama reads IDL constants through a JS number and would emit
+/// 2^63 rounded; `@beagly/client` exports the exact value (`src/royale.ts`).
+pub const PRIVATE_ROOM_ID_MIN: u64 = 1 << 63;
+
 /// Basis-point denominator (100% = 10_000).
 pub const BPS: u64 = 10_000;
 /// Admin wallets besides the authority.

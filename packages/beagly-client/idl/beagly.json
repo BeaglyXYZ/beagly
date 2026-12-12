@@ -3688,6 +3688,11 @@
       "code": 6051,
       "name": "RoomNotClosable",
       "msg": "Room has not ended or not every player has claimed"
+    },
+    {
+      "code": 6052,
+      "name": "RoomIdOutOfRange",
+      "msg": "Room id is outside the range for this kind of room"
     }
   ],
   "types": [

@@ -82,6 +82,11 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
   in a round = round void. `rounds_max` reached = pot split evenly among survivors (everyone right
   means everyone gets their entry back minus fee; the house never tops up a room). Fewer than 2
   players at start, or stuck past the deadline = anyone can cancel and entries are refunded.
+  Room ids are split at `PRIVATE_ROOM_ID_MIN` = 2^63 (`constants.rs`; exported exactly by
+  `@beagly/client`, not via the IDL because Codama rounds it): `schedule_room` takes ids below it
+  (the backend uses `startTs*4 + index`), `create_private_room` ids at or above it, else
+  `RoomIdOutOfRange`. The Room PDA is seeded by its id, so without the split a player could
+  create a private room on a scheduled room's predictable id first and block it.
 - Admin instructions check the onchain admin list; only the authority edits that list. Anything
   that bounds what the house can lose is authority-only: `update_config`, `publish_card_set`
   (the publisher knows a Quick set's answers and sets `p_rug_bps`) and `set_card_set_stake`.
@@ -356,7 +361,7 @@ Rules for every future program version (the e2e upgrade test is the template for
 ## Tests and measured compute
 
 - LiteSVM (`programs/beagly/tests/`): one file per area, shared harness in `tests/common/mod.rs`
-  (synthetic SlotHashes, Merkle `TestSet`, event decoding). 94 tests at the last run.
+  (synthetic SlotHashes, Merkle `TestSet`, event decoding). 100 tests at the last run.
 - End-to-end (`tests-e2e/`): `@solana/surfpool` 1.10 embedded (offline), the program from
   `target/deploy/beagly.so`, real transactions through `@beagly/client` + `@solana/kit`. The harness
   rewrites the ProgramData upgrade authority to a test key (Surfpool deploys with a placeholder),
