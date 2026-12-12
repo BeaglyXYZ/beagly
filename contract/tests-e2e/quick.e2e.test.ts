@@ -127,3 +127,23 @@ test("the deal is drawn from SlotHashes and anyone can recompute it", async () =
   });
   assert.deepEqual(d.cards.slice(0, 3), expected);
 });
+
+test("predict + settle is one transaction signed by the session key, relayer paying", async () => {
+  const p = await newPlayer(env, 100n * USDC, 100n * USDC, 50n * USDC);
+  const quickDeal = await deal(p, 3);
+  const leaf = (await fetchQuickDeal(env.rpc, quickDeal)).data.cards[0] as number;
+  const truth = set.outcomes[leaf] as number;
+  const sent = await env.send(
+    [await predictIx(p, quickDeal, 0, truth), await settleIx(p, quickDeal, 0)],
+    env.relayer,
+  );
+  console.log(
+    `CU quick_predict + quick_settle (depth 7, surfnet): ${sent.computeUnits}, ${sent.size} bytes`,
+  );
+  const payout = quickPayout(STAKE, truth, set.pRugBps, 300);
+  const a = (await fetchPlayerAccount(env.rpc, p.account)).data;
+  assert.equal(a.balance, 100n * USDC - STAKE + payout);
+  assert.equal(a.sessionSpent, STAKE);
+  // Cards 1 and 2 are skipped by scrolling past them: no money moves for them.
+  assert.equal((await env.rpc.getBalance(p.session.address).send()).value, 0n);
+});
