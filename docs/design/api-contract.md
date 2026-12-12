@@ -45,3 +45,8 @@ note explains the rules behind it.
   `POST /v1/admin/actions/:action { params }` returns an unsigned tx with fee payer = the admin; the
   admin's wallet signs and sends it, then `POST /v1/admin/actions/:id/confirm { signature }` checks it
   onchain and logs it. `update_config` and `set_card_set_stake` are for the authority only.
+- **Leaderboard and progress (#26):** `GET /v1/leaderboard?period=day|all&mode=all|quick|royale`
+  gives `LeaderboardResponse` (points = right picks, then PnL; daily = UTC day, today by default).
+  `GET /v1/players/:wallet/progress` gives `ProgressResponse`: all-time, today and per-mode points,
+  accuracy and tUSDC PnL, current and best streak, rooms played and won, rank. Only results recorded
+  from devnet count (Practice does not).
