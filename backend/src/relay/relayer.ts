@@ -197,16 +197,22 @@ export function createRelayer(deps: RelayerDeps) {
     const deadline = Date.now() + limits.confirmTimeoutMs;
     let sentAt = 0;
     while (Date.now() < deadline) {
-      if (Date.now() - sentAt > 2_000) {
+      if (Date.now() - sentAt > 4_000) {
         sentAt = Date.now();
         await rpc
           .sendTransaction(wire, { encoding: "base64", skipPreflight: true, maxRetries: 0n })
           .send()
           .catch((e: unknown) => log(`relay ${label}: send retry: ${(e as Error).message}`));
       }
-      await sleep(300);
-      const { value } = await rpc.getSignatureStatuses([signature]).send();
-      const s = value[0];
+      await sleep(500);
+      const status = await rpc
+        .getSignatureStatuses([signature])
+        .send()
+        .catch((e: unknown) => {
+          log(`relay ${label}: status retry: ${(e as Error).message}`);
+          return null;
+        });
+      const s = status?.value[0];
       if (s?.err)
         throw new RelayError(422, "simulation_failed", `The transaction failed: ${json(s.err)}.`);
       if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized"))

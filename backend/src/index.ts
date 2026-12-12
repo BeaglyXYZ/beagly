@@ -1,6 +1,6 @@
 import { BEAGLY_PROGRAM_ADDRESS } from "@beagly/client";
 import { serve } from "@hono/node-server";
-import { createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
+import { createKeyPairSignerFromBytes } from "@solana/kit";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { dbDailySource } from "./actions/db-source.ts";
@@ -10,6 +10,7 @@ import { cg } from "./coingecko/client.ts";
 import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
+import { createRetryingRpc } from "./relay/rpc.ts";
 
 const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
@@ -52,7 +53,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
     "/",
     relayApi(
       createRelayer({
-        rpc: createSolanaRpc(env.SOLANA_RPC_URL),
+        rpc: createRetryingRpc(env.SOLANA_RPC_URL),
         relayer: await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY),
         dataset,
         game: openDb(env.DATABASE_URL, env.GAME_SCHEMA),
