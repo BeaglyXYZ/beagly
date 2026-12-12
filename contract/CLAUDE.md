@@ -104,7 +104,7 @@ Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-onl
 | ProgramData | `8jctigPait3mmnUiRGVikQFyjNGc5WGho4FkacXvqjbn` |
 | Upgrade authority | deployer `2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o` (`~/.config/beagly/deployer.json`), not final |
 | Deploy tx | `hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227` |
-| tUSDC mint (6 decimals) | `ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk`, mint authority = config authority |
+| tUSDC mint (6 decimals) | `ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk`, mint authority = faucet key `AVHm4MLN5TGbwh4tfXSQ9DwXF68oo2RfGsfiPfhiVQK8` (`~/.config/beagly/faucet.json`, for the backend faucet #57; no SOL, a fee payer must sign with it), moved from the config authority by tx `53ixg1eAFzV29KFTQ97SmG1KwpPuepLNGEjAkr7Hf68XmWTa69xxmKv72w9F2SxXGtbpV63m5pN3GQ2KSADvg1LR` |
 | Config | `FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK` |
 | Config authority and admin | `D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK` (`~/.config/beagly/authority.json`) |
 | Relayer | `J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2` (`~/.config/beagly/relayer.json`) |
