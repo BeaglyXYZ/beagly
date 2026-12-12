@@ -72,4 +72,14 @@ pub enum BeaglyError {
     EntryNotAllowed,
     #[msg("Start time is outside the registration window")]
     InvalidStartTime,
+    #[msg("Room is not in the expected status")]
+    WrongRoomStatus,
+    #[msg("Registration for this room has closed")]
+    RegistrationClosed,
+    #[msg("Private room: the relayer must co-sign the join")]
+    CosignerRequired,
+    #[msg("Player already joined this room")]
+    AlreadyJoined,
+    #[msg("Room is full")]
+    RoomFull,
 }

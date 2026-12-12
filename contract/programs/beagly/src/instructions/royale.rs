@@ -205,3 +205,69 @@ pub fn create_private_room_handler(
         ctx.bumps.room,
     )
 }
+
+// ---- join_room ----
+
+#[event]
+pub struct RoomJoined {
+    pub room_id: u64,
+    pub player_account: Pubkey,
+    pub index: u8,
+}
+
+#[derive(Accounts)]
+pub struct JoinRoom<'info> {
+    /// The player's owner wallet or session key.
+    pub signer: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump)]
+    pub room: Box<Account<'info, Room>>,
+    /// Private rooms: the relayer, after it checked the room code.
+    pub cosigner: Option<Signer<'info>>,
+}
+
+/// Joins before the start time; the entry is debited from the internal balance.
+pub fn join_room_handler(ctx: Context<JoinRoom>) -> Result<()> {
+    ctx.accounts.config.require_not_paused(PAUSE_ROYALE)?;
+    let now = Clock::get()?.unix_timestamp;
+    let room = &mut ctx.accounts.room;
+    require!(
+        room.status == RoomStatus::Open,
+        BeaglyError::WrongRoomStatus
+    );
+    require!(now < room.start_ts, BeaglyError::RegistrationClosed);
+    if room.private {
+        let ok = ctx
+            .accounts
+            .cosigner
+            .as_ref()
+            .is_some_and(|c| c.key() == ctx.accounts.config.relayer);
+        require!(ok, BeaglyError::CosignerRequired);
+    }
+    let key = ctx.accounts.player_account.key();
+    require!(room.index_of(&key).is_none(), BeaglyError::AlreadyJoined);
+    require!(room.player_count < room.max_players, BeaglyError::RoomFull);
+    let p = &mut ctx.accounts.player_account;
+    p.authorize_prediction(&ctx.accounts.signer.key(), room.entry, now)?;
+    p.debit(room.entry)?;
+    p.open_rooms = p
+        .open_rooms
+        .checked_add(1)
+        .ok_or(BeaglyError::MathOverflow)?;
+    let i = room.player_count;
+    room.players[i as usize] = key;
+    room.player_count += 1;
+    room.pot = room
+        .pot
+        .checked_add(room.entry)
+        .ok_or(BeaglyError::MathOverflow)?;
+    emit!(RoomJoined {
+        room_id: room.room_id,
+        player_account: key,
+        index: i,
+    });
+    Ok(())
+}

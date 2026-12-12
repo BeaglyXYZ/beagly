@@ -188,4 +188,9 @@ pub mod beagly {
     ) -> Result<()> {
         create_private_room_handler(ctx, room_id, entry, start_ts)
     }
+
+    /// Joins before the start time; the entry comes from the internal balance.
+    pub fn join_room(ctx: Context<JoinRoom>) -> Result<()> {
+        join_room_handler(ctx)
+    }
 }
