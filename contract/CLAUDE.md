@@ -99,7 +99,13 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
 4.5.0 with `disable_sbpf_v0_v1_v2_deployment` active; a v0 or v2 binary fails with "Detected
 sbpf_version required by the executable which are not enabled"). `pnpm build:devnet` builds
 `target/deploy-sbpfv3/beagly.so` with platform-tools v1.57 `--arch v3`, and the devnet scripts deploy
-that file. LiteSVM 0.10 cannot load SBPFv3, so `cargo test` keeps running the plain `anchor build`
+that file with `scripts/loader-v3.ts` (@solana/kit + `@solana-program/loader-v3`), because
+solana-cli 3.0.x cannot parse an SBPFv3 ELF and no Agave 4.x CLI is published for macOS. The
+script writes the buffer, deploys or upgrades (extending ProgramData first when the binary grew),
+and compares the sha256 of the deployed bytes with the local file. Public devnet RPC rate-limits:
+it sends `BEAGLY_PARALLEL` (default 4) writes at a time, and an interrupted run is resumed with
+`BEAGLY_BUFFER=<buffer>` (only the chunks that differ are written again). `scripts/program.sh`
+(solana-cli) remains for localnet and the e2e upgrade test. LiteSVM 0.10 cannot load SBPFv3, so `cargo test` keeps running the plain `anchor build`
 binary; the Surfpool e2e suite passes on both (run it on the v3 binary before every devnet upgrade by
 copying it over `target/deploy/beagly.so`). Moving LiteSVM to a release that loads SBPFv3 is open.
 
