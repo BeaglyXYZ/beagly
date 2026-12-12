@@ -36,4 +36,10 @@ pub enum BeaglyError {
     SeedSlotNotReached,
     #[msg("Seed slot is no longer in SlotHashes")]
     SeedSlotExpired,
+    #[msg("Not enough internal balance")]
+    InsufficientBalance,
+    #[msg("Session key has expired")]
+    SessionExpired,
+    #[msg("Session key spending limit reached")]
+    SessionLimitExceeded,
 }
