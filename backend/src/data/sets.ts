@@ -161,17 +161,20 @@ export interface SetOptions {
   seed: string;
   ruleVersion?: string;
   saltKeyHex: string;
+  /** Restrict candidates to these card pools. */
+  only?: string[];
 }
 
 export async function createCardSet(ctx: Pick<Ctx, "sql" | "log">, o: SetOptions) {
   const rule = RULES.find((r) => r.version === (o.ruleVersion ?? R7_V1.version));
   if (!rule) throw new Error(`unknown rule ${o.ruleVersion}`);
   const rugShare = o.rugShare ?? 0.6;
+  const only = o.only ? ctx.sql`AND c.pool_address IN ${ctx.sql(o.only)}` : ctx.sql``;
   const cands = (await ctx.sql`
     SELECT c.pool_address, c.base_token, c.venue, to_char(c.launch_week, 'YYYY-MM-DD') AS launch_week,
       o.label, c.snapshot_sha256
     FROM cards c JOIN outcomes o ON o.pool_address = c.pool_address AND o.rule_version = ${rule.version}
-    WHERE c.qualifies
+    WHERE c.qualifies ${only}
       AND NOT EXISTS (SELECT 1 FROM card_set_leaves l WHERE l.pool_address = c.pool_address)
       AND NOT EXISTS (SELECT 1 FROM card_set_leaves l JOIN cards c2 USING (pool_address)
                       WHERE c2.base_token = c.base_token)`) as unknown as Candidate[];

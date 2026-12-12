@@ -63,10 +63,12 @@ export async function fetchTrades24h(ctx: Ctx, pool: string, t0: number) {
 }
 
 /** Enriches up to `limit` qualifying cards that have no trades row yet. */
-export async function enrichTrades(ctx: Ctx, o: { limit: number }) {
+/** `only` restricts enrichment to the given card pools. */
+export async function enrichTrades(ctx: Ctx, o: { limit: number; only?: string[] }) {
+  const only = o.only ? ctx.sql`AND c.pool_address IN ${ctx.sql(o.only)}` : ctx.sql``;
   const todo = await ctx.sql`
     SELECT c.pool_address, c.t0 FROM cards c
-    WHERE c.qualifies
+    WHERE c.qualifies ${only}
       AND NOT EXISTS (SELECT 1 FROM trades_24h_features t WHERE t.pool_address = c.pool_address)
     ORDER BY c.pool_address
     LIMIT ${o.limit}`;

@@ -88,10 +88,14 @@ export async function fetchLiquidity(ctx: Ctx, pool: string, t0: number, maxPage
 }
 
 /** Qualifying PumpSwap / DAMM v2 cards without a liquidity fetch yet. */
-export async function enrichLiquidity(ctx: Ctx, o: { limit: number; maxPages: number }) {
+export async function enrichLiquidity(
+  ctx: Ctx,
+  o: { limit: number; maxPages: number; only?: string[] },
+) {
+  const only = o.only ? ctx.sql`AND c.pool_address IN ${ctx.sql(o.only)}` : ctx.sql``;
   const todo = await ctx.sql`
     SELECT c.pool_address, c.t0 FROM cards c
-    WHERE c.qualifies AND c.venue IN ${ctx.sql([...LIQUIDITY_EVENT_DEXES])}
+    WHERE c.qualifies AND c.venue IN ${ctx.sql([...LIQUIDITY_EVENT_DEXES])} ${only}
       AND NOT EXISTS (SELECT 1 FROM liquidity_fetches l WHERE l.pool_address = c.pool_address)
     ORDER BY c.pool_address
     LIMIT ${o.limit}`;
