@@ -212,14 +212,14 @@ Rules for every future program version (the e2e upgrade test is the template for
   deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
   program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes).
 
-Compute units measured on 12 Dec 2026 (LiteSVM / surfnet):
+Compute units measured on 12 Dec 2026, after the version / reserved fields (LiteSVM / surfnet):
 
 | Instruction(s) | CU | Tx size |
 | --- | --- | --- |
-| `reveal_card`, depth 14 | 9,001 / 9,001 | |
-| `deposit` + `set_session` | not measured / 23,501 | 577 B |
-| `quick_predict` + `quick_settle`, depth 7 | 48,037 / 41,976 | 887 B |
-| `quick_predict` + `quick_settle`, depth 14 | 49,548 / 43,471 | 1,109–1,111 B (limit 1,232) |
-| `royale_settle_round`, continuing | 23,176 / 23,394 | |
-| `royale_settle_round`, finishing (payout split) | 31,447 / 25,596 | |
-| `royale_settle_round`, 16 players, depth 14 | 24,900 / not measured | |
+| `reveal_card`, depth 14 | 9,150 / 9,150 | |
+| `deposit` + `set_session` | not measured / 25,377 | 577 B |
+| `quick_predict` + `quick_settle`, depth 7 | 49,116 / 43,054 | 887 B |
+| `quick_predict` + `quick_settle`, depth 14 | 50,627 / 44,595 | 1,111 B (limit 1,232) |
+| `royale_settle_round`, continuing | 23,639 / 23,856 | |
+| `royale_settle_round`, finishing (payout split) | 31,911 / 26,059 | |
+| `royale_settle_round`, 16 players, depth 14 | 25,363 / not measured | |
