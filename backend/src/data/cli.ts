@@ -5,6 +5,7 @@ import { type Ctx, createCtx } from "./context.ts";
 import { openDb, type Sql } from "./db.ts";
 import { discover } from "./discover.ts";
 import { migrate } from "./migrate.ts";
+import { screen } from "./ohlcv.ts";
 
 export type Flags = Record<string, string>;
 
@@ -36,6 +37,13 @@ const commands: Record<string, Command> = {
       windows: Number(flags.windows ?? 10),
       perWindow: Number(flags["per-window"] ?? 10),
       seed: flags.seed ?? "beagly-v1",
+    });
+  },
+  // --limit 200 [--dex pumpswap]
+  screen: async ({ flags, ctx }) => {
+    await screen(await ctx(), {
+      limit: Number(flags.limit ?? 200),
+      ...(flags.dex ? { dex: flags.dex } : {}),
     });
   },
 };
