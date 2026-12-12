@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { dbDailySource } from "./actions/db-source.ts";
 import { dailyActions } from "./actions/index.ts";
+import { adminApi, createAdmin, createAdminAuth } from "./admin/index.ts";
 import { cardApi, rpcChainReader } from "./api/index.ts";
 import { cg } from "./coingecko/client.ts";
 import { openDb } from "./data/db.ts";
@@ -15,7 +16,8 @@ import { createRetryingRpc } from "./relay/rpc.ts";
 import { createRooms, createRoomWorker, roomsApi } from "./rooms/index.ts";
 
 const app = new Hono();
-app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
+const adminOrigin = env.ADMIN_ORIGIN ?? env.FRONTEND_ORIGIN;
+app.use("/v1/*", cors({ origin: [env.FRONTEND_ORIGIN, adminOrigin] }));
 
 const dataset = env.DATABASE_URL
   ? openDb(env.DATASET_DATABASE_URL ?? env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: true })
@@ -123,6 +125,32 @@ if (env.DATABASE_URL && env.FAUCET_SECRET_KEY)
       }),
     ),
   );
+
+if (env.DATABASE_URL && dataset) {
+  const keyOf = async (k?: Uint8Array) =>
+    k ? (await createKeyPairSignerFromBytes(k)).address : undefined;
+  const admin = createAdmin({
+    rpc: createRetryingRpc(env.SOLANA_RPC_URL),
+    dataset,
+    game: openDb(env.DATABASE_URL, env.GAME_SCHEMA),
+    keys: {
+      relayer: await keyOf(env.RELAYER_SECRET_KEY),
+      faucet: await keyOf(env.FAUCET_SECRET_KEY),
+      scheduler: await keyOf(env.SCHEDULER_SECRET_KEY),
+    },
+  });
+  app.route(
+    "/",
+    adminApi(
+      admin,
+      createAdminAuth({
+        domain: new URL(adminOrigin).host,
+        uri: adminOrigin,
+        isAdmin: admin.isAdmin,
+      }),
+    ),
+  );
+}
 
 // Liveness of the upstream, without exposing anything about the key.
 app.get("/v1/health/coingecko", async (c) => {
