@@ -1,5 +1,8 @@
 // Dataset pipeline CLI: `pnpm --filter @beagly/backend data:<step> [--flag value ...]`.
 // Settings come from src/env.ts (backend/.env, or BEAGLY_ENV_FILE=/path/to/.env).
+import { explainReveal, hints } from "../detective/detective.ts";
+import { loadCard, loadHistory } from "../detective/load.ts";
+import { formatHints, formatReveal } from "../detective/report.ts";
 import { env } from "../env.ts";
 import { buildCards } from "./build.ts";
 import { collect } from "./collect.ts";
@@ -90,6 +93,30 @@ const commands: Record<string, Command> = {
         );
     }
   },
+  // --pool <address> [--rule R6v1] [--min-n 30] [--json]: Detective hints for one card, using
+  // every OTHER qualifying card as revealed. Dev aid; read-only, no API calls.
+  detective: async ({ sql, flags }) => {
+    if (!flags.pool || flags.pool === "true") throw new Error("--pool <address> is required");
+    const ruleVersion = flags.rule ?? "R6v1";
+    const card = await loadCard(sql, flags.pool, ruleVersion);
+    if (!card) throw new Error(`no card for pool ${flags.pool}`);
+    const history = await loadHistory(sql, ruleVersion, { excludeBaseToken: card.baseToken });
+    const o = {
+      ruleVersion,
+      asOf: Math.floor(Date.now() / 1000),
+      ...(flags["min-n"] ? { minN: Number(flags["min-n"]) } : {}),
+    };
+    const h = hints({ id: card.id, x: card.x }, history, o);
+    const r = card.label ? explainReveal({ id: card.id, x: card.x }, card.label, history, o) : null;
+    if (flags.json === "true") {
+      console.log(JSON.stringify({ pool: card.id, hints: h, reveal: r }, null, 1));
+      return;
+    }
+    console.log(`Card ${card.id}`);
+    console.log(formatHints(h));
+    console.log("");
+    console.log(r ? formatReveal(r) : `no ${ruleVersion} outcome for this card yet`);
+  },
   // Horizon study (3–30 days, threshold variants) on qualifying cards. No API calls.
   horizons: async ({ sql }) => {
     console.log(await horizonReport(sql));
@@ -125,17 +152,22 @@ const commands: Record<string, Command> = {
   },
 };
 
+/** Commands that only read: the connection refuses writes. */
+const READ_ONLY = new Set(["detective"]);
+const NO_AUTO_MIGRATE = new Set(["migrate", ...READ_ONLY]);
+
 async function main() {
   const [name, ...rest] = process.argv.slice(2);
   const cmd = name ? commands[name] : undefined;
-  if (!cmd) {
+  if (!name || !cmd) {
     console.error(`usage: cli.ts <${Object.keys(commands).join("|")}> [--flags]`);
     process.exit(2);
   }
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required for the dataset pipeline");
-  const sql = openDb(env.DATABASE_URL, env.DATASET_SCHEMA);
+  const sql = openDb(env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: READ_ONLY.has(name) });
   try {
-    if (name !== "migrate") await migrate(sql, env.DATASET_SCHEMA);
+    // `migrate` runs them itself; read-only commands never write (a collection run may be live).
+    if (!NO_AUTO_MIGRATE.has(name)) await migrate(sql, env.DATASET_SCHEMA);
     await cmd({
       sql,
       flags: parseFlags(rest),
