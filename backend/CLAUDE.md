@@ -15,7 +15,7 @@ pnpm --filter @beagly/backend test
 | --- | --- |
 | `src/coingecko/` | the only caller of CoinGecko (`cg()`); counts calls; never logs the key |
 | Dataset pipeline | discover pools, build T0+24h cards and T0+7d (answer) / T0+30d outcomes, store in Postgres |
-| Live recorder | WebSocket `OnchainNewToken` → snapshot each token at age 24h (holders, security, trades) → settle at 7d |
+| Live recorder | `src/live/`: WebSocket `OnchainNewToken` → snapshot each pool at age 24h (holders, security, trades) → settle at 7d and 30d |
 | Card API | serve disguised cards (no name, ticker, address, date, or any current value) |
 | Card sets | build Practice / Quick / Royale sets + Merkle roots, publish through `@beagly/client` |
 | Relayer | take a prediction signed by the player's session key, add `reveal_card` + proof, pay the fee; strict validation |
@@ -76,6 +76,56 @@ pnpm --filter @beagly/backend test:e2e           # 5 pools end to end in dataset
 | `cards` | leak-checked T0+24h features, canonical snapshot bytes + sha256, sources |
 | `outcomes` | label per rule version with the metrics it came from |
 | `card_sets`, `card_set_leaves` | sets with Merkle root; per leaf: meta, salt, leaf hash, proof |
+
+## Live recorder (`src/live/`, issue #15)
+
+Historical cards cannot show holders, security flags or the GT score: CoinGecko only has today's
+values. The live recorder reads them while a new pool is exactly 24 hours old.
+
+```sh
+pnpm --filter @beagly/backend live:run [--source ws|poll] [--tick 60] [--poll-minutes 10] [--max-calls-day 3000] [--schema dataset] [--once]
+pnpm --filter @beagly/backend live:status [--schema dataset]   # read-only: pools per stage
+```
+
+- **Sources.** WebSocket `OnchainNewToken` (Analyst plan), filtered to `dex_new` and
+  `launchpad_graduated` (`launchpad_new` is a ≈0.5/s firehose of bonding-curve pools, not card
+  venues). At start, and every `--poll-minutes` with `--source poll`, the megafilter is polled for the
+  newest 20 pools per live venue (age and DEX filters only), covering the downtime (≤ 25 h).
+- **Venues.** `pumpswap`, `raydium`, `meteora-damm-v2` (`LIVE_VENUES`). Launchpad pools are not
+  recorded live: they need the firehose and a merged migration series. The new token must be the
+  pool's base token.
+- **Stages** (`live_pools.stage`, pure schedule in `schedule.ts`, `next_due_at` in Postgres):
+
+| Stage | Due at | Work (calls) |
+| --- | --- | --- |
+| `waiting_24h` | T0+24h, must land by T0+24h+1h | pool info (WS pools), OHLCV pre-check; if it may qualify, token info + top holders (≤ 4) |
+| `recorded_24h` | ceil_hour(T0+24h)+5m (last card candle closed) | OHLCV + trades 4 × 6 h (5) → card, leak-checked |
+| `carded` | T0+7d+1h | OHLCV → R6v1 (the answer); card + outcome promoted to `cards` / `outcomes` (`origin = 'live'`) (1) |
+| `settled_7d` | T0+30d+1h | OHLCV → R7v1 (1) |
+| terminal | | `settled_30d`, `ignored`, `not_qualifying`, `missed` (T0+24h window passed), `failed` (6 failed attempts) |
+
+- **What is on a live card.** The historical card (same features, window, p0, trades) plus
+  `at24h`: `holders_count`, `top10_share_pct` (includes the LP), `top10_ex_lp_share_pct` (top
+  holders minus the `LP` label), `dev_share_pct`, `mint_revoked`, `freeze_revoked`, `honeypot`,
+  `gt_score`. Unknown is null, never 0. `assertNoLeak(card, ctx, live)` only accepts `at24h` with
+  live provenance: every non-null value needs a source fetched inside [T0+24h, T0+24h+1h] whose own
+  as-of (`holders.last_updated`, `last_updated_at`) is not later. A historical card with `at24h` fails.
+- **Waiting for result.** `loadLiveCards()` returns `waiting_for_result` until the R6v1 settle. Only
+  then does the card enter `cards`, so card sets (Merkle roots) and the Detective use it.
+- **Budget.** Every call is in `api_calls` with a `live_*` task. A tick never starts an action whose
+  worst-case cost would pass `--max-calls-day` (calls with a `live_*` task in the last 24 h).
+  Estimate: 2 calls per dropped pool, 9 per card, +2 to settle.
+- **Restart.** All state is in Postgres; a restart loses only the WebSocket events while it was down
+  (the start-up poll covers part of that). Every write is `ON CONFLICT DO NOTHING` and every stage
+  change is guarded by the stage it leaves, so re-runs never record twice.
+- **Storage.** See `docs/team/coingecko-policy.md` §1, live recorder paragraph (refresh ≤ 24h is pending for these tables).
+- Tables: `live_pools`, `live_snapshots` (fields kept from token info / top holders / pool info, no
+  holder addresses), `live_cards`, `live_outcomes` (with the hourly series to the horizon for the
+  reveal chart), `live_state`. Migration `migrations/0008_live_recorder.sql` (also adds `cards.origin`).
+- Tests: `src/live/*.test.ts` (fixtures); `test/integration/live-recorder.test.ts` (Postgres,
+  CoinGecko mocked from fixtures, simulated clock, restart); `test/integration/live-recorder.live.test.ts`
+  (≤ 6 real calls + 30 s of WebSocket, skipped without a key).
+- Deploy as a long-running worker is Dimas's (one process; it must not share a schema with a test).
 
 ## RUG/RUN rule (R6v1, 7-day horizon, decided 12 Dec; R7v1 30-day kept for the reveal)
 

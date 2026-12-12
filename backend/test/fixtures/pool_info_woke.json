@@ -1,0 +1,54 @@
+{
+  "data": {
+    "id": "solana_9xDJ3Tw1Vt3s81LbhVj6khHJKepJZ4mef5mBZgYLZTj5",
+    "type": "pool",
+    "attributes": {
+      "base_token_price_usd": "0.000001468286196",
+      "base_token_price_native_currency": "0.0000000259977611253092",
+      "quote_token_price_usd": "56.734744482368060601036722062494060684238142678",
+      "quote_token_price_native_currency": "1.0",
+      "base_token_price_quote_token": "0.00000002599776113",
+      "quote_token_price_base_token": "38464850.6915653",
+      "address": "9xDJ3Tw1Vt3s81LbhVj6khHJKepJZ4mef5mBZgYLZTj5",
+      "name": "WOKE / SOL",
+      "pool_created_at": "2026-11-04T02:23:45Z",
+      "token_price_usd": "0.000001468286196",
+      "fdv_usd": "1468.286196",
+      "market_cap_usd": null,
+      "price_change_percentage": {
+        "m5": "0",
+        "m15": "0",
+        "m30": "0",
+        "h1": "-1.29",
+        "h6": "-1.29",
+        "h24": "-1.29"
+      },
+      "transactions": {
+        "m5": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+        "m15": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+        "m30": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+        "h1": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 2 },
+        "h6": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 2 },
+        "h24": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 2 }
+      },
+      "volume_usd": {
+        "m5": "0.0",
+        "m15": "0.0",
+        "m30": "0.0",
+        "h1": "4.0736661697",
+        "h6": "4.0736661697",
+        "h24": "4.0736661697"
+      },
+      "reserve_in_usd": "1582.9243"
+    },
+    "relationships": {
+      "base_token": {
+        "data": { "id": "solana_AVxETM6mCa5S5NFpNZrjJRLDUwtoATDvG2EQB6Q9pump", "type": "token" }
+      },
+      "quote_token": {
+        "data": { "id": "solana_So11111111111111111111111111111111111111112", "type": "token" }
+      },
+      "dex": { "data": { "id": "pumpswap", "type": "dex" } }
+    }
+  }
+}

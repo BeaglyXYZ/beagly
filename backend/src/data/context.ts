@@ -16,6 +16,8 @@ export interface CtxOptions {
   rpm: number;
   /** Total calls allowed in <schema>.api_calls across all runs. */
   maxCallsTotal: number;
+  /** Calls allowed in this process, instead of the total budget (the live worker has its own). */
+  maxCallsThisRun?: number;
   concurrency?: number;
   log?: (msg: string) => void;
   fetch?: typeof fetch;
@@ -43,7 +45,7 @@ export async function createCtx(o: CtxOptions): Promise<Ctx> {
     baseUrl: o.baseUrl,
     rpm: o.rpm,
     concurrency: o.concurrency ?? 8,
-    maxCalls: Math.max(0, o.maxCallsTotal - used),
+    maxCalls: o.maxCallsThisRun ?? Math.max(0, o.maxCallsTotal - used),
     recorder,
     ...(o.fetch ? { fetch: o.fetch } : {}),
   });

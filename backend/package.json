@@ -22,7 +22,9 @@
     "data:signal": "node --env-file-if-exists=.env src/data/cli.ts signal",
     "data:stats": "node --env-file-if-exists=.env src/data/cli.ts stats",
     "data:horizons": "node --env-file-if-exists=.env src/data/cli.ts horizons",
-    "data:detective": "node --env-file-if-exists=.env src/data/cli.ts detective"
+    "data:detective": "node --env-file-if-exists=.env src/data/cli.ts detective",
+    "live:run": "node --env-file-if-exists=.env src/live/cli.ts run",
+    "live:status": "node --env-file-if-exists=.env src/live/cli.ts status"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",

@@ -12,6 +12,14 @@ dan jawabannya lebih longgar, kebijakan ini boleh dilonggarkan lewat PR yang men
 | Hapus bila akses berhenti | **Ditunda atas keputusan Axel (12 Des 2026).** Proyek kemungkinan berlanjut setelah hackathon, dan Axel akan mengajukan permohonan ke CoinGecko. Skrip purge tidak dibuat dan tidak dijalankan sampai ada aba-aba dari Axel. Data tetap disimpan per tabel dengan penanda sumber, supaya penghapusan bisa dilakukan kapan pun diputuskan |
 | Simpan seperlunya | Hanya field yang dipakai kartu, reveal, outcome, dan Detective. Setiap nilai menyimpan endpoint dan waktu ambil |
 
+**Live recorder (`backend/src/live/`, issue #15).** Nilai `at24h` (holder, security, GT score) sengaja
+dibekukan pada pembacaan T0+24h: me-refresh-nya berarti menimpa nilai T0+24h dengan nilai hari ini, dan itu
+justru bocor jawaban. Jadi aturan refresh 24 jam **belum dipenuhi untuk tabel `live_*`** (juga belum untuk tabel
+historis: job refresh D2/D3 belum ada). Status: pending, ikut pertanyaan 1 ke CoinGecko. Yang sudah dilakukan:
+hanya field yang dipakai disimpan (tanpa alamat holder, tanpa respons mentah), setiap nilai menyimpan endpoint
+dan waktu ambil, semuanya di tabel `live_*` per pool sehingga bisa dihapus kapan pun. Enkripsi at rest
+mengikuti Postgres terkelola saat deploy (Dimas); Postgres lokal untuk dev tidak terenkripsi.
+
 **Onchain hanya hash.** Leaf Merkle berisi hash metadata kartu dan bit outcome, bukan data CoinGecko. Setelah reveal,
 outcome RUG/RUN satu kartu terlihat onchain dan tidak bisa dihapus. Itu satu bit hasil aturan publik kita, bukan harga
 atau volume, tapi tetap kita tanyakan (pertanyaan 2 di bawah).
