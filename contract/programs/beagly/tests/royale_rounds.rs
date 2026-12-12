@@ -313,3 +313,42 @@ fn finished_room_closes_after_every_claim() {
     ok(env.crank(env.claim_ix(1, &ps[1].account())));
     ok(env.crank(env.close_room_ix(1, &auth)));
 }
+
+#[test]
+fn pause_does_not_freeze_a_running_room() {
+    let (mut env, set, ps) = room_with(2);
+    env.set_pause(beagly::constants::PAUSE_ROYALE);
+    env.play_round(1, &set, &refs(&ps), &[Right, Wrong]);
+    assert_eq!(env.room(1).status, RoomStatus::Finished);
+    assert_eq!(env.claim_all(1, &refs(&ps)), vec![9_800_000, 0]);
+}
+
+#[test]
+fn settle_round_compute_units_at_depth_14() {
+    let mut env = Env::new();
+    env.set_royale_settings(RoyaleParams {
+        max_players: 16,
+        ..default_royale_params()
+    });
+    let set = TestSet::with_rugs(3, 16_384, 8_192, 14);
+    env.publish(&set, CardSetKind::Royale);
+    let start = env.now() + 600;
+    env.schedule_room(1, 3, E, start, false);
+    let ps: Vec<Player> = (0..16)
+        .map(|_| env.player(200 * USDC, 100 * USDC, 100 * USDC))
+        .collect();
+    for p in &ps {
+        ok(env.join(p, 1));
+    }
+    env.start_and_draw(1, 3);
+    let picks: Vec<Pick> = (0..16)
+        .map(|i| if i % 3 == 0 { Right } else { Wrong })
+        .collect();
+    let m = env.play_round(1, &set, &refs(&ps), &picks);
+    println!(
+        "CU royale_settle_round (16 players, depth 14): {}",
+        m.compute_units_consumed
+    );
+    assert!(m.compute_units_consumed < 200_000);
+    assert_eq!(env.room(1).alive.count_ones(), 6);
+}
