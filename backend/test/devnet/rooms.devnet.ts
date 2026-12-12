@@ -85,16 +85,29 @@ const sender = createSender({
 });
 const rooms = createRooms({ rpc, relayer, dataset, game, log });
 const app = roomsApi(rooms);
-const worker = createRoomWorker({
-  rpc,
-  relayer,
-  ...(PUBLIC && scheduler ? { scheduler } : {}),
-  dataset,
-  game,
-  schedule: { everySecs: 60, entries: [ENTRY] },
-  confirmTimeoutMs: 60_000,
-  log,
-});
+const newWorker = (withScheduler: boolean) =>
+  createRoomWorker({
+    rpc,
+    relayer,
+    ...(withScheduler && scheduler ? { scheduler } : {}),
+    dataset,
+    game,
+    schedule: { everySecs: 60, entries: [ENTRY] },
+    confirmTimeoutMs: 60_000,
+    log,
+  });
+const worker = newWorker(false);
+
+if (process.argv.includes("--drain")) {
+  for (let i = 0; i < 600; i++) {
+    const [open] = await game`SELECT count(*)::int AS n FROM rooms WHERE closed_at IS NULL`;
+    if (Number(open?.n) === 0) break;
+    await worker.tick();
+    await sleep(2_000);
+  }
+  console.log(JSON.stringify(await game`SELECT room_address, status, closed_at FROM rooms ORDER BY created_at`, null, 2));
+  process.exit(0);
+}
 
 const [royale] = await dataset`
   SELECT set_id FROM card_sets WHERE kind = 'royale' AND published_tx IS NOT NULL
@@ -194,7 +207,7 @@ for (let i = 0; i < PLAYERS; i++) players.push(await newPlayer(`player ${i}`));
 
 const targets: Address[] = [];
 if (PUBLIC) {
-  await worker.tick();
+  await newWorker(true).tick();
   const { rooms: list } = await call<RoomsResponse>("GET", "/v1/rooms");
   const room = list[0]?.address as Address;
   if (!room) throw new Error(`no public room scheduled:\n${lines.slice(-5).join("\n")}`);
