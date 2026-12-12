@@ -28,10 +28,12 @@ export interface StoreOptions {
   game: Sql;
   programId: string;
   practiceSetId: number;
+  now?: () => number;
 }
 
 export function createStore(o: StoreOptions) {
   const { dataset: sql, game } = o;
+  const now = o.now ?? (() => Math.floor(Date.now() / 1000));
   let sets: { at: number; v: Promise<Map<number, SetRow>> } | null = null;
   const cards = new Map<string, Promise<DisguisedCard | null>>();
   const reveals = new Map<string, Promise<BaseReveal | null>>();
@@ -190,7 +192,8 @@ export function createStore(o: StoreOptions) {
   }
 
   async function loadRevealed(): Promise<HistoryCard[]> {
-    const rows = await game`SELECT set_id, leaf_index, revealed_at FROM revealed_leaves`;
+    const rows = await game`
+      SELECT set_id, leaf_index, revealed_at FROM revealed_leaves WHERE revealed_at <= ${now()}`;
     const bySet = new Map<number, PublicLeaves>();
     for (const r of rows) {
       const id = Number(r.set_id);
@@ -231,13 +234,14 @@ export function createStore(o: StoreOptions) {
         });
       }
       if (!revealedHistory || Date.now() - revealedHistory.at > HISTORY_TTL_MS) {
-        const v = loadRevealed();
+        const practice = practiceHistory;
+        const v = (async () => [...(await practice), ...(await loadRevealed())])();
         revealedHistory = { at: Date.now(), v };
         v.catch(() => {
           revealedHistory = null;
         });
       }
-      return [...(await practiceHistory), ...(await revealedHistory.v)];
+      return revealedHistory.v;
     },
   };
 }

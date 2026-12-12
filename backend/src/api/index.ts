@@ -20,6 +20,7 @@ import {
   type Hint as DetectiveHint,
   hints as detectiveHints,
   explainReveal,
+  type HistoryCard,
 } from "../detective/detective.ts";
 import { type ChainReader, cardSetAddress, type RoomView } from "./chain.ts";
 import { createStore, type SetRow, type Store } from "./store.ts";
@@ -76,6 +77,17 @@ function phaseOf(r: RoomView, now: number): { phase: RoundPhase; endsAt: number 
 export function cardApi(deps: CardApiDeps) {
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
   const store: Store = createStore(deps);
+  const detective = new WeakMap<object, Map<string, unknown>>();
+  async function cached<T>(key: string, f: (history: HistoryCard[]) => T): Promise<T> {
+    const history = await store.history();
+    let m = detective.get(history);
+    if (!m) {
+      m = new Map();
+      detective.set(history, m);
+    }
+    if (!m.has(key)) m.set(key, f(history));
+    return m.get(key) as T;
+  }
   const app = new Hono();
 
   async function setOfAddress(addr: string, kind: SetRow["kind"]) {
@@ -119,10 +131,9 @@ export function cardApi(deps: CardApiDeps) {
     const base = await store.baseReveal(s, leafIndex);
     const card = await store.cardInPlay(s, leafIndex);
     if (!base || !card) return null;
-    const r = explainReveal(card, base.outcome, await store.history(), {
-      ruleVersion: s.ruleVersion,
-      asOf: now(),
-    });
+    const r = await cached(`reveal:${s.setId}:${leafIndex}`, (history) =>
+      explainReveal(card, base.outcome, history, { ruleVersion: s.ruleVersion, asOf: now() }),
+    );
     return {
       ...base,
       clues: { missed: r.clues.map(toHint), misleading: r.against.map(toHint) },
@@ -231,10 +242,9 @@ export function cardApi(deps: CardApiDeps) {
     if (!inPlay) return fail(c, 403, "not_in_play", "Hints are shown for the card in play.");
     const card = await store.cardInPlay(s, leafIndex);
     if (!card) return fail(c, 404, "not_found", "Card not found.");
-    const r = detectiveHints(card, await store.history(), {
-      ruleVersion: s.ruleVersion,
-      asOf: now(),
-    });
+    const r = await cached(`hints:${s.setId}:${leafIndex}`, (history) =>
+      detectiveHints(card, history, { ruleVersion: s.ruleVersion, asOf: now() }),
+    );
     return c.json({
       detectiveVersion: r.detectiveVersion,
       ruleVersion: r.ruleVersion,
