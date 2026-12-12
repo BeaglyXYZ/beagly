@@ -18,7 +18,7 @@ const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
 
 const dataset = env.DATABASE_URL
-  ? openDb(env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: true })
+  ? openDb(env.DATASET_DATABASE_URL ?? env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: true })
   : null;
 
 app.get("/health", (c) => c.json({ ok: true }));

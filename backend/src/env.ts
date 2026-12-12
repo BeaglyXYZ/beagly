@@ -32,6 +32,8 @@ const schema = z.object({
   // Our own ceiling, below the plan's 500 RPM.
   COINGECKO_RPM: z.coerce.number().int().positive().max(500).default(400),
   DATABASE_URL: z.string().optional(),
+  // Optional: read the dataset from another database (e.g. a dev box over an SSH tunnel to the server).
+  DATASET_DATABASE_URL: z.string().optional(),
   DATASET_SCHEMA: z.string().default("dataset"),
   GAME_SCHEMA: z.string().default("game"),
   PRACTICE_SET_ID: z.coerce.number().int().min(0).default(1),
