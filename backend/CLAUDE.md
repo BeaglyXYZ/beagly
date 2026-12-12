@@ -14,7 +14,7 @@ pnpm --filter @beagly/backend test
 | Part | Job |
 | --- | --- |
 | `src/coingecko/` | the only caller of CoinGecko (`cg()`); counts calls; never logs the key |
-| Dataset pipeline | discover pools, build T0+24h cards and T0+30d outcomes, store in Postgres |
+| Dataset pipeline | discover pools, build T0+24h cards and T0+7d (answer) / T0+30d outcomes, store in Postgres |
 | Live recorder | WebSocket `OnchainNewToken` → snapshot each token at age 24h (holders, security, trades) → settle at 7d |
 | Card API | serve disguised cards (no name, ticker, address, date, or any current value) |
 | Card sets | build Practice / Quick / Royale sets + Merkle roots, publish through `@beagly/client` |
@@ -57,8 +57,9 @@ pnpm --filter @beagly/backend data:screen --limit 200       # hourly OHLCV, laun
 pnpm --filter @beagly/backend data:build                    # cards + R7v1/R6v1 outcomes, no API calls
 pnpm --filter @beagly/backend data:trades --limit 100       # 4 × 6h slices of trades/range
 pnpm --filter @beagly/backend data:liquidity --limit 100    # LP removes, PumpSwap / DAMM v2
-pnpm --filter @beagly/backend data:sets --kind practice --size 200 [--rug-share 0.6]
+pnpm --filter @beagly/backend data:sets --kind practice --size 200 [--rug-share 0.5] [--rule R6v1]
 pnpm --filter @beagly/backend data:signal [--out /tmp/signal.json]
+pnpm --filter @beagly/backend data:horizons            # 3–30 day horizon study, no API calls
 pnpm --filter @beagly/backend test               # unit (fixtures, no key)
 pnpm --filter @beagly/backend test:integration   # local Postgres + a few live calls
 pnpm --filter @beagly/backend test:e2e           # 5 pools end to end in dataset_e2e (~35 calls)
@@ -76,14 +77,21 @@ pnpm --filter @beagly/backend test:e2e           # 5 pools end to end in dataset
 | `outcomes` | label per rule version with the metrics it came from |
 | `card_sets`, `card_set_leaves` | sets with Merkle root; per leaf: meta, salt, leaf hash, proof |
 
-## RUG/RUN rule (proposal R7 v1, 30-day horizon; R6 for 7-day/Live)
+## RUG/RUN rule (R6v1, 7-day horizon, decided 12 Dec; R7v1 30-day kept for the reveal)
+
+Card sets use **R6v1**: RUG if `p7 < 0.10 × p0` OR daily volume < $100 on each of the last 3 days
+before T0+7d; else RUN. Decks are **50:50** (`DEFAULT_RULE`, `DEFAULT_RUG_SHARE` in `rules.ts`).
+Why: `docs/research/horizon-study.md` (`pnpm --filter @beagly/backend data:horizons`). Half of the
+7-day RUN tokens die by day 30, so RUN means "survived the first week", never "safe".
+
+R7v1, still computed:
 
 Card price `p0` = close of the last hourly candle starting before T0+24h. RUG if
 `p30 < 0.10 × p0` OR daily volume < $100 on each of the last 7 days before T0+30d; else RUN.
 Store `rule_version` with every outcome (`R7v1` = meta-hash code 1, `R6v1` = code 2, in
 `src/data/rules.ts`). The card window is the candles starting in [floor_hour(T0), T0+24h), so the
 last hourly candle may close up to 59 minutes after T0+24h. Sampling: ≥ $10k volume and ≥ 12 active hours in the
-first 24h; decks 60 RUG : 40 RUN. Details: docs/research/dataset-feasibility.md.
+first 24h. Details: docs/research/dataset-feasibility.md.
 
 ## Rules
 
