@@ -32,7 +32,7 @@ note explains the rules behind it.
   paid the PlayerAccount rent; it gets it back on `close_player_account`). So a judge with 0 SOL can
   play Quick: faucet, then this route, then the session key plays through the other relay routes.
   One sponsored account creation per wallet ever (409 `already_sponsored`), a few sponsored deposits
-  per wallet and per IP per day (429 `wallet_limit` / `ip_limit`), a global daily creation cap
+  per wallet and per IP per day (429 `wallet_limit` / `ip_limit`), a global daily cap on creations and on top-ups
   (429 `daily_cap`); 403 `no_tusdc` without faucet tUSDC; 403 `bad_session` unless the session
   expires between now + 60 s and now + 7 days.
 - **Faucet (#57):** `POST /v1/faucet { wallet }` mints devnet tUSDC (creating the token account) and

@@ -188,12 +188,15 @@ signs it with the session key and leaves the relayer signature empty.
   account creation per wallet ever (409 `already_sponsored`, also after a close), at most
   `RELAY_DEPOSIT_WALLET_MAX_PER_DAY` (3) and `RELAY_DEPOSIT_IP_MAX_PER_DAY` (10) sponsored txs,
   `RELAY_DEPOSIT_MAX_PER_DAY` (300) creations in total, and the SOL reserve plus one account rent per
-  open creation. Statuses: `rejected` (never landed, nothing paid: refused by the simulation, or
-  expired) is the only one that does not count; `failed` (landed with a program error, the fee is
-  paid) counts toward every limit except the one-creation rule; `unknown` (not confirmed in time)
-  counts. After a send error the status is read from the chain (`getSignatureStatuses` with history).
-  `pending` / `unknown` rows older than 180 s are reconciled from the chain at most every 30 s
-  (`confirmed` also writes `players`; `rejected` frees the creation and the rent reserve). A double submit by one wallet shares the in-flight result. The rent returns to the relayer
+  open creation, and `RELAY_DEPOSIT_MAX_TOPUPS_PER_DAY` (1000) top-ups in total (429 `daily_cap`).
+  Statuses, only from what is certain: `rejected` (never landed, nothing paid) is the only one that
+  does not count, set when `cosign` refused before sending (simulation, no SOL; `RelayError.stage`
+  `unsent`) or when reconcile sees no status after the block height passed the row's
+  `last_valid_block_height` (height at reservation + 150, an upper bound of the client blockhash's
+  life). `failed` (landed with a program error, fee paid; `stage` `landed`, no second read) counts
+  toward every limit except the one-creation rule. Anything else (timeout, RPC error) is `unknown`
+  and counts. `pending` / `unknown` rows are reconciled from the chain at most every 30 s; an RPC
+  error leaves the row as it is; `confirmed` also writes `players`. A double submit by one wallet shares the in-flight result. The rent returns to the relayer
   on `close_player_account` (`rent_payer` = relayer).
 - Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room service below.
 - Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering, sweeper
