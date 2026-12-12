@@ -609,3 +609,38 @@ pub fn royale_settle_round_handler(
         queue_draw(room, &mut a.card_set, now)
     }
 }
+
+// ---- cancel_room ----
+
+#[event]
+pub struct RoomCancelled {
+    pub room_id: u64,
+}
+
+#[derive(Accounts)]
+pub struct CancelRoom<'info> {
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump)]
+    pub room: Box<Account<'info, Room>>,
+}
+
+/// Permissionless: a room with fewer than 2 players at its start time, or a started room stuck
+/// past its deadline, is cancelled and every entry becomes refundable.
+pub fn cancel_room_handler(ctx: Context<CancelRoom>) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let room = &mut ctx.accounts.room;
+    let under_filled =
+        room.status == RoomStatus::Open && now >= room.start_ts && room.player_count < 2;
+    let stuck = matches!(room.status, RoomStatus::AwaitingDraw | RoomStatus::Picking)
+        && now >= room.deadline;
+    // An open room nobody starts in time is stuck too.
+    let never_started = room.status == RoomStatus::Open && now >= room.deadline;
+    require!(
+        under_filled || stuck || never_started,
+        BeaglyError::CannotCancel
+    );
+    room.status = RoomStatus::Cancelled;
+    emit!(RoomCancelled {
+        room_id: room.room_id,
+    });
+    Ok(())
+}

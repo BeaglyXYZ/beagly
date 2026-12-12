@@ -100,4 +100,6 @@ pub enum BeaglyError {
     RevealNotOpen,
     #[msg("Revealed pick does not match its commitment")]
     PickHashMismatch,
+    #[msg("Room cannot be cancelled")]
+    CannotCancel,
 }

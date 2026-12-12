@@ -229,4 +229,9 @@ pub mod beagly {
     ) -> Result<()> {
         royale_settle_round_handler(ctx, outcome, meta_hash, salt, proof)
     }
+
+    /// Permissionless: cancels an under-filled or stuck room; entries become refundable.
+    pub fn cancel_room(ctx: Context<CancelRoom>) -> Result<()> {
+        cancel_room_handler(ctx)
+    }
 }
