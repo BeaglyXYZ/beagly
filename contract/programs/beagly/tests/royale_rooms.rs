@@ -145,15 +145,23 @@ fn player_creates_a_private_room() {
     let p = env.player(100 * USDC, 50 * USDC, 50 * USDC);
     let relayer = env.relayer.insecure_clone();
     let start = env.now() + 120;
-    let i = env.create_private_room_ix(&p.session.pubkey(), &p, 9, 3, 10 * USDC, start);
+    let id = PRIVATE_ROOM_ID_MIN + 9;
+    let i = env.create_private_room_ix(&p.session.pubkey(), &p, id, 3, 10 * USDC, start);
     ok(env.send(&[i], &relayer, &[&p.session]));
-    let r = env.room(9);
+    let r = env.room(id);
     assert!(r.private);
     assert_eq!(r.version, 1);
     assert_eq!(r.creator, p.owner.pubkey());
     assert_eq!(r.rent_payer, relayer.pubkey());
     let mallory = env.new_wallet();
-    let i = env.create_private_room_ix(&mallory.pubkey(), &p, 10, 3, 10 * USDC, start);
+    let i = env.create_private_room_ix(
+        &mallory.pubkey(),
+        &p,
+        PRIVATE_ROOM_ID_MIN + 10,
+        3,
+        10 * USDC,
+        start,
+    );
     assert_beagly_err(
         env.send(&[i], &relayer, &[&mallory]),
         BeaglyError::Unauthorized,
@@ -239,6 +247,48 @@ fn pause_blocks_new_rooms_and_joins() {
     let i = env.schedule_room_ix(&auth.pubkey(), 2, 3, 5 * USDC, start, false);
     assert_beagly_err(env.send(&[i], &auth, &[]), BeaglyError::Paused);
     let relayer = env.relayer.insecure_clone();
-    let i = env.create_private_room_ix(&p.session.pubkey(), &p, 3, 3, 5 * USDC, start);
+    let id = PRIVATE_ROOM_ID_MIN + 3;
+    let i = env.create_private_room_ix(&p.session.pubkey(), &p, id, 3, 5 * USDC, start);
     assert_beagly_err(env.send(&[i], &relayer, &[&p.session]), BeaglyError::Paused);
+}
+
+#[test]
+fn room_ids_are_split_between_scheduled_and_private_rooms() {
+    let (mut env, _) = setup();
+    let auth = env.authority.insecure_clone();
+    let relayer = env.relayer.insecure_clone();
+    let p = env.player(100 * USDC, 50 * USDC, 50 * USDC);
+    let start = env.now() + 600;
+
+    // A player cannot take a scheduled room's id (the squat): ids below 2^63 are refused.
+    for id in [0, 1, PRIVATE_ROOM_ID_MIN - 1] {
+        let i = env.create_private_room_ix(&p.session.pubkey(), &p, id, 3, 5 * USDC, start);
+        assert_beagly_err(
+            env.send(&[i], &relayer, &[&p.session]),
+            BeaglyError::RoomIdOutOfRange,
+        );
+        assert!(env.svm.get_account(&room_pda(id)).is_none());
+    }
+    // The scheduler stays in the low half, public or private.
+    for (id, private) in [
+        (PRIVATE_ROOM_ID_MIN, false),
+        (PRIVATE_ROOM_ID_MIN, true),
+        (u64::MAX, false),
+    ] {
+        let i = env.schedule_room_ix(&auth.pubkey(), id, 3, 5 * USDC, start, private);
+        assert_beagly_err(env.send(&[i], &auth, &[]), BeaglyError::RoomIdOutOfRange);
+    }
+
+    // Both edges of each range work.
+    env.schedule_room(0, 3, 5 * USDC, start, false);
+    env.schedule_room(PRIVATE_ROOM_ID_MIN - 1, 3, 5 * USDC, start, true);
+    assert!(!env.room(0).private);
+    assert!(env.room(PRIVATE_ROOM_ID_MIN - 1).private);
+    for id in [PRIVATE_ROOM_ID_MIN, u64::MAX] {
+        let i = env.create_private_room_ix(&p.session.pubkey(), &p, id, 3, 5 * USDC, start);
+        ok(env.send(&[i], &relayer, &[&p.session]));
+        let r = env.room(id);
+        assert!(r.private);
+        assert_eq!((r.room_id, r.creator), (id, p.owner.pubkey()));
+    }
 }

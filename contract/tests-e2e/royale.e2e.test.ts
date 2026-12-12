@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
   BEAGLY_ERROR__COSIGNER_REQUIRED,
+  BEAGLY_ERROR__ROOM_ID_OUT_OF_RANGE,
   CardSetKind,
   fetchMaybeRoom,
   fetchPlayerAccount,
@@ -20,6 +21,7 @@ import {
   getSetRoyaleSettingsInstructionAsync,
   getStartRoomInstruction,
   isSet,
+  PRIVATE_ROOM_ID_MIN,
   RoomStatus,
   randomSalt,
   royaleCommitment,
@@ -200,10 +202,30 @@ test("four players play to a single survivor who takes the pot minus the fee", a
 });
 
 test("a private room needs the relayer's co-signature to join", async () => {
-  const roomId = 2n;
+  // Private rooms live in the upper half of the id space (scheduled rooms take the lower half).
+  const roomId = PRIVATE_ROOM_ID_MIN + 2n;
   const creator = await newPlayer(env, 50n * USDC, 20n * USDC, 20n * USDC);
   const friend = await newPlayer(env, 50n * USDC, 20n * USDC, 20n * USDC);
   const start = (await env.clock()).unixTimestamp + 120n;
+  // A player cannot take an id from the scheduled half (squatting a room the backend will open).
+  await expectProgramError(
+    (async () =>
+      env.send(
+        [
+          await getCreatePrivateRoomInstructionAsync({
+            signer: creator.session,
+            payer: env.relayer,
+            playerAccount: creator.account,
+            cardSet,
+            roomId: PRIVATE_ROOM_ID_MIN - 1n,
+            entry: 10n * USDC,
+            startTs: start,
+          }),
+        ],
+        env.relayer,
+      ))(),
+    BEAGLY_ERROR__ROOM_ID_OUT_OF_RANGE,
+  );
   await env.send(
     [
       await getCreatePrivateRoomInstructionAsync({

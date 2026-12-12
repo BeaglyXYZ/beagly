@@ -17,5 +17,13 @@ export const royaleCommitment = (
 ): Uint8Array =>
   picksHash(drawId, new Uint8Array(getAddressEncoder().encode(playerAccount)), side, salt);
 
+/**
+ * Room ids below this value belong to `schedule_room` (the backend's scheduled rooms), ids at or
+ * above it to `create_private_room`; the program refuses anything else with `RoomIdOutOfRange`.
+ * Same value as `PRIVATE_ROOM_ID_MIN` in contract/programs/beagly/src/constants.rs (2^63). Kept
+ * here, not in the IDL, because Codama would round a u64 constant this large.
+ */
+export const PRIVATE_ROOM_ID_MIN = 1n << 63n;
+
 /** Room masks: bit i is player i. */
 export const isSet = (mask: number, index: number): boolean => ((mask >>> index) & 1) === 1;
