@@ -75,7 +75,7 @@ try {
   const pub = await env.send(
     [
       await getPublishCardSetInstructionAsync({
-        admin,
+        admin: env.authority,
         cardSet,
         setId: set.setId,
         kind: CardSetKind.Royale,

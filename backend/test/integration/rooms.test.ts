@@ -248,7 +248,7 @@ describe("Battle Royale rooms on a surfnet running the Beagly program", {
     const sent = await env.send(
       [
         await getPublishCardSetInstructionAsync({
-          admin,
+          admin: env.authority,
           cardSet,
           setId,
           kind: CardSetKind.Royale,
