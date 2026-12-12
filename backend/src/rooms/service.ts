@@ -311,6 +311,8 @@ export function createRooms(deps: RoomsDeps) {
       } catch (e) {
         if (!(await room(roomAddr).catch(() => null)))
           await deps.game`DELETE FROM rooms WHERE room_address = ${roomAddr}`;
+        if (e instanceof RelayError && e.message.includes("RoomIdOutOfRange"))
+          throw new RelayError(403, "bad_room_id", "A private room id must be at least 2^63.");
         throw e;
       }
       const r = await room(roomAddr);
