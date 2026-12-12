@@ -9,6 +9,7 @@ const schema = z.object({
   PORT: z.coerce.number().default(8787),
   COINGECKO_API_KEY: z.string().min(1, "COINGECKO_API_KEY is required (backend/.env)"),
   COINGECKO_BASE_URL: z.string().url().default("https://pro-api.coingecko.com/api/v3"),
+  COINGECKO_WS_URL: z.string().url().default("wss://stream.coingecko.com/v1"),
   // Our own ceiling, below the plan's 500 RPM.
   COINGECKO_RPM: z.coerce.number().int().positive().max(500).default(400),
   DATABASE_URL: z.string().optional(),
