@@ -1,6 +1,7 @@
 // The card image: an SVG built from card-safe values, rasterised to PNG with resvg (WASM, no
 // native build) and the Geist font shipped in ./fonts (SIL OFL 1.1, see fonts/OFL.txt).
 // Before the reveal it holds only T0+24h features; the reveal banner is added only for a closed day.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { ATTRIBUTION } from "@beagly/shared";
@@ -144,7 +145,25 @@ function init() {
   return ready;
 }
 
-export async function svgToPng(svg: string): Promise<Uint8Array> {
+/**
+ * Rendering takes ~0.2 s of synchronous WASM, which blocks the event loop. A day has a handful of
+ * distinct images (layout x reveal), so each SVG is rendered once and kept, newest 32.
+ */
+const pngCache = new Map<string, Promise<Uint8Array>>();
+const PNG_CACHE_MAX = 32;
+
+export function svgToPng(svg: string): Promise<Uint8Array> {
+  const key = createHash("sha256").update(svg).digest("hex");
+  const hit = pngCache.get(key);
+  if (hit) return hit;
+  const png = render(svg);
+  pngCache.set(key, png);
+  png.catch(() => pngCache.delete(key));
+  while (pngCache.size > PNG_CACHE_MAX) pngCache.delete(pngCache.keys().next().value as string);
+  return png;
+}
+
+async function render(svg: string): Promise<Uint8Array> {
   const { fonts } = await init();
   const r = new Resvg(svg, {
     font: { fontBuffers: fonts, defaultFontFamily: "Geist", sansSerifFamily: "Geist" },

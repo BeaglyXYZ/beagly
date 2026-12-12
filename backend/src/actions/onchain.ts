@@ -14,12 +14,23 @@ export interface Blockhash {
 
 export type BlockhashSource = () => Promise<Blockhash>;
 
-export function rpcBlockhash(rpcUrl: string): BlockhashSource {
+/**
+ * Latest blockhash, shared for 10 s so a burst of picks makes one RPC call (a blockhash stays
+ * valid for about a minute, and the spec lets the client replace it on an unsigned transaction).
+ */
+export function rpcBlockhash(rpcUrl: string, ttlMs = 10_000): BlockhashSource {
   const rpc = createSolanaRpc(rpcUrl);
-  return async () => {
-    const { value } = await rpc
+  let cached: { at: number; value: Promise<Blockhash> } | undefined;
+  return () => {
+    if (cached && Date.now() - cached.at < ttlMs) return cached.value;
+    const value = rpc
       .getLatestBlockhash({ commitment: "confirmed" })
-      .send({ abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
+      .send({ abortSignal: AbortSignal.timeout(TIMEOUT_MS) })
+      .then((r) => r.value);
+    cached = { at: Date.now(), value };
+    value.catch(() => {
+      if (cached?.value === value) cached = undefined;
+    });
     return value;
   };
 }
