@@ -26,6 +26,7 @@ import { type Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 import type { Sql } from "../data/db.ts";
+import { clientIp } from "../relay/index.ts";
 
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const SOL_FAUCET = "https://faucet.solana.com";
@@ -202,15 +203,6 @@ export function createFaucet(deps: FaucetDeps) {
 export type Faucet = ReturnType<typeof createFaucet>;
 
 const body = z.object({ wallet: z.string().max(64) });
-
-export function clientIp(c: Context): string {
-  const hops = (c.req.header("x-forwarded-for") ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
-  return hops[hops.length - 1] ?? env?.incoming?.socket?.remoteAddress ?? "unknown";
-}
 
 export function faucetApi(faucet: Faucet) {
   const app = new Hono();
