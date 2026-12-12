@@ -24,7 +24,7 @@
 // cleaned up by hand.
 //
 // Env:
-//   BEAGLY_RPC          RPC URL (default devnet); BEAGLY_WS defaults to the RPC URL with ws(s)://
+//   BEAGLY_RPC          RPC URL (default devnet)
 //   BEAGLY_RELAYER      fee payer of player transactions (default ~/.config/beagly/relayer.json)
 //   BEAGLY_AUTHORITY    an admin; schedules the room (default ~/.config/beagly/authority.json)
 //   BEAGLY_FAUCET       tUSDC mint authority (default ~/.config/beagly/faucet.json)
@@ -94,7 +94,6 @@ import {
   address,
   appendTransactionMessageInstructions,
   createSolanaRpcFromTransport,
-  createSolanaRpcSubscriptions,
   createTransactionMessage,
   estimateAndSetResourceLimitsFactory,
   estimateResourceLimitsFactory,
@@ -107,7 +106,6 @@ import {
   type KeyPairSigner,
   pipe,
   type Signature,
-  sendAndConfirmTransactionFactory,
   setTransactionMessageComputeUnitLimit,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
@@ -198,7 +196,6 @@ export interface Waiter {
 
 export interface SmokeOptions {
   rpcUrl: string;
-  wsUrl?: string;
   databaseUrl: string;
   dbSchema?: string;
   quickSetId?: number;
@@ -324,10 +321,6 @@ export function createSmoke(opts: SmokeOptions, keys: SmokeKeys) {
   const rpc = createSolanaRpcFromTransport(
     throttledTransport(opts.rpcUrl, opts.rpcIntervalMs ?? 150),
   );
-  const rpcSubscriptions = createSolanaRpcSubscriptions(
-    opts.wsUrl ?? opts.rpcUrl.replace(/^http/, "ws"),
-  );
-  const sendAndConfirm = sendAndConfirmTransactionFactory({ rpc, rpcSubscriptions });
   const estimate = estimateResourceLimitsFactory({ rpc });
   // Same headroom as devnet-init: 10% on both measured limits.
   const estimateAndSet = estimateAndSetResourceLimitsFactory((async (m, c) => {
@@ -479,20 +472,23 @@ export function createSmoke(opts: SmokeOptions, keys: SmokeKeys) {
           `${label}: simulation failed: ${json(sim.value.err)}\n${(sim.value.logs ?? []).join("\n")}`,
         );
       const signature = getSignatureFromTransaction(tx);
+      // Send over HTTP and confirm by polling getSignatureStatuses: the public devnet WebSocket
+      // drops connections (seen 12 Dec 2026), and a landed tx must never be sent twice.
       try {
-        await sendAndConfirm(tx as Parameters<typeof sendAndConfirm>[0], {
-          commitment: "confirmed",
-        });
+        await rpc
+          .sendTransaction(wire, { encoding: "base64", skipPreflight: true, maxRetries: 0n })
+          .send();
       } catch (e) {
         if (!isTransient(e) || attempt >= 5)
           throw new Error(`${label}: ${errMsg(e)} (signature ${signature})`, { cause: e });
-        const o = await outcomeOf(signature, blockhash.lastValidBlockHeight);
-        if (typeof o === "object")
-          throw new Error(`${label}: failed onchain: ${json(o.err)} (signature ${signature})`);
-        if (o === "expired") {
-          log(`  retry ${label} (${attempt}): ${errMsg(e)}; the first attempt expired unseen`);
-          continue;
-        }
+      }
+      const o = await outcomeOf(signature, blockhash.lastValidBlockHeight);
+      if (typeof o === "object")
+        throw new Error(`${label}: failed onchain: ${json(o.err)} (signature ${signature})`);
+      if (o === "expired") {
+        if (attempt >= 5) throw new Error(`${label}: expired unseen 5 times`);
+        log(`  retry ${label} (${attempt}): expired unseen`);
+        continue;
       }
       const landed = await landedCu(signature);
       const rec: TxRecord = {
@@ -1363,7 +1359,6 @@ async function cli(argv: string[]) {
   const smoke = createSmoke(
     {
       rpcUrl,
-      wsUrl: env.BEAGLY_WS,
       databaseUrl: env.DATABASE_URL,
       dbSchema: env.BEAGLY_DB_SCHEMA,
       quickSetId: int(env.BEAGLY_QUICK_SET, "BEAGLY_QUICK_SET"),

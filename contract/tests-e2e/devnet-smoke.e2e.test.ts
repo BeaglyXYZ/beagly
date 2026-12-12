@@ -91,7 +91,6 @@ describe("devnet-smoke on a surfnet set up like devnet", () => {
     createSmoke(
       {
         rpcUrl: env.surfnet.rpcUrl,
-        wsUrl: env.surfnet.wsUrl,
         databaseUrl: DB_URL,
         dbSchema: SCHEMA,
         quickSetId: quickSet,
@@ -417,7 +416,6 @@ describe("devnet-smoke on a surfnet set up like devnet", () => {
       env: {
         ...process.env,
         BEAGLY_RPC: env.surfnet.rpcUrl,
-        BEAGLY_WS: env.surfnet.wsUrl,
         BEAGLY_RELAYER: files.relayer,
         BEAGLY_AUTHORITY: files.authority,
         BEAGLY_FAUCET: files.faucet,
