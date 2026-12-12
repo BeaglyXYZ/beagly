@@ -201,7 +201,7 @@ export interface CardSetInfo {
 //        `relayer_low_sol` | `no_proof`.
 // POST /v1/faucet { wallet }                        → FaucetResponse  (devnet tUSDC, creates the ATA)
 //        One claim per wallet per cooldown and a few per IP per day; a double click gets the same
-//        signature. Errors: 400 `bad_wallet`; 429 `cooldown` | `ip_limit`; 503 `not_devnet` |
+//        signature. Errors: 400 `bad_wallet`; 429 `cooldown` | `ip_limit` | `daily_cap`; 503 `not_devnet` |
 //        `faucet_low_sol` (message links https://faucet.solana.com); 502 `send_failed`.
 // GET  /v1/faucet/status?wallet=                   → FaucetStatusResponse
 // GET  /v1/rooms                                   → { rooms: RoomSummary[] }

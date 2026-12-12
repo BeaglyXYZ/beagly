@@ -1,4 +1,4 @@
-import { fetchConfig, findConfigPda } from "@beagly/client";
+import { BEAGLY_PROGRAM_ADDRESS, fetchConfig, findConfigPda } from "@beagly/client";
 import type { FaucetResponse, FaucetStatusResponse } from "@beagly/shared";
 import {
   type Address,
@@ -7,6 +7,7 @@ import {
   getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
   isAddress,
+  isOffCurveAddress,
   type KeyPairSigner,
   pipe,
   type Rpc,
@@ -31,6 +32,9 @@ import { clientIp } from "../relay/index.ts";
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const SOL_FAUCET = "https://faucet.solana.com";
 const FEE_MARGIN = 20_000n;
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 
 export class FaucetError extends Error {
   readonly status: ContentfulStatusCode;
@@ -51,6 +55,8 @@ export interface FaucetDeps {
   amount: bigint;
   cooldownSecs: number;
   ipMaxPerDay: number;
+  maxPerDay: number;
+  minLamports: bigint;
   devnetGenesis?: string;
   confirmTimeoutMs?: number;
   now?: () => number;
@@ -92,8 +98,14 @@ export function createFaucet(deps: FaucetDeps) {
     return next > now() ? next : null;
   }
 
-  async function confirm(wire: ReturnType<typeof getBase64EncodedWireTransaction>, sig: string) {
-    const deadline = Date.now() + (deps.confirmTimeoutMs ?? 45_000);
+  type Landed = "confirmed" | "failed" | "unknown";
+
+  async function confirm(
+    wire: ReturnType<typeof getBase64EncodedWireTransaction>,
+    sig: string,
+    lastValidBlockHeight: bigint,
+  ): Promise<Landed> {
+    const deadline = Date.now() + (deps.confirmTimeoutMs ?? 180_000);
     let sentAt = 0;
     while (Date.now() < deadline) {
       if (Date.now() - sentAt > 4_000) {
@@ -110,34 +122,61 @@ export function createFaucet(deps: FaucetDeps) {
           .send()
           .catch(() => null)
       )?.value[0];
-      if (s?.err) return false;
+      if (s?.err) return "failed";
       if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized"))
-        return true;
+        return "confirmed";
+      if (!s) {
+        const height = await rpc
+          .getBlockHeight({ commitment: "confirmed" })
+          .send()
+          .catch(() => null);
+        if (height !== null && height > lastValidBlockHeight) {
+          const late = (
+            await rpc
+              .getSignatureStatuses([sig as never], { searchTransactionHistory: true })
+              .send()
+              .catch(() => null)
+          )?.value[0];
+          if (late && !late.err) return "confirmed";
+          if (!late) return "failed";
+        }
+      }
     }
-    return false;
+    return "unknown";
   }
+
+  const refused = (c: { mint: Address }) =>
+    new Set<string>([
+      deps.faucet.address,
+      c.mint,
+      TOKEN_PROGRAM_ADDRESS,
+      TOKEN_2022_PROGRAM,
+      ASSOCIATED_TOKEN_PROGRAM,
+      SYSTEM_PROGRAM,
+      BEAGLY_PROGRAM_ADDRESS,
+    ]);
+
+  const lowSol = () =>
+    new FaucetError(
+      503,
+      "faucet_low_sol",
+      `The tUSDC faucet is out of devnet SOL. The team has been told; for SOL use ${SOL_FAUCET}.`,
+    );
 
   async function mint(wallet: Address, ip: string): Promise<FaucetResponse> {
     const c = await clusterInfo();
     if (!c.devnet)
       throw new FaucetError(503, "not_devnet", "The faucet only runs on Solana devnet.");
+    if (refused(c).has(wallet) || isOffCurveAddress(wallet))
+      throw new FaucetError(400, "bad_wallet", "Send the address of a player wallet.");
     const wait = await nextClaimAt(wallet);
     if (wait !== null)
       throw new FaucetError(429, "cooldown", "This wallet already claimed. Come back later.", wait);
-    const [ipRow] = await game`
-      SELECT count(*)::int AS n FROM faucet_claims
-      WHERE ip = ${ip} AND status <> 'failed' AND created_at > ${now() - 86_400}`;
-    if (Number(ipRow?.n ?? 0) >= deps.ipMaxPerDay)
-      throw new FaucetError(429, "ip_limit", "Too many claims from this network today.");
+    const perClaim = c.ataRent + FEE_MARGIN;
     const { value: lamports } = await rpc
       .getBalance(deps.faucet.address, { commitment: "confirmed" })
       .send();
-    if (lamports < c.ataRent + FEE_MARGIN)
-      throw new FaucetError(
-        503,
-        "faucet_low_sol",
-        `The tUSDC faucet is out of devnet SOL. The team has been told; for SOL use ${SOL_FAUCET}.`,
-      );
+    if (lamports < perClaim + deps.minLamports) throw lowSol();
     const [ata] = await findAssociatedTokenPda({
       owner: wallet,
       mint: c.mint,
@@ -175,14 +214,45 @@ export function createFaucet(deps: FaucetDeps) {
       throw new FaucetError(502, "send_failed", "The faucet could not mint right now.");
     }
     const at = now();
-    await game`
-      INSERT INTO faucet_claims (wallet, ip, amount, signature, status, created_at)
-      VALUES (${wallet}, ${ip}, ${deps.amount.toString()}, ${signature}, 'pending', ${at})`;
-    const ok = await confirm(wire, signature);
-    await game`
-      UPDATE faucet_claims SET status = ${ok ? "confirmed" : "failed"}
-      WHERE signature = ${signature}`;
-    if (!ok) throw new FaucetError(502, "send_failed", "The faucet could not mint right now.");
+    await game.begin(async (sql) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext('beagly:faucet'))`;
+      const [n] = await sql`
+        SELECT
+          count(*) FILTER (WHERE wallet = ${wallet} AND created_at > ${at - deps.cooldownSecs})::int AS wallet,
+          count(*) FILTER (WHERE ip = ${ip} AND created_at > ${at - 86_400})::int AS ip,
+          count(*) FILTER (WHERE created_at > ${at - 86_400})::int AS day,
+          count(*) FILTER (WHERE status IN ('pending', 'unknown'))::int AS open
+        FROM faucet_claims WHERE status <> 'failed'`;
+      if (Number(n?.wallet) > 0)
+        throw new FaucetError(
+          429,
+          "cooldown",
+          "This wallet already claimed. Come back later.",
+          (await nextClaimAt(wallet)) ?? at + deps.cooldownSecs,
+        );
+      if (Number(n?.ip) >= deps.ipMaxPerDay)
+        throw new FaucetError(429, "ip_limit", "Too many claims from this network today.");
+      if (Number(n?.day) >= deps.maxPerDay)
+        throw new FaucetError(
+          429,
+          "daily_cap",
+          "The faucet has given out today's tUSDC. Try again tomorrow.",
+        );
+      if (lamports < BigInt(Number(n?.open) + 1) * perClaim + deps.minLamports) throw lowSol();
+      await sql`
+        INSERT INTO faucet_claims (wallet, ip, amount, signature, status, created_at)
+        VALUES (${wallet}, ${ip}, ${deps.amount.toString()}, ${signature}, 'pending', ${at})`;
+    });
+    const landed = await confirm(wire, signature, blockhash.lastValidBlockHeight);
+    await game`UPDATE faucet_claims SET status = ${landed} WHERE signature = ${signature}`;
+    if (landed !== "confirmed")
+      throw new FaucetError(
+        502,
+        "send_failed",
+        landed === "unknown"
+          ? "The faucet sent your tUSDC but could not confirm it yet. Check your wallet in a minute."
+          : "The faucet could not mint right now.",
+      );
     return { signature, amount: deps.amount.toString(), nextClaimAt: at + deps.cooldownSecs };
   }
 

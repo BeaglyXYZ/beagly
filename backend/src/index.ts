@@ -81,6 +81,8 @@ if (env.DATABASE_URL && env.FAUCET_SECRET_KEY)
         amount: BigInt(Math.round(env.FAUCET_AMOUNT * 1e6)),
         cooldownSecs: Math.round(env.FAUCET_COOLDOWN_HOURS * 3600),
         ipMaxPerDay: env.FAUCET_IP_MAX_PER_DAY,
+        maxPerDay: env.FAUCET_MAX_PER_DAY,
+        minLamports: BigInt(Math.round(env.FAUCET_MIN_SOL * 1e9)),
       }),
     ),
   );
@@ -95,6 +97,6 @@ app.get("/v1/health/coingecko", async (c) => {
   }
 });
 
-serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-  console.log(`beagly backend on http://localhost:${info.port}`);
+serve({ fetch: app.fetch, port: env.PORT, hostname: env.HOST }, (info) => {
+  console.log(`beagly backend on http://${env.HOST}:${info.port}`);
 });

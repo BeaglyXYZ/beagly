@@ -181,11 +181,18 @@ fee and the ATA rent itself.
 - `POST /v1/faucet { wallet }` → `{ signature, amount, nextClaimAt }`; `GET /v1/faucet/status?wallet=`
   → `{ nextClaimAt | null }`. Amount `FAUCET_AMOUNT` (100 tUSDC), cooldown `FAUCET_COOLDOWN_HOURS`
   (24), `FAUCET_IP_MAX_PER_DAY` (5) claims per IP (last `X-Forwarded-For` hop, the one Caddy adds).
-- Claims live in `game.faucet_claims` (`pending` → `confirmed` | `failed`; failed ones do not count),
-  so limits survive a restart. A double click shares the in-flight claim: one mint, same signature.
+- Every claim is reserved under one Postgres advisory lock (`beagly:faucet`): the tx is built,
+  signed and simulated first, then inside the locked transaction the wallet cooldown, the per-IP
+  count, the global `FAUCET_MAX_PER_DAY` (300) and the SOL reserve (`FAUCET_MIN_SOL` 0.1 plus one ATA
+  rent per claim still open) are recounted, and only then the `pending` row is inserted and the tx
+  sent. Parallel requests cannot all see count 0. A double click also shares the in-flight claim.
+- Claims live in `game.faucet_claims`: `pending` → `confirmed` | `failed` | `unknown`. `failed` only
+  once the blockhash has expired without the tx (it does not count); `unknown` when confirmation timed
+  out while it might still land (it counts toward every limit).
+- Refused wallets: the faucet key, the mint, the token / Token-2022 / ATA / system / Beagly programs,
+  and any off-curve address (PDAs). `FAUCET_AMOUNT` is capped at 1000 tUSDC.
 - Refuses with 503 `not_devnet` unless the RPC genesis hash is devnet's, and 503 `faucet_low_sol`
-  (message links https://faucet.solana.com) when the key cannot pay an ATA rent plus fees. The
-  balance in the admin API is for #25.
+  (message links https://faucet.solana.com) below the reserve. The balance in the admin API is for #25.
 - No SOL drip: the issue's optional item is not built; the error links the Solana faucet.
 - Tests: `test/integration/faucet.test.ts` (Surfpool: fresh ATA, cooldown, double click, IP limit,
   bad wallet, not devnet, no SOL), `src/faucet/ip.test.ts`, `pnpm --filter @beagly/backend load:faucet`.

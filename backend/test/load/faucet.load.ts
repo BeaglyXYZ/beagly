@@ -27,6 +27,8 @@ try {
       amount: 100n * USDC,
       cooldownSecs: 86_400,
       ipMaxPerDay: 5,
+      maxPerDay: 10_000,
+      minLamports: 0n,
       devnetGenesis: await env.rpc.getGenesisHash().send(),
       log: () => {},
     }),

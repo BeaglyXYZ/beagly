@@ -22,7 +22,16 @@ describe("tUSDC faucet on a surfnet", {
   let t = 1_800_000_000;
   const now = () => t;
 
-  const make = async (o: { genesis?: string; ipMax?: number; faucet?: Env["authority"] } = {}) =>
+  const make = async (
+    o: {
+      genesis?: string;
+      ipMax?: number;
+      faucet?: Env["authority"];
+      maxPerDay?: number;
+      minLamports?: bigint;
+      confirmTimeoutMs?: number;
+    } = {},
+  ) =>
     faucetApi(
       createFaucet({
         rpc: env.rpc,
@@ -31,6 +40,9 @@ describe("tUSDC faucet on a surfnet", {
         amount: AMOUNT,
         cooldownSecs: 24 * 3600,
         ipMaxPerDay: o.ipMax ?? 3,
+        maxPerDay: o.maxPerDay ?? 1_000,
+        minLamports: o.minLamports ?? 0n,
+        ...(o.confirmTimeoutMs !== undefined ? { confirmTimeoutMs: o.confirmTimeoutMs } : {}),
         devnetGenesis: o.genesis ?? genesis,
         now,
         log: () => {},
@@ -145,5 +157,67 @@ describe("tUSDC faucet on a surfnet", {
     assert.match(r.body.error.message, /faucet\.solana\.com/);
     const [row] = await gs`SELECT count(*)::int AS n FROM faucet_claims WHERE wallet = ${w}`;
     assert.equal(row?.n, 0);
+  });
+
+  test("many random wallets fired at once from one IP get exactly ipMaxPerDay claims", async () => {
+    const app = await make({ ipMax: 3 });
+    const ip = "192.0.2.150";
+    const wallets = await Promise.all(
+      Array.from({ length: 12 }, async () => (await generateKeyPairSigner()).address),
+    );
+    const res = await Promise.all(wallets.map((w) => claim(app, w, ip)));
+    assert.equal(res.filter((r) => r.status === 200).length, 3);
+    assert.equal(res.filter((r) => r.body.error?.code === "ip_limit").length, 9);
+    const [row] = await gs`SELECT count(*)::int AS n FROM faucet_claims WHERE ip = ${ip}`;
+    assert.equal(row?.n, 3);
+  });
+
+  test("a global daily cap holds across many IPs fired at once", async () => {
+    const [before] = await gs`
+      SELECT count(*)::int AS n FROM faucet_claims WHERE status <> 'failed' AND created_at > ${t - 86_400}`;
+    const app = await make({ maxPerDay: Number(before?.n) + 2 });
+    const res = await Promise.all(
+      Array.from({ length: 6 }, async (_, i) =>
+        claim(app, (await generateKeyPairSigner()).address, `198.18.0.${i}`),
+      ),
+    );
+    assert.equal(res.filter((r) => r.status === 200).length, 2);
+    assert.equal(res.filter((r) => r.body.error?.code === "daily_cap").length, 4);
+  });
+
+  test("the faucet keeps a SOL reserve", async () => {
+    const app = await make({ minLamports: 10_000_000_000_000n });
+    const r = await claim(app, (await generateKeyPairSigner()).address, "192.0.2.160");
+    assert.equal(r.status, 503);
+    assert.equal(r.body.error.code, "faucet_low_sol");
+  });
+
+  test("the faucet itself, the mint, token programs and off-curve addresses are refused", async () => {
+    const app = await make();
+    for (const w of [
+      env.authority.address,
+      env.mint,
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+      "11111111111111111111111111111111",
+      env.houseToken,
+    ]) {
+      const r = await claim(app, w, "192.0.2.170");
+      assert.equal(r.status, 400, w);
+      assert.equal(r.body.error.code, "bad_wallet", w);
+    }
+  });
+
+  test("a claim whose confirmation is still unknown keeps counting toward the limits", async () => {
+    const app = await make({ confirmTimeoutMs: 0 });
+    const w = (await generateKeyPairSigner()).address;
+    const first = await claim(app, w, "192.0.2.180");
+    assert.equal(first.status, 502);
+    const [row] = await gs`SELECT status FROM faucet_claims WHERE wallet = ${w}`;
+    assert.equal(row?.status, "unknown");
+    const again = await claim(await make(), w, "192.0.2.181");
+    assert.equal(again.status, 429);
+    assert.equal(again.body.error.code, "cooldown");
   });
 });
