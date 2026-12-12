@@ -9,6 +9,7 @@ import { discover } from "./discover.ts";
 import { enrichLiquidity, loadLiquidity } from "./liquidity.ts";
 import { migrate } from "./migrate.ts";
 import { screen } from "./ohlcv.ts";
+import { createCardSet, type SetKind } from "./sets.ts";
 import { enrichTrades } from "./trades.ts";
 
 export type Flags = Record<string, string>;
@@ -55,6 +56,23 @@ const commands: Record<string, Command> = {
       enrich: flags["no-enrich"] !== "true",
       ...(flags.seed ? { seed: flags.seed } : {}),
     });
+  },
+  // --kind practice|quick|royale --size 200 [--rug-share 0.6] [--rule R7v1] [--seed s]. No API calls.
+  sets: async ({ sql, flags }) => {
+    if (!env.SALT_MASTER_KEY) throw new Error("SALT_MASTER_KEY is required to build card sets");
+    const kind = (flags.kind ?? "practice") as SetKind;
+    if (!["practice", "quick", "royale"].includes(kind)) throw new Error(`unknown kind ${kind}`);
+    await createCardSet(
+      { sql, log: (m) => console.log(m) },
+      {
+        kind,
+        size: Number(flags.size ?? 100),
+        rugShare: Number(flags["rug-share"] ?? 0.6),
+        seed: flags.seed ?? `${kind}-v1`,
+        ...(flags.rule ? { ruleVersion: flags.rule } : {}),
+        saltKeyHex: env.SALT_MASTER_KEY,
+      },
+    );
   },
   // No API calls: recompute every card and outcome from stored data.
   build: async ({ sql }) => {
