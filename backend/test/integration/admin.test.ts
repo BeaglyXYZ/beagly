@@ -27,6 +27,7 @@ import { openDb, type Sql } from "../../src/data/db.ts";
 import { dropSchema, migrate } from "../../src/data/migrate.ts";
 import { createCardSet } from "../../src/data/sets.ts";
 import { migrateGame } from "../../src/game/migrate.ts";
+import { PRIVATE_ROOM_ID_MIN } from "../../src/rooms/schedule.ts";
 import { seedDataset } from "./api-seed.ts";
 import { DB_URL, haveProgram, PROGRAM_SO } from "./relay-env.ts";
 
@@ -113,7 +114,7 @@ describe("admin API on a surfnet running the Beagly program", {
     const sent = await env.send(
       [
         await getPublishCardSetInstructionAsync({
-          admin,
+          admin: env.authority,
           cardSet,
           setId,
           kind: CardSetKind.Royale,
@@ -304,6 +305,58 @@ describe("admin API on a surfnet running the Beagly program", {
       gs`UPDATE admin_log SET status = 'confirmed' WHERE id = ${p.body.id}`,
       /append-only/,
     );
+  });
+
+  test("authority-only actions: an admin is refused, the Config authority prepares, signs and confirms", async () => {
+    const before = (await fetchConfig(env.rpc, (await findConfigPda())[0])).data.params;
+    const params = {
+      houseEdgeBps: before.houseEdgeBps,
+      maxLiabilityBps: before.maxLiabilityBps,
+      quickDailyLimit: before.quickDailyLimit.toString(),
+      quickRevealTimeoutSecs: before.quickRevealTimeoutSecs.toString(),
+      quickDealTtlSecs: (before.quickDealTtlSecs + 60n).toString(),
+    };
+    const byAdmin = await call("POST", "/v1/admin/actions/update_config", { params }, token2);
+    assert.equal(byAdmin.status, 403);
+    assert.equal(byAdmin.body.error?.code, "authority_only");
+    const stake = await call(
+      "POST",
+      "/v1/admin/actions/set_card_set_stake",
+      { params: { setId, stake: "5" } },
+      token,
+    );
+    assert.equal(stake.body.error?.code, "authority_only");
+    const authToken = await signIn(env.authority as KeyPairSigner);
+    const p = await call<{ id: number; tx: string; simulation: { ok: boolean } }>(
+      "POST",
+      "/v1/admin/actions/update_config",
+      { params },
+      authToken,
+    );
+    assert.equal(p.status, 200, JSON.stringify(p.body));
+    assert.equal(p.body.simulation.ok, true, JSON.stringify(p.body));
+    const sig = await signAndSend(env.authority as KeyPairSigner, p.body.tx);
+    const c = await call<{ status: string }>(
+      "POST",
+      `/v1/admin/actions/${p.body.id}/confirm`,
+      { signature: sig },
+      authToken,
+    );
+    assert.equal(c.body.status, "confirmed");
+    const after = (await fetchConfig(env.rpc, (await findConfigPda())[0])).data.params;
+    assert.equal(after.quickDealTtlSecs, before.quickDealTtlSecs + 60n);
+  });
+
+  test("a scheduled room id is a public id: below 2^63", async () => {
+    const startTs = Number((await env.clock()).unixTimestamp) + 900;
+    const p = await call<{ params: { roomId: string } }>(
+      "POST",
+      "/v1/admin/actions/schedule_room",
+      { params: { entry: USDC.toString(), startTs } },
+      token,
+    );
+    assert.ok(BigInt(p.body.params.roomId) < PRIVATE_ROOM_ID_MIN);
+    assert.ok(BigInt(p.body.params.roomId) > 0n);
   });
 
   test("bad params and unknown actions are refused before anything is built", async () => {
