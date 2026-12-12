@@ -1,56 +1,402 @@
 # Beagly
 
-A swipe game that trains new Solana traders to spot rugs on real tokens. Each card shows a real,
-disguised Solana token as it looked 24 hours after its pool launched. You predict **RUG** (swipe
-left) or **RUN** (swipe right), then the reveal plays what actually happened over the next 30 days
-and points out the clue you missed. Every answer is committed on Solana before the card is shown,
-and anyone can verify it.
+**A free swipe game that teaches new Solana traders to spot rugs, using real tokens whose story is
+already over.** Each card is a real, disguised Solana token as it looked 24 hours after its pool
+launched. You predict **RUG** or **RUN**, and the reveal shows what actually happened and which clue
+you missed. The answer to every card is committed on Solana before the card is dealt, so anyone can
+check it.
 
-Built for **Long Tail: a CoinGecko API Hackathon on Solana** (Consumer Apps track).
+Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).
+"Beagly" is the repository name; the product name is still being chosen.
 
-> Work in progress. This README grows with the product; the full version (screenshots, demo,
-> "How CoinGecko API is used", "How Solana is used") lands before submission.
+> **Status (12 Dec 2026).** This README separates what is merged from what is in progress. Merged:
+> the CoinGecko data pipeline, the public RUG/RUN rule and the studies behind it, the Detective
+> (hints without an LLM), and the Anchor program, live on devnet. In progress: the card and reveal
+> API, the relayer, rooms, and the game UI (the app is a placeholder screen today). See
+> [Status](#status).
 
-## Game modes
+## Contents
+
+- [Why](#why)
+- [How to play](#how-to-play)
+- [How the CoinGecko API is used](#how-the-coingecko-api-is-used)
+- [The public RUG/RUN rule](#the-public-rugrun-rule)
+- [How Solana is used](#how-solana-is-used)
+- [Formulas](#formulas)
+- [Architecture](#architecture)
+- [Run it](#run-it)
+- [Status](#status)
+- [How AI was used](#how-ai-was-used)
+- [Screenshots](#screenshots)
+
+## Why
+
+Most people who start trading Solana tokens learn what a rug looks like by losing money to one.
+Rug checkers tell you whether a token looks risky *today*. They do not train you, and they never
+tell you whether you were right. Beagly gives you the practice instead: real tokens, the data as it
+looked on day one, and an honest answer a moment later, without risking your own money.
+
+## How to play
+
+1. **See a card.** A real Solana token from the last six months, at T0+24h (24 hours after its pool
+   was created). The card shows only what was knowable then: the first day's hourly chart (indexed
+   so the card price is 100), volume, active hours, the shape of the selling, LP removals. No name,
+   ticker, address, date, or any of today's values.
+2. **Swipe RUG or RUN.**
+3. **The reveal.** The answer is the token at **T0+7d** under the public rule
+   [R6v1](#the-public-rugrun-rule). The chart plays on to day 7 and the Detective names the clues
+   that pointed the right way and the ones that misled. What happened afterwards, up to day 30, is
+   shown separately and is not part of the answer.
+
+**RUN means "survived the first week", never "safe".** In our data, half of the tokens that were
+RUN at day 7 were RUG by day 30 (324 of 648,
+[`docs/research/horizon-study.md`](docs/research/horizon-study.md)). The game says so on every
+reveal.
 
 | Mode | How it works |
 | --- | --- |
-| Practice | Free, no wallet. Predict, see the outcome, learn the clue. |
-| Quick | Predict against the house vault with devnet test USDC; settled in the same transaction. |
-| Battle Royale | Rooms of 2–16 players. Everyone sees the same card; wrong predictions are eliminated; survivors split the pot. |
+| **Practice** | Free, no wallet. Predict, see the reveal, learn the clue. Every answer can be checked against the card set's onchain root. |
+| **Quick** | Predict against the house vault with devnet test USDC (tUSDC). The stake is fixed per card set by admins; you only swipe. The prediction and its settlement happen in one transaction. Scrolling past a card skips it at no cost; a skipped card is never shown again. |
+| **Battle Royale** | Rooms of 2 to 16 players. Everyone gets the same card each round, picks are sealed until the timer ends, wrong predictions are eliminated, survivors split the pot. No skipping: no prediction in time counts as wrong. Timing and room rules are set by admins. |
 
-Players deposit once and get a session key, so swiping needs no wallet popup. Any Wallet
-Standard wallet works (Phantom, Solflare, Backpack, ...). Formulas and architecture:
+**Deposit once, then swipe.** In Quick and Battle Royale the player signs one transaction that
+deposits tUSDC into a program-owned account and registers a short-lived **session key** kept in the
+browser. Swipes are signed by that key, with no wallet popup. The session key can only place
+predictions from the deposited balance, within its limit and expiry; it can never withdraw or
+transfer. Withdrawals are signed by the player's wallet. A relayer pays the transaction fees, so
+players need no SOL.
+
+Beagly is a prediction game about reading data. All value in Quick and Battle Royale is devnet
+tUSDC, which has no market value.
+
+## How the CoinGecko API is used
+
+CoinGecko is the only source of market data in Beagly. Without it there are no cards, no answers
+and no Detective. Every call goes through one client,
+[`backend/src/coingecko/client.ts`](backend/src/coingecko/client.ts) (rate limiter, retries, call
+budget), on the backend only. The key is read only by `backend/src/env.ts`, sent only as a header,
+scrubbed from errors and never reaches the browser. Every attempt the data pipeline makes is logged
+to `dataset.api_calls` (endpoint, path without the key, status, latency, credits).
+
+All data is onchain (GeckoTerminal) data on the `solana` network:
+
+| Endpoint | What Beagly uses it for | Code |
+| --- | --- | --- |
+| `GET /onchain/pools/megafilter` | Discover pools by venue (PumpSwap, Raydium, Raydium LaunchLab, Meteora DAMM v2, Meteora DBC) and creation window, newest first. Filtered only by age and `dexes`, because every metric filter uses today's values | [`discover.ts`](backend/src/data/discover.ts) |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/hour` | The hourly series from launch: the card chart and features (first 24 h), the qualifying filter, the T0+7d answer and the T0+30d "what came after" | [`ohlcv.ts`](backend/src/data/ohlcv.ts), [`rules.ts`](backend/src/data/rules.ts) |
+| `GET /onchain/networks/solana/tokens/{token}/info` | Only `launchpad_details`: follow a launchpad token to the pool it migrated to, so its series continues after graduation | [`ohlcv.ts`](backend/src/data/ohlcv.ts) |
+| `GET /onchain/networks/solana/pools/{pool}/trades/range` | Trades of the first 24 h (four 6-hour slices): sell share, unique wallets, trade size, concentration | [`trades.ts`](backend/src/data/trades.ts) |
+| `GET /onchain/networks/solana/pools/{pool}/liquidity_events` | LP removals (PumpSwap and Meteora DAMM v2) between T0 and T0+30d | [`liquidity.ts`](backend/src/data/liquidity.ts) |
+| `GET /ping` | The backend's `/v1/health/coingecko` liveness route | [`index.ts`](backend/src/index.ts) |
+
+**Calls recorded** in `dataset.api_calls` (local database, read at 12 Dec 2026 14:30 UTC, while a
+collection run was still adding cards; the numbers only grow):
+
+| Endpoint | Calls |
+| --- | --- |
+| `pools/{pool}/ohlcv/hour` | 10,018 |
+| `pools/{pool}/trades/range` | 8,046 |
+| `pools/megafilter` | 1,531 |
+| `pools/{pool}/liquidity_events` | 752 |
+| `tokens/{token}/info` | 552 |
+| **Total** | **20,899** (20,894 credits; 5 timeouts with HTTP 408) |
+
+By design, playing makes **no** CoinGecko calls: cards are built ahead of time and committed
+onchain, and the card API serves them from the database.
+
+**Attribution.** Every screen that shows CoinGecko data must carry one line close to the data,
+defined once as `ATTRIBUTION` in [`packages/shared/src/attribution.ts`](packages/shared/src/attribution.ts):
+"On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com) · Powered by
+[CoinGecko API](https://www.coingecko.com/en/api/)", at a legible size of at least 10 px. Before a
+card is revealed the links go to the GeckoTerminal home page, never to the token's own page, which
+would give the answer away. The current placeholder app screen already renders it from
+`ATTRIBUTION`; the game screens are in progress.
+
+On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com). Powered by
+[CoinGecko API](https://www.coingecko.com/en/api/).
+
+**Storage policy** ([`docs/team/coingecko-policy.md`](docs/team/coingecko-policy.md), following
+the API Terms' caching section): keep only the fields a card, its reveal, its outcome and the
+Detective need, each stored with the endpoint and time it was read (done in the pipeline); host the
+database on managed Postgres with encryption at rest and TLS, and re-fetch the active decks at least
+every 24 hours, pulling any card that cannot be re-fetched (both arrive with the hosted deployment,
+in progress). Only hashes go onchain, never prices or volumes. The data and the labels are not sold
+or exported.
+
+## The public RUG/RUN rule
+
+The answer to a card is not a judgement call. It is computed from one public CoinGecko endpoint by
+a versioned rule, and the version is stored with every outcome and written into every leaf hash.
+Code: [`backend/src/data/rules.ts`](backend/src/data/rules.ts).
+
+**R6v1** (rule code 2, used by every card set):
+
+> For a pool with T0 = `pool_created_at`, take the hourly USD OHLCV from
+> `GET /onchain/networks/solana/pools/{pool}/ohlcv/hour`.
+> Card price `p0` = close of the last hourly candle that starts before T0+24h.
+> Answer price `p7` = close of the last hourly candle that starts before T0+7d.
+> Daily volume `v_k` = volume of the candles starting in [T0+7d − k·24h, T0+7d − (k−1)·24h), k = 1..3.
+> **RUG** if `p7 < 0.10 × p0`, or `v_1`, `v_2` and `v_3` are all below $100. Otherwise **RUN**.
+> For a launchpad pool that graduated, its series is merged with the destination pool's
+> (`launchpad_details`): per hour, volumes add up and the price comes from the busier pool.
+
+So RUG means "the price collapsed or trading died within a week". **R7v1** (code 1) is the same
+rule at 30 days with the last 7 days of volume; it is computed for the "what came after" part of
+the reveal and is never the answer. Changing any threshold means a new version.
+
+**Which tokens become cards.** At least $10,000 of volume and at least 12 active hours in the first
+24 hours, launched on PumpSwap, Raydium, Raydium LaunchLab, Meteora DAMM v2 or Meteora DBC, and
+not an established coin (no CoinGecko coin id). Decks are 50:50 RUG:RUN, so no "always swipe one
+side" strategy wins.
+
+**Why 7 days, and is the card readable?** Measured on 1,013 qualifying tokens (one card per token)
+with logistic regression and a depth-3 decision tree, 5-fold cross-validation repeated 5 times:
+
+| Horizon | RUG share | AUC (logistic) | Accuracy | Always the majority side |
+| --- | --- | --- | --- | --- |
+| 7 days (R6v1) | 36.0% | 0.764 | 74.8% | 64.0% |
+| 30 days (R7v1) | 65.3% | 0.651 | 65.5% | 65.3% |
+
+At 7 days the first day's data carries a real signal; at 30 days a model does no better than always
+answering RUG. The 7-day signal holds for tokens still trading in their last hour (AUC 0.743,
+n = 934), across venues (PumpSwap 0.772, Raydium 0.762, Meteora DAMM v2 0.678) and on a time split
+(train before 28 Sep 2026, test after: AUC 0.706 to 0.770). R6v1's thresholds were written before
+the study and were not tuned on it. Strongest single clues: almost no volume in the last 6 hours of
+day one, few active hours, a price already down more than 93%, volume piled into the first 6
+hours, a high sell share. Sources: [`docs/research/horizon-study.md`](docs/research/horizon-study.md),
+[`docs/research/signal-check.md`](docs/research/signal-check.md),
+[`docs/research/dataset-feasibility.md`](docs/research/dataset-feasibility.md) (team research
+notes, in Indonesian; the result tables are numbers).
+
+Limits we state plainly: the sample leans to Sep–Nov 2026; trades are a sample (a lower bound on
+wallets and trade counts); holder counts, top-10 share and mint/freeze authority are not on cards
+for old tokens because CoinGecko only has today's values for them; and whether **people** can beat
+the base rate is not proven yet (that needs playtests).
+
+Reproduce (no API calls, from the stored series):
+
+```sh
+pnpm --filter @beagly/backend data:horizons
+pnpm --filter @beagly/backend data:signal
+```
+
+**The Detective** ([`backend/src/detective/`](backend/src/detective/)) explains cards with rules and
+statistics, **no LLM**. A hint such as "of the earlier cards where the price fell more than 93% in
+the first day, most were RUG by day 7" is counted only over cards that were already revealed, never
+the card in play; a bucket needs at least 30 cards and a clear lean before it is shown; every
+number carries its source (rule, feature, bucket, the card ids behind it). A test bans advice
+words such as "safe", "buy", "invest" and "bet".
+
+## How Solana is used
+
+One Anchor program, [`contract/programs/beagly`](contract/programs/beagly), live on **devnet**,
+with a TypeScript client generated by Codama ([`packages/beagly-client`](packages/beagly-client)).
+Design: [`docs/design/game-modes.md`](docs/design/game-modes.md),
+[`docs/research/solana-design.md`](docs/research/solana-design.md),
+[`contract/CLAUDE.md`](contract/CLAUDE.md).
+
+- **Answers are committed before any card is dealt.** A card set is a Merkle tree; each leaf is
+  `sha256(0x00, "beagly:leaf:v1", set_id, leaf_index, outcome, meta, salt)`, where `meta` hashes the
+  mint, pool, the sha256 of the card's canonical snapshot and the rule version, and `salt` is a
+  per-leaf HMAC secret. `publish_card_set` stores only the root, the deck's RUG share and the
+  stake. Nothing onchain reveals an outcome before its reveal. The hashing is byte-identical in
+  Rust and TypeScript, checked by shared golden vectors.
+- **The operator cannot choose the cards.** Draws are two steps: a request records
+  `seed_slot = slot + 1`, then anyone can call the draw, which uses the hash of the first slot at or
+  after `seed_slot` from the `SlotHashes` sysvar, the set's root and a nonce. Quick cards are marked
+  in a `used` bitmap and dealt once globally, because a revealed answer is public.
+- **Reveal is a Merkle proof.** `reveal_card` (Practice) and `quick_settle` verify the leaf against
+  the committed root. In Quick, `quick_predict` + `quick_settle` run in one transaction signed by
+  the session key, with the relayer as fee payer. If the relayer withholds a reveal,
+  `quick_claim_timeout` pays the player as if they were right.
+- **Battle Royale** picks are sealed (`sha256` commitment in `Room.commits`) and revealed after the
+  timer. All wrong in a round voids the round; the house never adds to a room's pot.
+- **Accounts:** `Config` (authority, admin list, relayer, mint, Quick parameters, pause per mode),
+  `RoyaleSettings`, `CardSet { merkle_root, kind, p_rug, stake, used }`, `PlayerAccount` (balance +
+  session key with expiry and limit), `HouseVault`, `QuickDeal`, `Room`. Admin instructions check
+  the onchain admin list.
+- **Upgradeable deploy.** BPF Upgradeable Loader, SBPFv3 (devnet only accepts v3 for new deploys),
+  never `--final`. Every account starts with a `version` byte and long-lived accounts keep zeroed
+  `_reserved` space, so new fields need no migration. The upgrade authority and the config
+  authority are separate keys.
+- **Tests:** LiteSVM tests per area in `contract/programs/beagly/tests`, and end-to-end tests on an
+  embedded Surfpool network with real transactions through the generated client (including an
+  in-place program upgrade).
+
+### Devnet addresses
+
+Each address below was read from devnet with `getAccountInfo` on 12 Dec 2026.
+
+| What | Address |
+| --- | --- |
+| Program (upgradeable, executable) | [`96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm`](https://explorer.solana.com/address/96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm?cluster=devnet) |
+| ProgramData | [`8jctigPait3mmnUiRGVikQFyjNGc5WGho4FkacXvqjbn`](https://explorer.solana.com/address/8jctigPait3mmnUiRGVikQFyjNGc5WGho4FkacXvqjbn?cluster=devnet) |
+| Config | [`FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK`](https://explorer.solana.com/address/FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK?cluster=devnet) |
+| RoyaleSettings | [`6iW9RZHNo8wz8LftUjAp1cW1GSRWqL3vLAVrcr9uUdsU`](https://explorer.solana.com/address/6iW9RZHNo8wz8LftUjAp1cW1GSRWqL3vLAVrcr9uUdsU?cluster=devnet) |
+| HouseVault | [`GV6Njom75nWFVqEH2929c6dqz4ePFw47rbbZdm5f6A7a`](https://explorer.solana.com/address/GV6Njom75nWFVqEH2929c6dqz4ePFw47rbbZdm5f6A7a?cluster=devnet) |
+| House vault token account (10,000 tUSDC) | [`EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E`](https://explorer.solana.com/address/EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E?cluster=devnet) |
+| tUSDC mint (6 decimals, devnet test token) | [`ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk`](https://explorer.solana.com/address/ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk?cluster=devnet) |
+| Config authority and admin | [`D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK`](https://explorer.solana.com/address/D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK?cluster=devnet) |
+| Relayer (fee payer) | [`J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2`](https://explorer.solana.com/address/J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2?cluster=devnet) |
+| Upgrade authority (deployer, to move to a multisig) | [`2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o`](https://explorer.solana.com/address/2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o?cluster=devnet) |
+
+Transactions: [deploy](https://explorer.solana.com/tx/hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227?cluster=devnet),
+[config init](https://explorer.solana.com/tx/2vBmvkxdo6dQJ6YAckcaJGyWXMZ8FTpgyQQcHGtShvLYgNgJi628qXtMLNHmTsQLrhD61N8VkjT77eZZQbwuuxEy?cluster=devnet).
+Devnet parameters: Quick house edge 300 bps, max liability 100 bps of the free vault, daily limit
+500 tUSDC; Battle Royale 15 s to pick, 15 s to reveal, 10 rounds, 2–16 players, fee 200 bps,
+entries 1 / 5 / 10 tUSDC. **No card set is published yet** (the program owns only Config,
+RoyaleSettings and HouseVault today); the first R6v1 sets are next.
+
+Check it yourself without any key:
+
+```sh
+curl -s https://api.devnet.solana.com -H 'content-type: application/json' -d \
+  '{"jsonrpc":"2.0","id":1,"method":"getProgramAccounts","params":["96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm",{"encoding":"base64","dataSlice":{"offset":0,"length":0}}]}'
+```
+
+## Formulas
+
+**Quick** (player against the house vault). `p_s` is the share of side `s` in the card set
+(published onchain with the root; 0.5 on a 50:50 deck), `h` the house edge.
+
+```
+multiplier  m_s = (1 − h) / p_s
+right:      receive stake × m_s   (the stake comes back inside it)
+wrong:      the stake goes to the house vault
+```
+
+A random guesser on either side expects `p_s × m_s − 1 = −h`, so always picking one side cannot
+drain the vault, while a player who reads cards well beats the house: skill is what gets paid. With
+`h` = 3% on a 50:50 deck, both sides pay 1.94× the stake. A prediction is refused if its possible
+profit exceeds `max_liability_bps` of the vault's free balance, and each player has a daily limit.
+
+**Battle Royale** (players against each other).
+
+```
+N = players, E = entry, f = protocol fee
+Pot = N × E × (1 − f)
+each round: if anyone alive was right, only they continue; if everyone was wrong, the round is void
+end: one player left, or rounds_max reached → each survivor receives Pot / survivors
+```
+
+If everyone survives to `rounds_max`, each gets `E × (1 − f)` back: profit only ever comes from
+players who lost, and the house never tops up a room. Fewer than 2 players at the start, or a room
+stuck past its deadline, and anyone can cancel it and refund the entries. Worked examples:
 [`docs/design/game-modes.md`](docs/design/game-modes.md).
 
-## Repository
+## Architecture
+
+```
+frontend/app (Next.js)  ── REST ──>  backend (Hono)  ── x-cg-pro-api-key ──>  CoinGecko API (onchain)
+   │  wallet + session key           │  Postgres: pools, OHLCV, trades, cards, outcomes, card sets
+   │  verifies Merkle proofs         │  relayer (fee payer + reveal), room worker, admin API
+   └──── devnet RPC (read) ────>  Beagly program (Anchor, devnet) <── relayer / admin txs
+                     Config · CardSet{merkle_root} · PlayerAccount · HouseVault · Room
+```
+
+Data flow: megafilter discovery → hourly OHLCV screening (qualifying filter) → first-day trades
+and LP removals → leak-checked T0+24h cards + R6v1/R7v1 outcomes → 50:50 card sets with a Merkle
+root and a proof per leaf → `publish_card_set` on devnet → cards served without identity → reveal
+with proof.
 
 | Path | What |
 | --- | --- |
-| `contract/` | Anchor program (devnet): card-set commitments, deposits and session keys, Quick, Battle Royale |
-| `packages/beagly-client/` | TypeScript client generated from the IDL with Codama |
-| `packages/shared/` | Hashing (matches the program), shared types, attribution |
-| `backend/` | Hono API: CoinGecko data pipeline, card serving, relayer, rooms, admin API |
-| `frontend/app/` | The game (Next.js) |
-| `frontend/landing/` | Landing page (Next.js, static) |
-| `docs/` | Research, decisions, team workflow |
+| [`contract/`](contract/) | Anchor program, LiteSVM and Surfpool tests, devnet deploy and init scripts |
+| [`packages/beagly-client/`](packages/beagly-client/) | TypeScript client generated from the IDL with Codama |
+| [`packages/shared/`](packages/shared/) | Hashing that matches the program, shared types, `ATTRIBUTION` |
+| [`backend/`](backend/) | Hono API, CoinGecko client, data pipeline (`src/data/`), Detective (`src/detective/`) |
+| [`frontend/app/`](frontend/app/) | The game (Next.js 16, React 19) |
+| [`frontend/landing/`](frontend/landing/) | Landing page |
+| [`docs/`](docs/) | Research, decisions, game design, team workflow |
 
-## Getting started
+## Run it
 
-Requirements: Node 24, pnpm 12, Rust + Anchor CLI (see `contract/CLAUDE.md`).
+Requirements: Node 24, pnpm 12, Docker (local Postgres). For the program: Rust 1.89, Anchor CLI
+1.0.2, Solana CLI 3.0.13 (see [`contract/CLAUDE.md`](contract/CLAUDE.md)).
 
 ```sh
 pnpm install
-cp backend/.env.example backend/.env            # add your CoinGecko API key
+pnpm lint && pnpm typecheck                      # no keys needed
+pnpm turbo run test --filter='!@beagly/contract' # TS unit tests, no keys or Rust needed
+pnpm test                                        # everything, incl. anchor build + LiteSVM tests
+
+docker compose up -d                             # Postgres on localhost:54329
+cp backend/.env.example backend/.env             # add COINGECKO_API_KEY and
+                                                 # DATABASE_URL=postgres://beagly:beagly@localhost:54329/beagly
 cp frontend/app/.env.example frontend/app/.env.local
-pnpm --filter @beagly/backend dev               # http://localhost:8787
-pnpm --filter @beagly/app dev                   # http://localhost:3000
-pnpm --filter @beagly/landing dev               # http://localhost:3001
-pnpm lint && pnpm typecheck && pnpm test
+
+pnpm --filter @beagly/backend dev                # http://localhost:8787 (/health, /v1/health/coingecko)
+pnpm --filter @beagly/app dev                    # http://localhost:3000
+pnpm --filter @beagly/landing dev                # http://localhost:3001
 ```
+
+Build the dataset (uses CoinGecko calls; every step is idempotent and resumable). Building card
+sets also needs `SALT_MASTER_KEY` (32-byte hex) in `backend/.env`:
+
+```sh
+pnpm --filter @beagly/backend data:migrate
+pnpm --filter @beagly/backend data:collect --target 1000   # discover → screen → trades → liquidity → cards + outcomes
+pnpm --filter @beagly/backend data:stats
+pnpm --filter @beagly/backend data:sets --kind practice --size 200
+pnpm --filter @beagly/backend data:detective --pool <pool address>
+```
+
+Program:
+
+```sh
+pnpm contract:build        # anchor build
+pnpm contract:test         # anchor build + LiteSVM tests
+pnpm contract:e2e          # end-to-end on an embedded Surfpool network (needs the Solana CLI on PATH)
+```
+
+Backend integration tests (`pnpm --filter @beagly/backend test:integration`) use the local
+Postgres and a few live CoinGecko calls.
+
+## Status
+
+| Part | State |
+| --- | --- |
+| CoinGecko data pipeline, cards, R6v1/R7v1 outcomes, card sets with Merkle proofs | Merged |
+| Horizon study and signal check | Merged ([`docs/research/`](docs/research/)) |
+| Detective, no LLM | Merged (library and dev CLI; not yet served by an API) |
+| Anchor program: card sets, Practice reveal, deposit + session key, Quick, Battle Royale, admin | Merged, deployed on devnet |
+| Devnet init: tUSDC mint, Config, Royale settings, funded house vault | Done |
+| Published card sets on devnet | In progress |
+| Card and reveal API, relayer, rooms service, admin API | In progress |
+| Game UI (feed, swipe, reveal, Quick, rooms, "Verified on Solana" panel), landing page | In progress (placeholder screens today) |
+| Live recorder (real 24 h snapshots of new tokens with holders and security) | In progress |
+| Daily Challenge Blink | In progress |
+| Hosted deployment | In progress |
+
+All code in this repository was written during the hackathon (first commit 12 Dec 2026).
+
+## How AI was used
+
+- **Building.** The team used Claude Code as a coding agent throughout: research on the CoinGecko
+  endpoints and the hackathon rules, the data pipeline, the Anchor program and its tests, and these
+  docs. Each directory has a `CLAUDE.md` with the rules the agent must follow (no secrets, no
+  answer leaks, no fabricated figures, claims only from data seen in the session). Contract work
+  loads the Solana Foundation `solana-dev` skill. Changes reach `main` through pull requests that
+  a human on the team approves.
+- **In the product.** None. The Detective is rules and statistics over revealed cards, with no LLM
+  and no model call at play time, so every hint is reproducible and traceable to its data.
+- **Research numbers.** Every figure in `docs/research/` comes from API responses or database
+  queries recorded in the session that produced it; anything not seen is marked "not proven yet".
+
+## Screenshots
+
+<!-- TODO(Izhar): 2–4 screenshots or GIFs of the real app (card, swipe, reveal with the Detective,
+     Quick or a room, the "Verified on Solana" panel), each showing the attribution line. Do not use
+     mockups. Put the files in docs/screenshots/ and replace the placeholders below. -->
+
+| Card | Reveal |
+| --- | --- |
+| _TODO: screenshot of a card_ | _TODO: screenshot of a reveal with the Detective_ |
+
+Demo video: _TODO (3 minutes, link here)_. Live app: _TODO (link here)_.
 
 ## Data
 
 On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com). Powered by
-[CoinGecko API](https://www.coingecko.com/en/api). The CoinGecko API is called from the backend
-only.
+[CoinGecko API](https://www.coingecko.com/en/api/). Beagly is not affiliated with or endorsed by
+CoinGecko. Nothing in Beagly is financial advice.
