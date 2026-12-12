@@ -121,4 +121,9 @@ pub mod beagly {
     pub fn quick_deal(ctx: Context<QuickDealRequest>) -> Result<()> {
         quick_deal_handler(ctx)
     }
+
+    /// Permissionless: draws the requested deal from SlotHashes.
+    pub fn quick_draw(ctx: Context<QuickDraw>) -> Result<()> {
+        quick_draw_handler(ctx)
+    }
 }

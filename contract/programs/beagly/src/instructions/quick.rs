@@ -6,6 +6,7 @@ use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface, Tran
 
 use crate::constants::*;
 use crate::error::BeaglyError;
+use crate::hashing;
 use crate::state::*;
 use crate::transfer::transfer_from_program;
 
@@ -174,6 +175,53 @@ pub fn quick_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> {
         card_set: d.card_set,
         draw_id: d.draw_id,
         seed_slot: d.seed_slot,
+    });
+    Ok(())
+}
+
+// ---- quick_draw ----
+
+#[event]
+pub struct QuickDealt {
+    pub deal: Pubkey,
+    pub seed: [u8; 32],
+    pub cards: [u32; DEAL_SIZE],
+}
+
+#[derive(Accounts)]
+pub struct QuickDraw<'info> {
+    #[account(mut, seeds = [QUICK_DEAL_SEED, quick_deal.player_account.as_ref(), quick_deal.seq.to_le_bytes().as_ref()],
+        bump = quick_deal.bump, has_one = card_set)]
+    pub quick_deal: Box<Account<'info, QuickDeal>>,
+    #[account(mut)]
+    pub card_set: Box<Account<'info, CardSet>>,
+    /// CHECK: the SlotHashes sysvar, read by address (too large to deserialize).
+    #[account(address = SLOT_HASHES_ID)]
+    pub slot_hashes: UncheckedAccount<'info>,
+}
+
+/// Permissionless crank: draws the deal's cards from the seed slot's hash and marks them used.
+pub fn quick_draw_handler(ctx: Context<QuickDraw>) -> Result<()> {
+    let d = &mut ctx.accounts.quick_deal;
+    require!(
+        d.status == DealStatus::AwaitingDraw,
+        BeaglyError::WrongDealStatus
+    );
+    require!(
+        Clock::get()?.slot > d.seed_slot,
+        BeaglyError::SeedSlotNotReached
+    );
+    let slot_hash = find_slot_hash(&ctx.accounts.slot_hashes.try_borrow_data()?, d.seed_slot)?;
+    let set = &mut ctx.accounts.card_set;
+    let seed = hashing::draw_seed(d.draw_id, d.seed_slot, &slot_hash, &set.merkle_root);
+    for i in 0..DEAL_SIZE {
+        d.cards[i] = set.draw_unused(hashing::draw_rand(&seed, i as u8))?;
+    }
+    d.status = DealStatus::Dealt;
+    emit!(QuickDealt {
+        deal: d.key(),
+        seed,
+        cards: d.cards,
     });
     Ok(())
 }

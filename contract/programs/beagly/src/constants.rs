@@ -48,3 +48,6 @@ pub const MIN_REVEAL_TIMEOUT_SECS: i64 = 10;
 pub const MAX_REVEAL_TIMEOUT_SECS: i64 = 7 * 24 * 3600;
 /// Longest a session key may live.
 pub const MAX_SESSION_SECS: i64 = 7 * 24 * 3600;
+
+/// The SlotHashes sysvar (read by address; too large to deserialize).
+pub const SLOT_HASHES_ID: Pubkey = pubkey!("SysvarS1otHashes111111111111111111111111111");

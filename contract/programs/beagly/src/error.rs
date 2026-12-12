@@ -50,4 +50,6 @@ pub enum BeaglyError {
     PlayerAccountInUse,
     #[msg("House vault does not hold that much free balance")]
     InsufficientHouseFunds,
+    #[msg("Deal is not in the expected status")]
+    WrongDealStatus,
 }
