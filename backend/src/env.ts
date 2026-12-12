@@ -23,6 +23,8 @@ const schema = z.object({
   SOLANA_RPC_URL: z.string().url().default("https://api.devnet.solana.com"),
   BEAGLY_PROGRAM_ID: z.string().optional(),
   FRONTEND_ORIGIN: z.string().default("http://localhost:3000"),
+  // Public https base URL of this API (Blink icons must be absolute). Defaults to the request origin.
+  PUBLIC_API_URL: z.string().url().optional(),
 });
 
 export const env = schema.parse(process.env);
