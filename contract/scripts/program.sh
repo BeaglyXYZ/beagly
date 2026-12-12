@@ -6,6 +6,8 @@
 #   scripts/program.sh upgrade    write a buffer, extend ProgramData if needed, upgrade in place
 #   scripts/program.sh show       program id, upgrade authority, data length, last deploy slot
 #
+# --skip-feature-verify: solana-cli 3.0.x does not know devnet's SBPFv3 feature ids and rejects a
+# v3 binary locally; the cluster still verifies the ELF when the loader deploys it.
 # It does not build: the package.json scripts run `anchor build` first. Every value can be
 # overridden from the environment (the e2e upgrade test points it at a local surfnet):
 #
@@ -85,6 +87,7 @@ deploy)
     --program-id "$PROGRAM_KEYPAIR" \
     --upgrade-authority "$UPGRADE_AUTHORITY" \
     --max-len "$max_len" \
+    --skip-feature-verify \
     --use-rpc
   sol program show "$PROGRAM_ID"
   ;;
@@ -107,7 +110,7 @@ upgrade)
     sol program extend "$PROGRAM_ID" "$grow"
   fi
   echo "Writing buffer from $SO ($need bytes)"
-  buffer=$(sol program write-buffer "$SO" --buffer-authority "$UPGRADE_AUTHORITY" --use-rpc --output json |
+  buffer=$(sol program write-buffer "$SO" --buffer-authority "$UPGRADE_AUTHORITY" --skip-feature-verify --use-rpc --output json |
     node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>process.stdout.write(JSON.parse(s).buffer))')
   [[ -n $buffer ]] || die "write-buffer returned no buffer address"
   echo "Buffer $buffer; if the upgrade fails, reclaim its rent with: solana program close $buffer"

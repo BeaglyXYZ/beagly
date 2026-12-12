@@ -11,14 +11,15 @@
     "test:e2e": "pnpm build:upgrade-probe && NO_DNA=1 anchor build && node --test --test-concurrency=1 'tests-e2e/*.e2e.test.ts'",
     "typecheck": "tsc --noEmit -p tests-e2e",
     "build:upgrade-probe": "NO_DNA=1 anchor build --no-idl -- --features upgrade-probe && cp target/deploy/beagly.so target/deploy/beagly-upgrade-probe.so",
-    "deploy:devnet": "pnpm build:devnet && BEAGLY_SO=target/deploy-sbpfv3/beagly.so bash scripts/program.sh deploy",
-    "upgrade:devnet": "pnpm build:devnet && BEAGLY_SO=target/deploy-sbpfv3/beagly.so bash scripts/program.sh upgrade",
+    "deploy:devnet": "pnpm build:devnet && node scripts/loader-v3.ts deploy target/deploy-sbpfv3/beagly.so",
+    "upgrade:devnet": "pnpm build:devnet && node scripts/loader-v3.ts upgrade target/deploy-sbpfv3/beagly.so",
     "upgrade-authority:show": "bash scripts/program.sh show",
     "build:devnet": "NO_DNA=1 anchor build && cd programs/beagly && NO_DNA=1 cargo build-sbf --tools-version v1.57 --arch v3 --sbf-out-dir ../../target/deploy-sbpfv3"
   },
   "devDependencies": {
     "@beagly/client": "workspace:*",
     "@beagly/shared": "workspace:*",
+    "@solana-program/loader-v3": "0.8.0",
     "@solana-program/system": "^0.16.0",
     "@solana-program/token": "^0.18.0",
     "@solana/kit": "^8.6.0",
