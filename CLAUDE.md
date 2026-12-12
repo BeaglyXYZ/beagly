@@ -104,7 +104,7 @@ Commits are small and conventional, scoped by area: `feat(backend): ...`, `fix(c
 
 | | |
 | --- | --- |
-| `contract/CLAUDE.md` | program, accounts, hash scheme, tests, devnet deploy |
+| `contract/CLAUDE.md` | program, accounts, hash scheme, tests, devnet deploy. **Load the `solana-dev` skill first** |
 | `backend/CLAUDE.md` | CoinGecko pipeline, card serving, rounds, sponsor, Detective |
 | `frontend/CLAUDE.md` | the two Next.js apps; `frontend/app/CLAUDE.md` (game) and `frontend/landing/CLAUDE.md` |
 | `packages/shared/CLAUDE.md` | hashing and constants that must match the program |
