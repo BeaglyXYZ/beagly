@@ -1,6 +1,7 @@
 //! Battle Royale settings, room creation and registration.
 mod common;
 
+use anchor_lang::Space;
 use beagly::{constants::*, state::*, BeaglyError};
 use common::*;
 use solana_keypair::Keypair;
@@ -19,6 +20,25 @@ fn admin_sets_royale_settings() {
     let (env, _) = setup();
     let s: RoyaleSettings = env.fetch(&royale_settings_pda());
     assert_eq!(s.params, default_royale_params());
+}
+
+#[test]
+fn royale_settings_version_is_set_once_and_reserved_is_zero() {
+    let (mut env, _) = setup();
+    let s: RoyaleSettings = env.fetch(&royale_settings_pda());
+    assert_eq!(s.version, RoyaleSettings::VERSION);
+    assert_eq!(s.version, 1);
+    assert_eq!(s._reserved, [0u8; RoyaleSettings::RESERVED]);
+    let data = env.raw(&royale_settings_pda());
+    assert_eq!(data.len(), 8 + RoyaleSettings::INIT_SPACE);
+    assert_version_byte(&data, 1);
+    // A second call updates the rules on the existing account and keeps the layout.
+    let mut p = default_royale_params();
+    p.rounds_max += 1;
+    env.set_royale_settings(p);
+    let s: RoyaleSettings = env.fetch(&royale_settings_pda());
+    assert_eq!((s.version, s.params), (1, p));
+    assert_eq!(s._reserved, [0u8; RoyaleSettings::RESERVED]);
 }
 
 #[test]

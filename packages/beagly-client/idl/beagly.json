@@ -5212,6 +5212,13 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `RoyaleSettings::VERSION` when created."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "params",
             "type": {
               "defined": {
@@ -5222,6 +5229,18 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                128
+              ]
+            }
           }
         ]
       }

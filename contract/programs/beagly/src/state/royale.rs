@@ -67,8 +67,18 @@ impl RoyaleParams {
 #[account]
 #[derive(InitSpace)]
 pub struct RoyaleSettings {
+    /// Layout version, `RoyaleSettings::VERSION` when created.
+    pub version: u8,
     pub params: RoyaleParams,
     pub bump: u8,
+    /// Zero bytes kept for fields added by later program versions without a realloc.
+    pub _reserved: [u8; RoyaleSettings::RESERVED],
+}
+
+impl RoyaleSettings {
+    pub const VERSION: u8 = 1;
+    /// Singleton of room rules, the part of Battle Royale most likely to gain options.
+    pub const RESERVED: usize = 128;
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]

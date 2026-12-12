@@ -40,6 +40,10 @@ pub fn set_royale_settings_handler(
 ) -> Result<()> {
     params.validate()?;
     let s = &mut ctx.accounts.royale_settings;
+    // Created by this call (init_if_needed zeroes the data): stamp the layout version once.
+    if s.version == 0 {
+        s.version = RoyaleSettings::VERSION;
+    }
     s.params = params;
     s.bump = ctx.bumps.royale_settings;
     emit!(RoyaleSettingsUpdated { params });
