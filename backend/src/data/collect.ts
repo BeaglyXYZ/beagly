@@ -41,6 +41,8 @@ export interface CollectOptions {
   target?: number;
   maxRounds?: number;
   enrich?: boolean;
+  /** Multiplies targetPerWeek and maxWindowsPerWeek of the busy venues (more cards per week). */
+  scale?: number;
   now?: number;
 }
 
@@ -69,10 +71,20 @@ export async function totalQualifying(ctx: Pick<Ctx, "sql">): Promise<number> {
 }
 
 export async function collect(ctx: Ctx, o: CollectOptions = {}) {
-  const plan = o.plan ?? DEFAULT_PLAN;
+  const scale = o.scale ?? 1;
+  const plan = (o.plan ?? DEFAULT_PLAN).map((v) =>
+    v.targetPerWeek
+      ? {
+          ...v,
+          targetPerWeek: Math.round(v.targetPerWeek * scale),
+          maxWindowsPerWeek: Math.round((v.maxWindowsPerWeek ?? 0) * scale),
+        }
+      : v,
+  );
   const seed = o.seed ?? "beagly-v1";
   const now = o.now ?? Date.now();
-  const minAge = o.minAgeDays ?? 31;
+  // The answer is the 7-day outcome (R6v1): a token needs T0+7d behind it, plus the card day.
+  const minAge = o.minAgeDays ?? 8;
   const maxAge = o.maxAgeDays ?? 180;
   const target = o.target ?? Number.POSITIVE_INFINITY;
   const build = () => buildCards(ctx, { loadLiquidity });
