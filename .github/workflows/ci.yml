@@ -29,10 +29,23 @@ jobs:
   contract:
     name: Anchor build and tests
     runs-on: ubuntu-latest
+    # devnet-init and devnet-smoke e2e tests build card sets in a throwaway Postgres schema.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: beagly
+          POSTGRES_PASSWORD: beagly
+          POSTGRES_DB: beagly
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U beagly" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       SOLANA_VERSION: 3.0.13
       ANCHOR_VERSION: 1.0.2
       RUST_VERSION: 1.93.0
+      DATABASE_URL: postgres://beagly:beagly@localhost:54329/beagly
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -69,6 +82,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # The real program keypair never leaves Axel's machine. CI builds against declare_id without it.
+      # The e2e upgrade test upgrades to a second build: make it first, the normal build overwrites beagly.so.
+      - name: Upgrade-probe build (for the e2e upgrade test)
+        working-directory: contract
+        run: |
+          NO_DNA=1 anchor build --ignore-keys --no-idl -- --features upgrade-probe
+          cp target/deploy/beagly.so target/deploy/beagly-upgrade-probe.so
       - name: Anchor build (no program keypair in CI)
         working-directory: contract
         run: NO_DNA=1 anchor build --ignore-keys
