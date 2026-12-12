@@ -122,9 +122,10 @@ pub mod beagly {
         withdraw_house_handler(ctx, amount)
     }
 
-    /// Requests a deal of `DEAL_SIZE` Quick cards (owner or session key); `quick_draw` deals it.
-    pub fn quick_request_deal(ctx: Context<QuickDealRequest>) -> Result<()> {
-        quick_request_deal_handler(ctx)
+    /// Requests a deal of `count` (1..=MAX_DEAL_SIZE) Quick cards (owner or session key);
+    /// `quick_draw` deals it.
+    pub fn quick_request_deal(ctx: Context<QuickDealRequest>, count: u8) -> Result<()> {
+        quick_request_deal_handler(ctx, count)
     }
 
     /// Permissionless: draws the requested deal from SlotHashes.

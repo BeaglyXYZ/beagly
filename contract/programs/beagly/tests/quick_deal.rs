@@ -35,7 +35,7 @@ fn deal_draws_five_unused_cards_anyone_can_recompute() {
     let mut probe = env.card_set(1);
     probe.used = vec![0; probe.used.len()];
     probe.used_count = 0;
-    let expected: Vec<u32> = (0..DEAL_SIZE)
+    let expected: Vec<u32> = (0..MAX_DEAL_SIZE)
         .map(|i| {
             probe
                 .draw_unused(hashing::draw_rand(&seed, i as u8))

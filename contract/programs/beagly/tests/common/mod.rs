@@ -783,12 +783,24 @@ impl Env {
         )
     }
 
+    /// Requests a full deal of `MAX_DEAL_SIZE` cards.
     pub fn quick_deal_ix(
         &self,
         signer: &Pubkey,
         payer: &Pubkey,
         player_account: &Pubkey,
         set_id: u32,
+    ) -> Instruction {
+        self.quick_deal_n_ix(signer, payer, player_account, set_id, MAX_DEAL_SIZE as u8)
+    }
+
+    pub fn quick_deal_n_ix(
+        &self,
+        signer: &Pubkey,
+        payer: &Pubkey,
+        player_account: &Pubkey,
+        set_id: u32,
+        count: u8,
     ) -> Instruction {
         let seq = self
             .svm
@@ -809,7 +821,7 @@ impl Env {
                 quick_deal: quick_deal_pda(player_account, seq),
                 system_program: SYSTEM_ID,
             },
-            beagly::instruction::QuickRequestDeal {},
+            beagly::instruction::QuickRequestDeal { count },
         )
     }
 
@@ -824,12 +836,22 @@ impl Env {
         )
     }
 
-    /// Session key requests a deal (relayer pays), two slots pass, relayer draws it.
+    /// Session key requests a full deal (relayer pays), two slots pass, relayer draws it.
     pub fn deal(&mut self, p: &Player, set_id: u32) -> Pubkey {
+        self.deal_n(p, set_id, MAX_DEAL_SIZE as u8)
+    }
+
+    pub fn deal_n(&mut self, p: &Player, set_id: u32, count: u8) -> Pubkey {
         let seq = self.player_account(p).deal_seq;
         let relayer = self.relayer.insecure_clone();
         let session = p.session.insecure_clone();
-        let i = self.quick_deal_ix(&session.pubkey(), &relayer.pubkey(), &p.account(), set_id);
+        let i = self.quick_deal_n_ix(
+            &session.pubkey(),
+            &relayer.pubkey(),
+            &p.account(),
+            set_id,
+            count,
+        );
         ok(self.send(&[i], &relayer, &[&session]));
         let deal = quick_deal_pda(&p.account(), seq);
         self.advance_slots(2);

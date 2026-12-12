@@ -3,8 +3,9 @@ use anchor_lang::prelude::*;
 use crate::constants::*;
 use crate::error::BeaglyError;
 
-/// Cards per Quick deal.
-pub const DEAL_SIZE: usize = 5;
+/// Most cards in one Quick deal. The app deals 1..=MAX_DEAL_SIZE at a time as the player scrolls,
+/// so few cards are burned when a player stops.
+pub const MAX_DEAL_SIZE: usize = 5;
 /// SlotHashes keeps the last 512 slots; a deal whose seed slot is older can never be drawn.
 pub const SLOT_HASHES_WINDOW: u64 = 512;
 
@@ -16,7 +17,7 @@ pub enum DealStatus {
     Dealt,
 }
 
-/// Up to `DEAL_SIZE` Quick cards dealt to one player. PDA
+/// Up to `MAX_DEAL_SIZE` Quick cards dealt to one player. PDA
 /// `["quick_deal", player_account, seq u64 LE]`.
 #[account]
 #[derive(InitSpace)]
@@ -31,13 +32,15 @@ pub struct QuickDeal {
     /// The draw uses the hash of the first produced slot >= this one.
     pub seed_slot: u64,
     pub status: DealStatus,
+    /// Cards in this deal (1..=MAX_DEAL_SIZE); only `cards[..count]` are valid.
+    pub count: u8,
     /// Leaf indices in the card set.
-    pub cards: [u32; DEAL_SIZE],
+    pub cards: [u32; MAX_DEAL_SIZE],
     /// Predicted side per card (0 = RUN, 1 = RUG), valid where `predicted_mask` is set.
-    pub sides: [u8; DEAL_SIZE],
+    pub sides: [u8; MAX_DEAL_SIZE],
     /// Gross amount credited if the prediction is right (stake included).
-    pub payouts: [u64; DEAL_SIZE],
-    pub predicted_at: [i64; DEAL_SIZE],
+    pub payouts: [u64; MAX_DEAL_SIZE],
+    pub predicted_at: [i64; MAX_DEAL_SIZE],
     pub predicted_mask: u8,
     pub settled_mask: u8,
     pub rent_payer: Pubkey,

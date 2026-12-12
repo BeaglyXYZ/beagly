@@ -121,6 +121,7 @@ pub struct QuickDealRequested {
     pub card_set: Pubkey,
     pub draw_id: u64,
     pub seed_slot: u64,
+    pub count: u8,
 }
 
 #[derive(Accounts)]
@@ -145,16 +146,17 @@ pub struct QuickDealRequest<'info> {
 
 /// Requests a deal. The cards are drawn later by `quick_draw` from the hash of a slot that does
 /// not exist yet, so neither the player nor the relayer can choose them.
-pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> {
+pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>, count: u8) -> Result<()> {
     ctx.accounts.config.require_not_paused(PAUSE_QUICK)?;
+    require!(
+        count >= 1 && count as usize <= MAX_DEAL_SIZE,
+        BeaglyError::InvalidParams
+    );
     let clock = Clock::get()?;
     let p = &mut ctx.accounts.player_account;
     p.authorize_prediction(&ctx.accounts.signer.key(), 0, clock.unix_timestamp)?;
     let set = &mut ctx.accounts.card_set;
-    require!(
-        set.remaining() as usize >= DEAL_SIZE,
-        BeaglyError::CardsExhausted
-    );
+    require!(set.remaining() >= count as u32, BeaglyError::CardsExhausted);
     let d = &mut ctx.accounts.quick_deal;
     d.player_account = p.key();
     d.card_set = set.key();
@@ -163,6 +165,7 @@ pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> 
     d.stake = set.stake;
     d.seed_slot = clock.slot.checked_add(1).ok_or(BeaglyError::MathOverflow)?;
     d.status = DealStatus::AwaitingDraw;
+    d.count = count;
     d.rent_payer = ctx.accounts.payer.key();
     d.bump = ctx.bumps.quick_deal;
     p.deal_seq = p.deal_seq.checked_add(1).ok_or(BeaglyError::MathOverflow)?;
@@ -176,6 +179,7 @@ pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> 
         card_set: d.card_set,
         draw_id: d.draw_id,
         seed_slot: d.seed_slot,
+        count,
     });
     Ok(())
 }
@@ -186,7 +190,9 @@ pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> 
 pub struct QuickDealt {
     pub deal: Pubkey,
     pub seed: [u8; 32],
-    pub cards: [u32; DEAL_SIZE],
+    /// Valid up to `count`; the rest are 0.
+    pub cards: [u32; MAX_DEAL_SIZE],
+    pub count: u8,
 }
 
 #[derive(Accounts)]
@@ -215,7 +221,7 @@ pub fn quick_draw_handler(ctx: Context<QuickDraw>) -> Result<()> {
     let slot_hash = find_slot_hash(&ctx.accounts.slot_hashes.try_borrow_data()?, d.seed_slot)?;
     let set = &mut ctx.accounts.card_set;
     let seed = hashing::draw_seed(d.draw_id, d.seed_slot, &slot_hash, &set.merkle_root);
-    for i in 0..DEAL_SIZE {
+    for i in 0..d.count as usize {
         d.cards[i] = set.draw_unused(hashing::draw_rand(&seed, i as u8))?;
     }
     d.status = DealStatus::Dealt;
@@ -223,6 +229,7 @@ pub fn quick_draw_handler(ctx: Context<QuickDraw>) -> Result<()> {
         deal: d.key(),
         seed,
         cards: d.cards,
+        count: d.count,
     });
     Ok(())
 }
@@ -264,7 +271,7 @@ pub fn quick_predict_handler(ctx: Context<QuickPredict>, card_index: u8, side: u
     let d = &mut ctx.accounts.quick_deal;
     require!(d.status == DealStatus::Dealt, BeaglyError::WrongDealStatus);
     let i = card_index as usize;
-    require!(i < DEAL_SIZE, BeaglyError::InvalidCardIndex);
+    require!(i < d.count as usize, BeaglyError::InvalidCardIndex);
     require!(
         d.predicted_mask & (1 << i) == 0,
         BeaglyError::AlreadyPredicted
@@ -365,7 +372,7 @@ pub struct QuickResolve<'info> {
 
 fn pending_index(d: &QuickDeal, card_index: u8) -> Result<usize> {
     let i = card_index as usize;
-    require!(i < DEAL_SIZE, BeaglyError::InvalidCardIndex);
+    require!(i < d.count as usize, BeaglyError::InvalidCardIndex);
     require!(d.predicted_mask & (1 << i) != 0, BeaglyError::NotPredicted);
     require!(d.settled_mask & (1 << i) == 0, BeaglyError::AlreadySettled);
     Ok(i)
