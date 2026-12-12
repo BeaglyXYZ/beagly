@@ -101,14 +101,34 @@ dataset; the dataset runner never reads the `game/` folder).
 | `card_sets` | `dataset.card_sets` + `card_set_leaves` (salt, leaf hash, proof) |
 | `players` | `game.players`: wallet → `PlayerAccount` PDA |
 | `deals` | `game.deals`: Quick deals (`QuickDeal` PDA, stake, drawn leaves, expiry) |
-| `rooms` | `game.rooms` (private rooms keep only `code_hash`, sha256 hex) + `game.room_players` |
+| `rooms` | `game.rooms` (private rooms keep only `code_hash`, sha256 hex; `finished_at` set iff finished) + `game.room_players` |
 | (picks) | `game.predictions`: one settled Quick / Royale pick per wallet and card, side and outcome (1 = RUG) |
 | (reveals) | `game.revealed_leaves`: answers made public by a confirmed tx; the only gate for a Quick / Royale reveal and the per-leaf `revealedAt` for the Detective |
 | `admin_log` | `game.admin_log`: append-only (a trigger refuses UPDATE / DELETE); `prepared` then `confirmed` / `failed` rows |
-| `leaderboard` | `game.leaderboard`: view over `predictions` per mode, wallet and UTC day (count, correct, PnL in base units) |
+| `leaderboard` | `game.leaderboard`: view per mode, wallet and UTC day: picks and correct from `predictions`; PnL in base units from Quick `payout - stake` and, for finished rooms, Royale `room_players.payout - entry` on the day the room finished (cancelled rooms refund, PnL 0) |
 
 Encryption at rest comes from the managed Postgres host (D7); local Postgres is not encrypted. Test:
 `test/integration/game-schema.test.ts` (throwaway schema; also checks no CoinGecko or identity column).
+
+## Card API (`src/api/`, issue #22)
+
+Mounted in `src/index.ts` under `/v1` when `DATABASE_URL` is set (read-only connections to the
+dataset and game schemas; devnet reads through `rpcChainReader`). Types: `packages/shared/src/api.ts`.
+
+| Route | Gate |
+| --- | --- |
+| `GET /v1/practice/next?set=&exclude=` | Practice set (`PRACTICE_SET_ID`, default 1), random leaf not excluded |
+| `POST /v1/practice/predict` | Practice set; returns the reveal at once (the pick is not stored) |
+| `GET /v1/reveal/:setId/:leaf` | Practice: any leaf. Quick / Royale: only with a `game.revealed_leaves` row whose `revealed_at <= now` (403 `not_revealed`) |
+| `GET /v1/quick/deal/:deal` | `QuickDeal` on devnet, owned by the program, on a published Quick set, `Dealt`, not expired; only unpredicted leaves |
+| `GET /v1/rooms/:room/round` | `Room` on a Royale set; the card only while `Picking` (phase `picking`, then `revealing` after `pickDeadline`) |
+| `GET /v1/cards/:setId/:leaf/hints` | Practice: any leaf. Quick: `?deal=` holding the leaf unpredicted. Royale: `?room=` playing the leaf |
+
+- **Sets served**: published sets only, never the Daily Challenge set (the newest published Practice set, the one `dbDailySource` plays). Every route answers 404 for it.
+- **Before the reveal** a card is `cards.features` (leak-checked at build), `publicSources(cards.sources)`, and an alias `Token #NNNN` from `sha256(set|leaf)`. Each card is checked again before it is cached: the pool, mint, pool name, symbol or T0 in its JSON throws.
+- **The reveal** adds identity and links (rule 4), the chart from the launch hour to T0+7d (`chartToAnswer`) and T0+7d to T0+30d (`chartAfter`), indexed to the outcome's `p0` = 100 (live cards: `live_outcomes.series`), the rule inputs, the exact sources, the Detective clues, and the leaf + proof + root + `CardSet` PDA + publish tx.
+- **Caches**: sets 60 s; card and reveal bodies per leaf for the process life (the data is frozen once a set is built); Detective history: the Practice set once, `revealed_leaves` every 30 s; room reads 1 s.
+- Tests: `test/integration/card-api.test.ts` (seeded through the real `buildCards` + `createCardSet`, fake chain reader): banned keys and identity values in every pre-reveal response, byte-identical responses after flipping the answers of the cards in play, proof recomputed to the root, all gates. `src/api/reveal.test.ts`: chart split, alias, identity check.
 
 ## Live recorder (`src/live/`, issue #15)
 
