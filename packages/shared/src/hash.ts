@@ -71,3 +71,43 @@ export const drawSeed = (
 
 export const drawRand = (seed: Uint8Array, i: number) =>
   new DataView(H(seed, u8(i)).buffer).getBigUint64(0, true);
+
+/** Padding leaf for tree slots at index >= leaf count. */
+export const EMPTY_LEAF = new Uint8Array(32);
+
+export interface MerkleTree {
+  depth: number;
+  root: Uint8Array;
+  /** Index-ordered proof for leaf `index` (bottom level first), as `rootFromProof` expects. */
+  proof: (index: number) => Uint8Array[];
+}
+
+/**
+ * Builds the card tree the program verifies against: leaves padded to 2^depth with
+ * `EMPTY_LEAF`, parents `nodeHash(left, right)`. Same rules as the Rust test builder.
+ */
+export const merkleTree = (leaves: Uint8Array[], depth: number): MerkleTree => {
+  const size = 2 ** depth;
+  if (leaves.length > size) throw new Error(`${leaves.length} leaves do not fit depth ${depth}`);
+  const levels: Uint8Array[][] = [Array.from({ length: size }, (_, i) => leaves[i] ?? EMPTY_LEAF)];
+  for (let k = 0; k < depth; k++) {
+    const prev = levels[k] as Uint8Array[];
+    const next: Uint8Array[] = [];
+    for (let i = 0; i < prev.length; i += 2) {
+      next.push(nodeHash(prev[i] as Uint8Array, prev[i + 1] as Uint8Array));
+    }
+    levels.push(next);
+  }
+  return {
+    depth,
+    root: (levels[depth] as Uint8Array[])[0] as Uint8Array,
+    proof: (index) =>
+      Array.from(
+        { length: depth },
+        (_, k) => (levels[k] as Uint8Array[])[(index >>> k) ^ 1] as Uint8Array,
+      ),
+  };
+};
+
+/** Smallest depth whose tree holds `count` leaves. */
+export const depthFor = (count: number) => Math.max(0, Math.ceil(Math.log2(Math.max(1, count))));

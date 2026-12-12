@@ -150,7 +150,32 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  contract: {}
+  contract:
+    devDependencies:
+      '@beagly/client':
+        specifier: workspace:*
+        version: link:../packages/beagly-client
+      '@beagly/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
+      '@solana-program/system':
+        specifier: ^0.16.0
+        version: 0.16.0(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana-program/token':
+        specifier: ^0.18.0
+        version: 0.18.0(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana/kit':
+        specifier: ^8.6.0
+        version: 8.6.0(typescript@5.9.3)
+      '@solana/surfpool':
+        specifier: 1.10.0
+        version: 1.10.0(@solana/kit-plugin-rpc@0.23.0(@solana/kit@8.6.0(typescript@5.9.3)))(@solana/kit-plugin-signer@0.23.0(@solana/kit@8.6.0(typescript@5.9.3)))(@solana/kit@8.6.0(typescript@5.9.3))
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   frontend/app:
     dependencies:
@@ -243,6 +268,9 @@ importers:
 
   packages/beagly-client:
     dependencies:
+      '@beagly/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@solana/kit':
         specifier: ^8.6.0
         version: 8.6.0(typescript@5.9.3)
@@ -256,6 +284,9 @@ importers:
       '@codama/renderers-js':
         specifier: ^2.9.1
         version: 2.9.1(typescript@5.9.3)
+      '@types/node':
+        specifier: ^24
+        version: 24.19.5
       codama:
         specifier: ^1.11.1
         version: 1.11.1
@@ -859,6 +890,16 @@ packages:
     resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
     engines: {node: '>= 20.19.0'}
 
+  '@solana-program/system@0.16.0':
+    resolution: {integrity: sha512-/RG6q2E2vG/XpdOt8Jj/kbQktPlL5JyJuNGAeN9wDcxKDKQtrGTJpDrJgQUxiEy23fsPNXQbLN8XeCtYoMof3Q==}
+    peerDependencies:
+      '@solana/kit': ^8.5.0
+
+  '@solana-program/token@0.18.0':
+    resolution: {integrity: sha512-YNN13I4BxBnGPGk0NzP/LLQMCmJVdunbtgqjl7/Gfp1fDXQrKXh9df8xu+2ayNdvjGJYC4c9D5vZpVetHdyJaQ==}
+    peerDependencies:
+      '@solana/kit': ^8.5.0
+
   '@solana/accounts@8.6.0':
     resolution: {integrity: sha512-yIcrKjbUXzs1K6KkcRJfAHFOsn8Jpp9AeczcHOHQoBv11AxHM5KmdCTv8rnv7OObq696sd3gpbamVxtqnL0meQ==}
     engines: {node: '>=20.18.0'}
@@ -1005,6 +1046,11 @@ packages:
 
   '@solana/kit-plugin-rpc@0.23.0':
     resolution: {integrity: sha512-BsCpiD2sm8XJGyhqSBHFZgm6mNslomAf1572DFt9eRb+GMb0jN5rdWTiDvoFcPn95h+Pe2GLx+F4AWsTWxrkjA==}
+    peerDependencies:
+      '@solana/kit': ^8.6.0
+
+  '@solana/kit-plugin-signer@0.23.0':
+    resolution: {integrity: sha512-qLFDBYsbjWjwl4e569zSMkFRwWON9WH0sg5hVpCgrzu13uORLynYU9Vrt573a16y2Ic6Dcj4PKGmb7s7Ypm4Ig==}
     peerDependencies:
       '@solana/kit': ^8.6.0
 
@@ -1241,6 +1287,40 @@ packages:
       typescript: '>=5.4.0'
     peerDependenciesMeta:
       typescript:
+        optional: true
+
+  '@solana/surfpool-darwin-arm64@1.10.0':
+    resolution: {integrity: sha512-Y21Jv0JL7NzbnyzJHAlCpOD3DpEElDNvXT9uGnacMVkIRLxzE83VbAWpO/sahuE6TmeAgg6JNm+VFmVB5aMObQ==}
+    engines: {node: '>=18'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@solana/surfpool-darwin-x64@1.10.0':
+    resolution: {integrity: sha512-4x7r7c4aJsA5giNJDYoJ9g1Np6fHSj38dN1RDrleYXocaSbv/omhUJhALKi1D/2PfWGInFadTc2K9y+wAEZ0OQ==}
+    engines: {node: '>=18'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@solana/surfpool-linux-x64-gnu@1.10.0':
+    resolution: {integrity: sha512-wqVOgzfB2uW3mwERAmiEUBQppBNWtgXdZipMgItzJSZN/8g84+9lqXgPFFv+CYZngz9NLUmm2f1CAr9Or03D4A==}
+    engines: {node: '>=18'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@solana/surfpool@1.10.0':
+    resolution: {integrity: sha512-rJaMeDzLSCiXtoCfMReRawPmTCFt2uiaP9br542jNo3C7wtGzfILnvkn9F/BPzzEzHS0hICIKWq263f04F2+SQ==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@solana/kit': ^8.0.0
+      '@solana/kit-plugin-rpc': '>=0.18.0 <1.0.0'
+      '@solana/kit-plugin-signer': '>=0.18.0 <1.0.0'
+    peerDependenciesMeta:
+      '@solana/kit':
+        optional: true
+      '@solana/kit-plugin-rpc':
+        optional: true
+      '@solana/kit-plugin-signer':
         optional: true
 
   '@solana/sysvars@8.6.0':
@@ -2270,6 +2350,15 @@ snapshots:
 
   '@noble/hashes@2.5.0': {}
 
+  '@solana-program/system@0.16.0(@solana/kit@8.6.0(typescript@5.9.3))':
+    dependencies:
+      '@solana/kit': 8.6.0(typescript@5.9.3)
+
+  '@solana-program/token@0.18.0(@solana/kit@8.6.0(typescript@5.9.3))':
+    dependencies:
+      '@solana-program/system': 0.16.0(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana/kit': 8.6.0(typescript@5.9.3)
+
   '@solana/accounts@8.6.0(typescript@5.9.3)':
     dependencies:
       '@solana/addresses': 8.6.0(typescript@5.9.3)
@@ -2406,6 +2495,11 @@ snapshots:
     dependencies:
       '@solana/kit': 8.6.0(typescript@5.9.3)
       '@solana/kit-plugin-instruction-plan': 0.23.0(@solana/kit@8.6.0(typescript@5.9.3))
+
+  '@solana/kit-plugin-signer@0.23.0(@solana/kit@8.6.0(typescript@5.9.3))':
+    dependencies:
+      '@solana/kit': 8.6.0(typescript@5.9.3)
+    optional: true
 
   '@solana/kit-plugin-wallet@0.23.0(@solana/kit@8.6.0(typescript@5.9.3))(@solana/react@8.6.0(@solana/kit@8.6.0(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(react@19.3.1)(typescript@5.9.3)':
     dependencies:
@@ -2729,6 +2823,24 @@ snapshots:
       '@solana/promises': 8.6.0(typescript@5.9.3)
     optionalDependencies:
       typescript: 5.9.3
+
+  '@solana/surfpool-darwin-arm64@1.10.0':
+    optional: true
+
+  '@solana/surfpool-darwin-x64@1.10.0':
+    optional: true
+
+  '@solana/surfpool-linux-x64-gnu@1.10.0':
+    optional: true
+
+  '@solana/surfpool@1.10.0(@solana/kit-plugin-rpc@0.23.0(@solana/kit@8.6.0(typescript@5.9.3)))(@solana/kit-plugin-signer@0.23.0(@solana/kit@8.6.0(typescript@5.9.3)))(@solana/kit@8.6.0(typescript@5.9.3))':
+    optionalDependencies:
+      '@solana/kit': 8.6.0(typescript@5.9.3)
+      '@solana/kit-plugin-rpc': 0.23.0(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana/kit-plugin-signer': 0.23.0(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana/surfpool-darwin-arm64': 1.10.0
+      '@solana/surfpool-darwin-x64': 1.10.0
+      '@solana/surfpool-linux-x64-gnu': 1.10.0
 
   '@solana/sysvars@8.6.0(typescript@5.9.3)':
     dependencies:

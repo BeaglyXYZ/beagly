@@ -2,14 +2,17 @@
 
 Owner: Axel. Anchor workspace for the `beagly` program, deployed to Solana **devnet**.
 Design and every decision behind it: `docs/research/solana-design.md` (read it first).
-A compiled prototype of all 10 instructions is in `docs/research/prototype/beagly-prog/` with
-its IDL; port from it, do not copy it blind (names, seeds and checks must be reviewed).
+The throwaway prototype in `docs/research/prototype/beagly-prog/` is superseded by this program;
+read it for history only.
 
 ```sh
-NO_DNA=1 anchor build          # also runs cargo test; first build ~2 min
-cargo test                     # LiteSVM tests in programs/beagly/tests
+NO_DNA=1 anchor build          # first build ~2 min; always rebuild before cargo test (tests load the .so)
+pnpm test                      # anchor build + cargo test: LiteSVM tests in programs/beagly/tests
+pnpm test:e2e                  # anchor build + tests-e2e/*.e2e.test.ts on an embedded Surfpool surfnet
 pnpm idl:sync                  # target/idl/beagly.json → packages/beagly-client (commit it)
 ```
+
+From the repo root: `pnpm contract:test`, `pnpm contract:e2e`.
 
 ## Toolchain (verified 12 Dec 2026)
 
@@ -34,10 +37,22 @@ toolchain forward is a deliberate task (see issue A1), not a side effect.
 
 Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; name things that way.
 
-- Accounts: `Config` (authority, admin list, relayer, tUSDC mint, house edge, fee, limits, pause
-  per mode), `RoyaleSettings` (admin-set timing and room rules), `CardSet { merkle_root, kind,
-  p_rug, used bitmap }` (published before any card is dealt), `PlayerAccount` (internal balance +
-  session key with expiry and limit), `HouseVault`, `QuickDeal`, `Room`, `RoomPick`.
+- Accounts: `Config` (authority, admin list, relayer, tUSDC mint, Quick params, pause per mode),
+  `RoyaleSettings` (admin-set timing and room rules), `CardSet { merkle_root, kind, p_rug, stake,
+  used bitmap }` (published before any card is dealt), `PlayerAccount` (internal balance + session
+  key with expiry and limit), `HouseVault`, `QuickDeal`, `Room` (sealed picks live in
+  `Room.commits`; there is no `RoomPick` account).
+- Instructions by area (`src/instructions/`): admin (`init_config`, `add_admin`, `remove_admin`,
+  `set_relayer`, `transfer_authority`, `update_config`, `set_pause`), card sets (`publish_card_set`,
+  `set_card_set_stake`), Practice (`reveal_card`), player (`deposit`, `set_session`,
+  `revoke_session`, `withdraw`, `close_player_account`), Quick (`fund_house`, `withdraw_house`,
+  `quick_request_deal`, `quick_draw`, `quick_predict`, `quick_settle`, `quick_claim_timeout`,
+  `close_quick_deal`), Battle Royale (`set_royale_settings`, `schedule_room`,
+  `create_private_room`, `join_room`, `start_room`, `royale_draw`, `royale_commit`,
+  `royale_reveal_pick`, `royale_settle_round`, `cancel_room`, `royale_claim`, `close_room`).
+- Outcome encoding is **0 = RUN, 1 = RUG** (matches `hash.ts`).
+- Draws are two-step: a request records `seed_slot = slot + 1`; a permissionless draw later uses the
+  hash of the first slot `>= seed_slot` in SlotHashes (read raw by address).
 - Cards are drawn by the program from `SlotHashes`. The operator cannot choose cards or change
   outcomes. Quick cards are used once globally (`used` bitmap) because a revealed outcome is public.
 - Reveal is a Merkle proof per card against the committed root. No outcome is readable onchain
@@ -45,9 +60,12 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
 - **Deposit once, then session key.** Deposit + `set_session` is one wallet signature. A session
   key can only place predictions from the internal balance, within its limit and expiry. It can
   never withdraw or transfer. Withdraw is signed by the main wallet only.
-- **Quick:** `quick_predict` + `reveal_card` + settle in one transaction built by the relayer. Payout
-  multiplier `(1 − h) / p_side`; max liability ≤ 1% of free vault; `claim_timeout` if the
-  relayer withholds a reveal.
+- **Quick:** the stake is fixed per card set (`CardSet.stake`, snapshotted into each deal).
+  `quick_request_deal(count)` deals 1..=5 cards; a deal expires after `quick_deal_ttl_secs` and
+  unpredicted cards are skipped for good (no money moves, no timeout). `quick_predict(card, side)`
+  + `quick_settle` (Merkle reveal) run in one transaction signed by the session key with the
+  relayer as fee payer. Payout `stake × (1 − h) / p_side`; profit liability ≤ `max_liability_bps`
+  of the free vault; `quick_claim_timeout` pays as right if the relayer withholds a reveal.
 - **Battle Royale:** elimination. Picks are sealed (`sha256` commitment) then revealed. All wrong
   in a round = round void. `rounds_max` reached = pot split evenly among survivors (everyone right
   means everyone gets their entry back minus fee; the house never tops up a room). Fewer than 2
@@ -67,3 +85,25 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
   The current ID is a placeholder from `anchor init`.
 - Deploy to devnet only with Axel's approval, after `cargo test` passes; record the tx and
   program ID in the PR.
+
+## Tests and measured compute
+
+- LiteSVM (`programs/beagly/tests/`): one file per area, shared harness in `tests/common/mod.rs`
+  (synthetic SlotHashes, Merkle `TestSet`, event decoding). 89 tests at the last run.
+- End-to-end (`tests-e2e/`): `@solana/surfpool` 1.10 embedded (offline), the program from
+  `target/deploy/beagly.so`, real transactions through `@beagly/client` + `@solana/kit`. The harness
+  rewrites the ProgramData upgrade authority to a test key (Surfpool deploys with a placeholder),
+  creates a test USDC mint and moves time/slots with Surfpool time travel. 12 tests at the last run.
+  Surfpool's SlotHashes only holds the slots it produced, so draws use the first slot `>= seed_slot`.
+
+Compute units measured on 12 Dec 2026 (LiteSVM / surfnet):
+
+| Instruction(s) | CU | Tx size |
+| --- | --- | --- |
+| `reveal_card`, depth 14 | 9,001 / 9,001 | |
+| `deposit` + `set_session` | not measured / 23,501 | 577 B |
+| `quick_predict` + `quick_settle`, depth 7 | 48,037 / 41,976 | 887 B |
+| `quick_predict` + `quick_settle`, depth 14 | 49,548 / 43,471 | 1,109–1,111 B (limit 1,232) |
+| `royale_settle_round`, continuing | 23,176 / 23,394 | |
+| `royale_settle_round`, finishing (payout split) | 31,447 / 25,596 | |
+| `royale_settle_round`, 16 players, depth 14 | 24,900 / not measured | |

@@ -7,39 +7,753 @@
  */
 
 import {
+  assertIsInstructionWithAccounts,
   containsBytes,
   extendClient,
   fixEncoderSize,
   getBytesEncoder,
+  SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT,
   SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION,
   SOLANA_ERROR__PROGRAM_CLIENTS__UNRECOGNIZED_INSTRUCTION_TYPE,
   SolanaError,
   type Address,
+  type ClientWithPayer,
+  type ClientWithRpc,
   type ClientWithTransactionPlanning,
   type ClientWithTransactionSending,
   type ExtendedClient,
+  type GetAccountInfoApi,
+  type GetMultipleAccountsApi,
   type HasAddress,
   type Instruction,
   type InstructionWithData,
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
+  addSelfFetchFunctions,
   addSelfPlanAndSendFunctions,
+  type SelfFetchFunctions,
   type SelfPlanAndSendFunctions,
 } from "@solana/program-client-core";
 import {
-  getInitializeInstruction,
-  parseInitializeInstruction,
-  type InitializeInput,
-  type ParsedInitializeInstruction,
-} from "../instructions";
+  getCardSetCodec,
+  getConfigCodec,
+  getHouseVaultCodec,
+  getPlayerAccountCodec,
+  getQuickDealCodec,
+  getRoomCodec,
+  getRoyaleSettingsCodec,
+  type CardSet,
+  type CardSetArgs,
+  type Config,
+  type ConfigArgs,
+  type HouseVault,
+  type HouseVaultArgs,
+  type PlayerAccount,
+  type PlayerAccountArgs,
+  type QuickDeal,
+  type QuickDealArgs,
+  type Room,
+  type RoomArgs,
+  type RoyaleSettings,
+  type RoyaleSettingsArgs,
+} from "../accounts/index.ts";
+import {
+  getAddAdminInstructionAsync,
+  getCancelRoomInstruction,
+  getClosePlayerAccountInstructionAsync,
+  getCloseQuickDealInstruction,
+  getCloseRoomInstruction,
+  getCreatePrivateRoomInstructionAsync,
+  getDepositInstructionAsync,
+  getFundHouseInstructionAsync,
+  getInitConfigInstructionAsync,
+  getJoinRoomInstructionAsync,
+  getPublishCardSetInstructionAsync,
+  getQuickClaimTimeoutInstructionAsync,
+  getQuickDrawInstruction,
+  getQuickPredictInstructionAsync,
+  getQuickRequestDealInstructionAsync,
+  getQuickSettleInstructionAsync,
+  getRemoveAdminInstructionAsync,
+  getRevealCardInstructionAsync,
+  getRevokeSessionInstructionAsync,
+  getRoyaleClaimInstruction,
+  getRoyaleCommitInstruction,
+  getRoyaleDrawInstruction,
+  getRoyaleRevealPickInstruction,
+  getRoyaleSettleRoundInstructionAsync,
+  getScheduleRoomInstructionAsync,
+  getSetCardSetStakeInstructionAsync,
+  getSetPauseInstructionAsync,
+  getSetRelayerInstructionAsync,
+  getSetRoyaleSettingsInstructionAsync,
+  getSetSessionInstructionAsync,
+  getStartRoomInstruction,
+  getTransferAuthorityInstructionAsync,
+  getUpdateConfigInstructionAsync,
+  getWithdrawHouseInstructionAsync,
+  getWithdrawInstructionAsync,
+  parseAddAdminInstruction,
+  parseCancelRoomInstruction,
+  parseClosePlayerAccountInstruction,
+  parseCloseQuickDealInstruction,
+  parseCloseRoomInstruction,
+  parseCreatePrivateRoomInstruction,
+  parseDepositInstruction,
+  parseFundHouseInstruction,
+  parseInitConfigInstruction,
+  parseJoinRoomInstruction,
+  parsePublishCardSetInstruction,
+  parseQuickClaimTimeoutInstruction,
+  parseQuickDrawInstruction,
+  parseQuickPredictInstruction,
+  parseQuickRequestDealInstruction,
+  parseQuickSettleInstruction,
+  parseRemoveAdminInstruction,
+  parseRevealCardInstruction,
+  parseRevokeSessionInstruction,
+  parseRoyaleClaimInstruction,
+  parseRoyaleCommitInstruction,
+  parseRoyaleDrawInstruction,
+  parseRoyaleRevealPickInstruction,
+  parseRoyaleSettleRoundInstruction,
+  parseScheduleRoomInstruction,
+  parseSetCardSetStakeInstruction,
+  parseSetPauseInstruction,
+  parseSetRelayerInstruction,
+  parseSetRoyaleSettingsInstruction,
+  parseSetSessionInstruction,
+  parseStartRoomInstruction,
+  parseTransferAuthorityInstruction,
+  parseUpdateConfigInstruction,
+  parseWithdrawHouseInstruction,
+  parseWithdrawInstruction,
+  type AddAdminAsyncInput,
+  type CancelRoomInput,
+  type ClosePlayerAccountAsyncInput,
+  type CloseQuickDealInput,
+  type CloseRoomInput,
+  type CreatePrivateRoomAsyncInput,
+  type DepositAsyncInput,
+  type FundHouseAsyncInput,
+  type InitConfigAsyncInput,
+  type JoinRoomAsyncInput,
+  type ParsedAddAdminInstruction,
+  type ParsedCancelRoomInstruction,
+  type ParsedClosePlayerAccountInstruction,
+  type ParsedCloseQuickDealInstruction,
+  type ParsedCloseRoomInstruction,
+  type ParsedCreatePrivateRoomInstruction,
+  type ParsedDepositInstruction,
+  type ParsedFundHouseInstruction,
+  type ParsedInitConfigInstruction,
+  type ParsedJoinRoomInstruction,
+  type ParsedPublishCardSetInstruction,
+  type ParsedQuickClaimTimeoutInstruction,
+  type ParsedQuickDrawInstruction,
+  type ParsedQuickPredictInstruction,
+  type ParsedQuickRequestDealInstruction,
+  type ParsedQuickSettleInstruction,
+  type ParsedRemoveAdminInstruction,
+  type ParsedRevealCardInstruction,
+  type ParsedRevokeSessionInstruction,
+  type ParsedRoyaleClaimInstruction,
+  type ParsedRoyaleCommitInstruction,
+  type ParsedRoyaleDrawInstruction,
+  type ParsedRoyaleRevealPickInstruction,
+  type ParsedRoyaleSettleRoundInstruction,
+  type ParsedScheduleRoomInstruction,
+  type ParsedSetCardSetStakeInstruction,
+  type ParsedSetPauseInstruction,
+  type ParsedSetRelayerInstruction,
+  type ParsedSetRoyaleSettingsInstruction,
+  type ParsedSetSessionInstruction,
+  type ParsedStartRoomInstruction,
+  type ParsedTransferAuthorityInstruction,
+  type ParsedUpdateConfigInstruction,
+  type ParsedWithdrawHouseInstruction,
+  type ParsedWithdrawInstruction,
+  type PublishCardSetAsyncInput,
+  type QuickClaimTimeoutAsyncInput,
+  type QuickDrawInput,
+  type QuickPredictAsyncInput,
+  type QuickRequestDealAsyncInput,
+  type QuickSettleAsyncInput,
+  type RemoveAdminAsyncInput,
+  type RevealCardAsyncInput,
+  type RevokeSessionAsyncInput,
+  type RoyaleClaimInput,
+  type RoyaleCommitInput,
+  type RoyaleDrawInput,
+  type RoyaleRevealPickInput,
+  type RoyaleSettleRoundAsyncInput,
+  type ScheduleRoomAsyncInput,
+  type SetCardSetStakeAsyncInput,
+  type SetPauseAsyncInput,
+  type SetRelayerAsyncInput,
+  type SetRoyaleSettingsAsyncInput,
+  type SetSessionAsyncInput,
+  type StartRoomInput,
+  type TransferAuthorityAsyncInput,
+  type UpdateConfigAsyncInput,
+  type WithdrawAsyncInput,
+  type WithdrawHouseAsyncInput,
+} from "../instructions/index.ts";
+import {
+  findConfigPda,
+  findHousePda,
+  findHouseTokenPda,
+  findPlayerAccountPda,
+  findPoolTokenPda,
+  findRoomPda,
+  findRoyaleSettingsPda,
+} from "../pdas/index.ts";
 
 export const BEAGLY_PROGRAM_ADDRESS =
   "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm" as Address<"96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm">;
 
-export enum BeaglyInstruction {
-  Initialize,
+export const BeaglyAccount = {
+  0: "CardSet",
+  1: "Config",
+  2: "HouseVault",
+  3: "PlayerAccount",
+  4: "QuickDeal",
+  5: "Room",
+  6: "RoyaleSettings",
+  CardSet: 0,
+  Config: 1,
+  HouseVault: 2,
+  PlayerAccount: 3,
+  QuickDeal: 4,
+  Room: 5,
+  RoyaleSettings: 6,
+} as const;
+
+export type BeaglyAccount = (typeof BeaglyAccount)[Exclude<
+  keyof typeof BeaglyAccount,
+  number
+>];
+
+export function identifyBeaglyAccount(
+  account: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
+): BeaglyAccount {
+  const data = "data" in account ? account.data : account;
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([81, 217, 1, 174, 190, 199, 11, 159]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyAccount.CardSet;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([155, 12, 170, 224, 30, 250, 204, 130]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyAccount.Config;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([125, 17, 104, 101, 16, 34, 39, 135]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyAccount.HouseVault;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([224, 184, 224, 50, 98, 72, 48, 236]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyAccount.PlayerAccount;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([55, 222, 162, 163, 220, 199, 152, 247]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyAccount.QuickDeal;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([156, 199, 67, 27, 222, 23, 185, 94]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyAccount.Room;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([103, 66, 158, 236, 97, 228, 37, 35]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyAccount.RoyaleSettings;
+  }
+  throw new SolanaError(
+    SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT,
+    { accountData: data, programName: "beagly" },
+  );
 }
+
+export const BeaglyEvent = {
+  0: "AdminAdded",
+  1: "AdminRemoved",
+  2: "CardRevealed",
+  3: "CardSetPublished",
+  4: "CardSetStakeUpdated",
+  5: "ConfigUpdated",
+  6: "Deposited",
+  7: "HouseFunded",
+  8: "HouseWithdrawn",
+  9: "PauseChanged",
+  10: "PickRevealed",
+  11: "QuickDealRequested",
+  12: "QuickDealt",
+  13: "QuickPredicted",
+  14: "QuickSettled",
+  15: "RoomCancelled",
+  16: "RoomClaimed",
+  17: "RoomCreated",
+  18: "RoomFinished",
+  19: "RoomJoined",
+  20: "RoundAwaitingDraw",
+  21: "RoundCardDrawn",
+  22: "RoundSettled",
+  23: "RoyaleSettingsUpdated",
+  24: "SessionSet",
+  25: "Withdrawn",
+  AdminAdded: 0,
+  AdminRemoved: 1,
+  CardRevealed: 2,
+  CardSetPublished: 3,
+  CardSetStakeUpdated: 4,
+  ConfigUpdated: 5,
+  Deposited: 6,
+  HouseFunded: 7,
+  HouseWithdrawn: 8,
+  PauseChanged: 9,
+  PickRevealed: 10,
+  QuickDealRequested: 11,
+  QuickDealt: 12,
+  QuickPredicted: 13,
+  QuickSettled: 14,
+  RoomCancelled: 15,
+  RoomClaimed: 16,
+  RoomCreated: 17,
+  RoomFinished: 18,
+  RoomJoined: 19,
+  RoundAwaitingDraw: 20,
+  RoundCardDrawn: 21,
+  RoundSettled: 22,
+  RoyaleSettingsUpdated: 23,
+  SessionSet: 24,
+  Withdrawn: 25,
+} as const;
+
+export type BeaglyEvent = (typeof BeaglyEvent)[Exclude<
+  keyof typeof BeaglyEvent,
+  number
+>];
+
+export function identifyBeaglyEvent(
+  event: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
+): BeaglyEvent {
+  const data = "data" in event ? event.data : event;
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([23, 13, 37, 90, 130, 53, 75, 251]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.AdminAdded;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([59, 133, 36, 27, 156, 79, 75, 146]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.AdminRemoved;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([252, 80, 147, 240, 129, 145, 231, 208]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.CardRevealed;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([224, 178, 105, 8, 28, 209, 181, 254]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.CardSetPublished;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([237, 210, 141, 17, 208, 128, 45, 113]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.CardSetStakeUpdated;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([40, 241, 230, 122, 11, 19, 198, 194]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.ConfigUpdated;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([111, 141, 26, 45, 161, 35, 100, 57]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.Deposited;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([153, 127, 126, 162, 239, 83, 35, 120]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.HouseFunded;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([207, 57, 254, 62, 148, 108, 100, 178]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.HouseWithdrawn;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([238, 188, 213, 78, 134, 209, 178, 218]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.PauseChanged;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([24, 4, 252, 59, 78, 49, 254, 111]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.PickRevealed;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([101, 36, 253, 53, 54, 86, 143, 8]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.QuickDealRequested;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([243, 236, 60, 88, 76, 150, 105, 93]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.QuickDealt;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([139, 76, 255, 111, 29, 186, 86, 219]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.QuickPredicted;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([190, 189, 151, 195, 107, 117, 127, 209]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.QuickSettled;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([139, 79, 156, 200, 40, 164, 207, 171]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoomCancelled;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([157, 177, 246, 94, 16, 121, 129, 66]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoomClaimed;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([9, 177, 128, 166, 26, 19, 14, 243]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoomCreated;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([230, 151, 239, 137, 210, 191, 65, 49]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoomFinished;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([72, 221, 8, 87, 75, 143, 178, 49]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoomJoined;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([204, 238, 102, 58, 148, 11, 65, 108]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoundAwaitingDraw;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([159, 122, 106, 112, 12, 151, 44, 134]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoundCardDrawn;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([249, 225, 66, 54, 157, 200, 234, 222]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoundSettled;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([76, 49, 27, 178, 134, 19, 198, 235]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.RoyaleSettingsUpdated;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([217, 40, 191, 250, 153, 135, 184, 144]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.SessionSet;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([20, 89, 223, 198, 194, 124, 219, 13]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyEvent.Withdrawn;
+  }
+  throw new Error(
+    "The provided event could not be identified as a beagly event.",
+  );
+}
+
+export const BeaglyInstruction = {
+  0: "AddAdmin",
+  1: "CancelRoom",
+  2: "ClosePlayerAccount",
+  3: "CloseQuickDeal",
+  4: "CloseRoom",
+  5: "CreatePrivateRoom",
+  6: "Deposit",
+  7: "FundHouse",
+  8: "InitConfig",
+  9: "JoinRoom",
+  10: "PublishCardSet",
+  11: "QuickClaimTimeout",
+  12: "QuickDraw",
+  13: "QuickPredict",
+  14: "QuickRequestDeal",
+  15: "QuickSettle",
+  16: "RemoveAdmin",
+  17: "RevealCard",
+  18: "RevokeSession",
+  19: "RoyaleClaim",
+  20: "RoyaleCommit",
+  21: "RoyaleDraw",
+  22: "RoyaleRevealPick",
+  23: "RoyaleSettleRound",
+  24: "ScheduleRoom",
+  25: "SetCardSetStake",
+  26: "SetPause",
+  27: "SetRelayer",
+  28: "SetRoyaleSettings",
+  29: "SetSession",
+  30: "StartRoom",
+  31: "TransferAuthority",
+  32: "UpdateConfig",
+  33: "Withdraw",
+  34: "WithdrawHouse",
+  AddAdmin: 0,
+  CancelRoom: 1,
+  ClosePlayerAccount: 2,
+  CloseQuickDeal: 3,
+  CloseRoom: 4,
+  CreatePrivateRoom: 5,
+  Deposit: 6,
+  FundHouse: 7,
+  InitConfig: 8,
+  JoinRoom: 9,
+  PublishCardSet: 10,
+  QuickClaimTimeout: 11,
+  QuickDraw: 12,
+  QuickPredict: 13,
+  QuickRequestDeal: 14,
+  QuickSettle: 15,
+  RemoveAdmin: 16,
+  RevealCard: 17,
+  RevokeSession: 18,
+  RoyaleClaim: 19,
+  RoyaleCommit: 20,
+  RoyaleDraw: 21,
+  RoyaleRevealPick: 22,
+  RoyaleSettleRound: 23,
+  ScheduleRoom: 24,
+  SetCardSetStake: 25,
+  SetPause: 26,
+  SetRelayer: 27,
+  SetRoyaleSettings: 28,
+  SetSession: 29,
+  StartRoom: 30,
+  TransferAuthority: 31,
+  UpdateConfig: 32,
+  Withdraw: 33,
+  WithdrawHouse: 34,
+} as const;
+
+export type BeaglyInstruction = (typeof BeaglyInstruction)[Exclude<
+  keyof typeof BeaglyInstruction,
+  number
+>];
 
 export function identifyBeaglyInstruction(
   instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
@@ -49,12 +763,386 @@ export function identifyBeaglyInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
-        new Uint8Array([175, 175, 109, 31, 13, 152, 155, 237]),
+        new Uint8Array([177, 236, 33, 205, 124, 152, 55, 186]),
       ),
       0,
     )
   ) {
-    return BeaglyInstruction.Initialize;
+    return BeaglyInstruction.AddAdmin;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([91, 107, 215, 178, 200, 224, 241, 237]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.CancelRoom;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([244, 181, 162, 146, 184, 133, 216, 95]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.ClosePlayerAccount;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([255, 144, 165, 104, 19, 162, 75, 106]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.CloseQuickDeal;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([152, 197, 88, 192, 98, 197, 51, 211]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.CloseRoom;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([99, 37, 104, 97, 27, 140, 254, 8]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.CreatePrivateRoom;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([242, 35, 198, 137, 82, 225, 242, 182]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.Deposit;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([175, 231, 49, 44, 144, 102, 41, 69]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.FundHouse;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([23, 235, 115, 232, 168, 96, 1, 231]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.InitConfig;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([95, 232, 188, 81, 124, 130, 78, 139]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.JoinRoom;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([37, 22, 237, 186, 92, 179, 158, 77]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.PublishCardSet;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([135, 101, 167, 129, 160, 117, 173, 67]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.QuickClaimTimeout;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([154, 9, 167, 174, 203, 7, 41, 42]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.QuickDraw;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([115, 202, 168, 11, 60, 13, 64, 65]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.QuickPredict;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([217, 90, 36, 32, 101, 182, 31, 200]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.QuickRequestDeal;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([148, 243, 145, 60, 14, 64, 198, 193]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.QuickSettle;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([74, 202, 71, 106, 252, 31, 72, 183]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RemoveAdmin;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([152, 230, 28, 32, 204, 156, 215, 35]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RevealCard;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([86, 92, 198, 120, 144, 2, 7, 194]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RevokeSession;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([49, 177, 201, 80, 46, 214, 199, 127]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RoyaleClaim;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([209, 72, 20, 214, 137, 67, 129, 181]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RoyaleCommit;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([170, 116, 243, 180, 173, 184, 236, 208]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RoyaleDraw;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([124, 249, 122, 96, 18, 113, 27, 222]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RoyaleRevealPick;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([56, 27, 72, 255, 119, 56, 160, 140]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.RoyaleSettleRound;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([236, 236, 224, 11, 234, 177, 184, 52]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.ScheduleRoom;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([118, 120, 141, 151, 94, 228, 22, 210]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.SetCardSetStake;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([63, 32, 154, 2, 56, 103, 79, 45]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.SetPause;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([23, 243, 33, 88, 110, 84, 196, 37]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.SetRelayer;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([87, 70, 249, 69, 205, 251, 139, 45]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.SetRoyaleSettings;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([156, 135, 126, 111, 184, 206, 194, 141]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.SetSession;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([1, 255, 77, 194, 171, 170, 62, 248]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.StartRoom;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([48, 169, 76, 72, 229, 180, 55, 161]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.TransferAuthority;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([29, 158, 252, 191, 10, 83, 219, 99]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.UpdateConfig;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([183, 18, 70, 156, 148, 109, 161, 34]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.Withdraw;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([226, 236, 222, 156, 198, 230, 70, 147]),
+      ),
+      0,
+    )
+  ) {
+    return BeaglyInstruction.WithdrawHouse;
   }
   throw new SolanaError(
     SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION,
@@ -64,19 +1152,361 @@ export function identifyBeaglyInstruction(
 
 export type ParsedBeaglyInstruction<
   TProgram extends string = "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm",
-> = {
-  instructionType: BeaglyInstruction.Initialize;
-} & ParsedInitializeInstruction<TProgram>;
+> =
+  | ({
+      instructionType: typeof BeaglyInstruction.AddAdmin;
+    } & ParsedAddAdminInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.CancelRoom;
+    } & ParsedCancelRoomInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.ClosePlayerAccount;
+    } & ParsedClosePlayerAccountInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.CloseQuickDeal;
+    } & ParsedCloseQuickDealInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.CloseRoom;
+    } & ParsedCloseRoomInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.CreatePrivateRoom;
+    } & ParsedCreatePrivateRoomInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.Deposit;
+    } & ParsedDepositInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.FundHouse;
+    } & ParsedFundHouseInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.InitConfig;
+    } & ParsedInitConfigInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.JoinRoom;
+    } & ParsedJoinRoomInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.PublishCardSet;
+    } & ParsedPublishCardSetInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.QuickClaimTimeout;
+    } & ParsedQuickClaimTimeoutInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.QuickDraw;
+    } & ParsedQuickDrawInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.QuickPredict;
+    } & ParsedQuickPredictInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.QuickRequestDeal;
+    } & ParsedQuickRequestDealInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.QuickSettle;
+    } & ParsedQuickSettleInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RemoveAdmin;
+    } & ParsedRemoveAdminInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RevealCard;
+    } & ParsedRevealCardInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RevokeSession;
+    } & ParsedRevokeSessionInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RoyaleClaim;
+    } & ParsedRoyaleClaimInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RoyaleCommit;
+    } & ParsedRoyaleCommitInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RoyaleDraw;
+    } & ParsedRoyaleDrawInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RoyaleRevealPick;
+    } & ParsedRoyaleRevealPickInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.RoyaleSettleRound;
+    } & ParsedRoyaleSettleRoundInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.ScheduleRoom;
+    } & ParsedScheduleRoomInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.SetCardSetStake;
+    } & ParsedSetCardSetStakeInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.SetPause;
+    } & ParsedSetPauseInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.SetRelayer;
+    } & ParsedSetRelayerInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.SetRoyaleSettings;
+    } & ParsedSetRoyaleSettingsInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.SetSession;
+    } & ParsedSetSessionInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.StartRoom;
+    } & ParsedStartRoomInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.TransferAuthority;
+    } & ParsedTransferAuthorityInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.UpdateConfig;
+    } & ParsedUpdateConfigInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.Withdraw;
+    } & ParsedWithdrawInstruction<TProgram>)
+  | ({
+      instructionType: typeof BeaglyInstruction.WithdrawHouse;
+    } & ParsedWithdrawHouseInstruction<TProgram>);
 
 export function parseBeaglyInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
 ): ParsedBeaglyInstruction<TProgram> {
   const instructionType = identifyBeaglyInstruction(instruction);
   switch (instructionType) {
-    case BeaglyInstruction.Initialize: {
+    case BeaglyInstruction.AddAdmin: {
+      assertIsInstructionWithAccounts(instruction);
       return {
-        instructionType: BeaglyInstruction.Initialize,
-        ...parseInitializeInstruction(instruction),
+        instructionType: BeaglyInstruction.AddAdmin,
+        ...parseAddAdminInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.CancelRoom: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.CancelRoom,
+        ...parseCancelRoomInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.ClosePlayerAccount: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.ClosePlayerAccount,
+        ...parseClosePlayerAccountInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.CloseQuickDeal: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.CloseQuickDeal,
+        ...parseCloseQuickDealInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.CloseRoom: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.CloseRoom,
+        ...parseCloseRoomInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.CreatePrivateRoom: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.CreatePrivateRoom,
+        ...parseCreatePrivateRoomInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.Deposit: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.Deposit,
+        ...parseDepositInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.FundHouse: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.FundHouse,
+        ...parseFundHouseInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.InitConfig: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.InitConfig,
+        ...parseInitConfigInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.JoinRoom: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.JoinRoom,
+        ...parseJoinRoomInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.PublishCardSet: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.PublishCardSet,
+        ...parsePublishCardSetInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.QuickClaimTimeout: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.QuickClaimTimeout,
+        ...parseQuickClaimTimeoutInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.QuickDraw: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.QuickDraw,
+        ...parseQuickDrawInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.QuickPredict: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.QuickPredict,
+        ...parseQuickPredictInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.QuickRequestDeal: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.QuickRequestDeal,
+        ...parseQuickRequestDealInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.QuickSettle: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.QuickSettle,
+        ...parseQuickSettleInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RemoveAdmin: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RemoveAdmin,
+        ...parseRemoveAdminInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RevealCard: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RevealCard,
+        ...parseRevealCardInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RevokeSession: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RevokeSession,
+        ...parseRevokeSessionInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RoyaleClaim: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RoyaleClaim,
+        ...parseRoyaleClaimInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RoyaleCommit: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RoyaleCommit,
+        ...parseRoyaleCommitInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RoyaleDraw: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RoyaleDraw,
+        ...parseRoyaleDrawInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RoyaleRevealPick: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RoyaleRevealPick,
+        ...parseRoyaleRevealPickInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.RoyaleSettleRound: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.RoyaleSettleRound,
+        ...parseRoyaleSettleRoundInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.ScheduleRoom: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.ScheduleRoom,
+        ...parseScheduleRoomInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.SetCardSetStake: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.SetCardSetStake,
+        ...parseSetCardSetStakeInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.SetPause: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.SetPause,
+        ...parseSetPauseInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.SetRelayer: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.SetRelayer,
+        ...parseSetRelayerInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.SetRoyaleSettings: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.SetRoyaleSettings,
+        ...parseSetRoyaleSettingsInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.SetSession: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.SetSession,
+        ...parseSetSessionInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.StartRoom: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.StartRoom,
+        ...parseStartRoomInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.TransferAuthority: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.TransferAuthority,
+        ...parseTransferAuthorityInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.UpdateConfig: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.UpdateConfig,
+        ...parseUpdateConfigInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.Withdraw: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.Withdraw,
+        ...parseWithdrawInstruction(instruction),
+      };
+    }
+    case BeaglyInstruction.WithdrawHouse: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: BeaglyInstruction.WithdrawHouse,
+        ...parseWithdrawHouseInstruction(instruction),
       };
     }
     default:
@@ -88,19 +1518,215 @@ export function parseBeaglyInstruction<TProgram extends string>(
 }
 
 export type BeaglyPlugin = {
+  accounts: BeaglyPluginAccounts;
   instructions: BeaglyPluginInstructions;
+  pdas: BeaglyPluginPdas;
+  identifyAccount: typeof identifyBeaglyAccount;
   identifyInstruction: typeof identifyBeaglyInstruction;
   parseInstruction: typeof parseBeaglyInstruction;
 };
 
-export type BeaglyPluginInstructions = {
-  initialize: (
-    input: InitializeInput,
-    config?: { programAddress?: Address | HasAddress },
-  ) => ReturnType<typeof getInitializeInstruction> & SelfPlanAndSendFunctions;
+export type BeaglyPluginAccounts = {
+  cardSet: ReturnType<typeof getCardSetCodec> &
+    SelfFetchFunctions<CardSetArgs, CardSet>;
+  config: ReturnType<typeof getConfigCodec> &
+    SelfFetchFunctions<ConfigArgs, Config>;
+  houseVault: ReturnType<typeof getHouseVaultCodec> &
+    SelfFetchFunctions<HouseVaultArgs, HouseVault>;
+  playerAccount: ReturnType<typeof getPlayerAccountCodec> &
+    SelfFetchFunctions<PlayerAccountArgs, PlayerAccount>;
+  quickDeal: ReturnType<typeof getQuickDealCodec> &
+    SelfFetchFunctions<QuickDealArgs, QuickDeal>;
+  room: ReturnType<typeof getRoomCodec> & SelfFetchFunctions<RoomArgs, Room>;
+  royaleSettings: ReturnType<typeof getRoyaleSettingsCodec> &
+    SelfFetchFunctions<RoyaleSettingsArgs, RoyaleSettings>;
 };
 
-export type BeaglyPluginRequirements = ClientWithTransactionPlanning &
+export type BeaglyPluginInstructions = {
+  addAdmin: (
+    input: AddAdminAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getAddAdminInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  cancelRoom: (
+    input: CancelRoomInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCancelRoomInstruction> & SelfPlanAndSendFunctions;
+  closePlayerAccount: (
+    input: ClosePlayerAccountAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getClosePlayerAccountInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  closeQuickDeal: (
+    input: CloseQuickDealInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCloseQuickDealInstruction> &
+    SelfPlanAndSendFunctions;
+  closeRoom: (
+    input: CloseRoomInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCloseRoomInstruction> & SelfPlanAndSendFunctions;
+  createPrivateRoom: (
+    input: MakeOptional<CreatePrivateRoomAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCreatePrivateRoomInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  deposit: (
+    input: MakeOptional<DepositAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getDepositInstructionAsync> & SelfPlanAndSendFunctions;
+  fundHouse: (
+    input: FundHouseAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getFundHouseInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  initConfig: (
+    input: InitConfigAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getInitConfigInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  joinRoom: (
+    input: JoinRoomAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getJoinRoomInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  publishCardSet: (
+    input: PublishCardSetAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getPublishCardSetInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  quickClaimTimeout: (
+    input: QuickClaimTimeoutAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getQuickClaimTimeoutInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  quickDraw: (
+    input: QuickDrawInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getQuickDrawInstruction> & SelfPlanAndSendFunctions;
+  quickPredict: (
+    input: QuickPredictAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getQuickPredictInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  quickRequestDeal: (
+    input: MakeOptional<QuickRequestDealAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getQuickRequestDealInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  quickSettle: (
+    input: QuickSettleAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getQuickSettleInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  removeAdmin: (
+    input: RemoveAdminAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRemoveAdminInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  revealCard: (
+    input: RevealCardAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRevealCardInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  revokeSession: (
+    input: RevokeSessionAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRevokeSessionInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  royaleClaim: (
+    input: RoyaleClaimInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRoyaleClaimInstruction> & SelfPlanAndSendFunctions;
+  royaleCommit: (
+    input: RoyaleCommitInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRoyaleCommitInstruction> & SelfPlanAndSendFunctions;
+  royaleDraw: (
+    input: RoyaleDrawInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRoyaleDrawInstruction> & SelfPlanAndSendFunctions;
+  royaleRevealPick: (
+    input: RoyaleRevealPickInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRoyaleRevealPickInstruction> &
+    SelfPlanAndSendFunctions;
+  royaleSettleRound: (
+    input: RoyaleSettleRoundAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRoyaleSettleRoundInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  scheduleRoom: (
+    input: ScheduleRoomAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getScheduleRoomInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setCardSetStake: (
+    input: SetCardSetStakeAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetCardSetStakeInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setPause: (
+    input: SetPauseAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetPauseInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setRelayer: (
+    input: SetRelayerAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetRelayerInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setRoyaleSettings: (
+    input: SetRoyaleSettingsAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetRoyaleSettingsInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  setSession: (
+    input: SetSessionAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSetSessionInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  startRoom: (
+    input: StartRoomInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getStartRoomInstruction> & SelfPlanAndSendFunctions;
+  transferAuthority: (
+    input: TransferAuthorityAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getTransferAuthorityInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  updateConfig: (
+    input: UpdateConfigAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getUpdateConfigInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  withdraw: (
+    input: WithdrawAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getWithdrawInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  withdrawHouse: (
+    input: WithdrawHouseAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getWithdrawHouseInstructionAsync> &
+    SelfPlanAndSendFunctions;
+};
+
+export type BeaglyPluginPdas = {
+  config: typeof findConfigPda;
+  playerAccount: typeof findPlayerAccountPda;
+  royaleSettings: typeof findRoyaleSettingsPda;
+  room: typeof findRoomPda;
+  house: typeof findHousePda;
+  poolToken: typeof findPoolTokenPda;
+  houseToken: typeof findHouseTokenPda;
+};
+
+export type BeaglyPluginRequirements = ClientWithRpc<
+  GetAccountInfoApi & GetMultipleAccountsApi
+> &
+  ClientWithPayer &
+  ClientWithTransactionPlanning &
   ClientWithTransactionSending;
 
 export function beaglyProgram(
@@ -110,20 +1736,353 @@ export function beaglyProgram(
     client: T,
   ): ExtendedClient<T, { beagly: BeaglyPlugin }> => {
     return extendClient(client, {
-      beagly: <BeaglyPlugin>{
+      beagly: {
+        accounts: {
+          cardSet: addSelfFetchFunctions(client, getCardSetCodec()),
+          config: addSelfFetchFunctions(client, getConfigCodec()),
+          houseVault: addSelfFetchFunctions(client, getHouseVaultCodec()),
+          playerAccount: addSelfFetchFunctions(client, getPlayerAccountCodec()),
+          quickDeal: addSelfFetchFunctions(client, getQuickDealCodec()),
+          room: addSelfFetchFunctions(client, getRoomCodec()),
+          royaleSettings: addSelfFetchFunctions(
+            client,
+            getRoyaleSettingsCodec(),
+          ),
+        },
         instructions: {
-          initialize: (_input, instructionConfig) =>
+          addAdmin: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
-              getInitializeInstruction({
+              getAddAdminInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          cancelRoom: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCancelRoomInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          closePlayerAccount: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getClosePlayerAccountInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          closeQuickDeal: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCloseQuickDealInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          closeRoom: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCloseRoomInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          createPrivateRoom: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCreatePrivateRoomInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                {
+                  programAddress:
+                    instructionConfig?.programAddress ?? config.programAddress,
+                },
+              ),
+            ),
+          deposit: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getDepositInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                {
+                  programAddress:
+                    instructionConfig?.programAddress ?? config.programAddress,
+                },
+              ),
+            ),
+          fundHouse: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getFundHouseInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          initConfig: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getInitConfigInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          joinRoom: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getJoinRoomInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          publishCardSet: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getPublishCardSetInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          quickClaimTimeout: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getQuickClaimTimeoutInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          quickDraw: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getQuickDrawInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          quickPredict: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getQuickPredictInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          quickRequestDeal: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getQuickRequestDealInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                {
+                  programAddress:
+                    instructionConfig?.programAddress ?? config.programAddress,
+                },
+              ),
+            ),
+          quickSettle: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getQuickSettleInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          removeAdmin: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRemoveAdminInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          revealCard: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRevealCardInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          revokeSession: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRevokeSessionInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          royaleClaim: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRoyaleClaimInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          royaleCommit: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRoyaleCommitInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          royaleDraw: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRoyaleDrawInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          royaleRevealPick: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRoyaleRevealPickInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          royaleSettleRound: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRoyaleSettleRoundInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          scheduleRoom: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getScheduleRoomInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setCardSetStake: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetCardSetStakeInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setPause: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetPauseInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setRelayer: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetRelayerInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setRoyaleSettings: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetRoyaleSettingsInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          setSession: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSetSessionInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          startRoom: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getStartRoomInstruction(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          transferAuthority: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getTransferAuthorityInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          updateConfig: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getUpdateConfigInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          withdraw: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getWithdrawInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          withdrawHouse: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getWithdrawHouseInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
         },
+        pdas: {
+          config: (pdaConfig) =>
+            findConfigPda({
+              programAddress:
+                pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          playerAccount: (seeds, pdaConfig) =>
+            findPlayerAccountPda(seeds, {
+              programAddress:
+                pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          royaleSettings: (pdaConfig) =>
+            findRoyaleSettingsPda({
+              programAddress:
+                pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          room: (seeds, pdaConfig) =>
+            findRoomPda(seeds, {
+              programAddress:
+                pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          house: (pdaConfig) =>
+            findHousePda({
+              programAddress:
+                pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          poolToken: (pdaConfig) =>
+            findPoolTokenPda({
+              programAddress:
+                pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          houseToken: (pdaConfig) =>
+            findHouseTokenPda({
+              programAddress:
+                pdaConfig?.programAddress ?? config.programAddress,
+            }),
+        },
+        identifyAccount: identifyBeaglyAccount,
         identifyInstruction: identifyBeaglyInstruction,
         parseInstruction: parseBeaglyInstruction,
-      },
+      } as BeaglyPlugin,
     });
   };
 }
+
+type MakeOptional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;

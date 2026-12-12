@@ -194,3 +194,33 @@ cukup, karena kode akan terlihat di transaksi `join` pertama.
 2. **Stok kartu** untuk Quick (§4).
 3. **Edukasi tetap di setiap mode.** Reveal dan kartu pelajaran muncul setelah setiap prediksi, di Practice, Quick,
    maupun Battle Royale.
+
+## 7. Detail implementasi program (contract/, 12 Des 2026)
+
+Hal yang diperjelas saat program dibuat. Kode: `contract/programs/beagly`, catatan teknis: `contract/CLAUDE.md`.
+
+- **Encoding hasil: 0 = RUN, 1 = RUG**, mengikuti `packages/shared/src/hash.ts` yang sudah ada. Catatan di
+  `docs/research/solana-design.md` §3.2 menulis sebaliknya; yang berlaku adalah kode.
+- **Undian dua langkah.** `quick_request_deal` / `start_room` mencatat `seed_slot = slot + 1`. Setelah slot itu lewat,
+  siapa pun memanggil `quick_draw` / `royale_draw`, yang memakai hash slot pertama `>= seed_slot` di SlotHashes,
+  `draw_id` dari `CardSet.draw_nonce`, dan Merkle root. Kartu dipilih dengan probing maju pada bitmap `used`. Jadi
+  pemain maupun relayer tidak bisa memilih kartu, dan undian bisa dihitung ulang dari data publik.
+- **Quick, stake tetap per kartu.** `CardSet.stake` diisi admin saat publish dan bisa diubah dengan
+  `set_card_set_stake`. Nilainya disalin ke `QuickDeal.stake` saat deal diminta, jadi perubahan hanya berlaku untuk deal
+  berikutnya. `quick_predict(card_index, side)` tidak menerima jumlah. `quick_min_stake` dihapus dari `Config`.
+- **Quick, deal bertahap dan skip.** `quick_request_deal(count)` mengundi 1–5 kartu, jadi app bisa deal sambil pemain
+  scroll. Deal kedaluwarsa setelah `quick_deal_ttl_secs` (60 detik–24 jam, diatur admin). Kartu yang tidak diprediksi
+  sebelum itu dilewati untuk selamanya: tetap `used`, tidak punya `claim_timeout`, dan tidak memindahkan uang.
+- **Quick, tidak ada bocoran.** `quick_settle` hanya menerima kartu yang sudah diprediksi, jadi hasil kartu Quick tidak
+  pernah terbuka sebelum ada yang memasang prediksi. `reserved` hanya mencatat bagian untung (stake sudah ada di pool).
+  `claim_timeout` membayar prediksi seolah benar.
+- **Battle Royale, `RoomPick` dilebur ke `Room`.** Commit disimpan di `Room.commits[16]` dengan bitmap
+  `committed`/`revealed`, jadi tidak ada akun per pemain per putaran yang harus dibuat dan ditutup. Commitment =
+  `picks_hash(room.draw_id, PlayerAccount, side, salt)`.
+- **Battle Royale, uang.** Entry dipotong dari saldo internal. Fee `f` masuk vault house saat room selesai, termasuk
+  sisa pembulatan pembagian. Tidak commit atau tidak reveal sebelum deadline dihitung salah; semua salah = putaran batal.
+  Pemenang mengambil bagiannya dengan `royale_claim`; room ditutup dengan `close_room` dan rent kembali ke pembayarnya.
+- **Room privat** dibuat pemain lewat `create_private_room` (ditandatangani session key, rent dibayar relayer).
+  `join_room` ke room privat wajib ikut ditandatangani relayer, yang mengecek kode room di backend.
+- **Token hanya berpindah** saat deposit, withdraw, settle Quick (pool ↔ house), dan fee Battle Royale. Prediksi dan
+  entry hanya mengubah `PlayerAccount.balance`.

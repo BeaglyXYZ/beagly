@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cardMetaHash, drawRand, drawSeed, leafHash, picksHash, rootFromProof } from "./hash.ts";
+import {
+  cardMetaHash,
+  depthFor,
+  drawRand,
+  drawSeed,
+  leafHash,
+  merkleTree,
+  picksHash,
+  rootFromProof,
+} from "./hash.ts";
 
 // Golden vectors, identical to the Rust side (docs/research/solana-design.md §3.2).
 const fill = (v: number) => new Uint8Array(32).fill(v);
@@ -22,4 +31,18 @@ test("hash scheme v1 matches the program's golden vectors", () => {
     hex(rootFromProof(leaf, 5, [fill(7), fill(8)])),
     "ced6e23455b3aeba43252072fa65c4a7542fc03257f8e0d38dbfcfbe2f2893fc",
   );
+});
+
+// Same vector as `merkle_tree_golden_vector` in contract/programs/beagly/tests/card_set.rs.
+test("merkleTree pads with zero leaves and matches the program's tree vector", () => {
+  const leaves = [0, 1, 2].map((i) => leafHash(7, i, (i % 2) as 0 | 1, fill(1), fill(4)));
+  const tree = merkleTree(leaves, 2);
+  assert.equal(hex(tree.root), "ed0a5798260298b8788226c9bf565c9f831be57b83dc611389277689b25666e6");
+  leaves.forEach((leaf, i) => {
+    assert.equal(hex(rootFromProof(leaf, i, tree.proof(i))), hex(tree.root));
+  });
+  assert.equal(depthFor(1), 0);
+  assert.equal(depthFor(3), 2);
+  assert.equal(depthFor(16384), 14);
+  assert.equal(depthFor(16385), 15);
 });

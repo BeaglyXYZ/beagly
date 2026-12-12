@@ -6,7 +6,11 @@
  * @see https://github.com/codama-idl/codama
  */
 
-export * from "./constants";
-export * from "./errors";
-export * from "./instructions";
-export * from "./programs";
+export * from "./accounts/index.ts";
+export * from "./constants/index.ts";
+export * from "./errors/index.ts";
+export * from "./events/index.ts";
+export * from "./instructions/index.ts";
+export * from "./pdas/index.ts";
+export * from "./programs/index.ts";
+export * from "./types/index.ts";
