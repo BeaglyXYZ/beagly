@@ -2,6 +2,7 @@ import {
   appendTransactionMessageInstructions,
   createTransactionMessage,
   getBase64EncodedWireTransaction,
+  getCompiledTransactionMessageDecoder,
   getSignatureFromTransaction,
   type Instruction,
   type KeyPairSigner,
@@ -76,13 +77,31 @@ export function createSender(deps: SenderDeps) {
       );
   }
 
+  const blockhashOf = (tx: Transaction) =>
+    getCompiledTransactionMessageDecoder().decode(tx.messageBytes).lifetimeToken;
+
+  async function expired(tx: Transaction, label: string) {
+    return rpc
+      .isBlockhashValid(blockhashOf(tx) as Parameters<typeof rpc.isBlockhashValid>[0], {
+        commitment: "confirmed",
+      })
+      .send()
+      .then((r) => !r.value)
+      .catch((e: unknown) => {
+        log(`${label}: blockhash check retry: ${(e as Error).message}`);
+        return false;
+      });
+  }
+
   async function confirm(tx: Transaction, label: string): Promise<Signature> {
     await simulate(tx);
     const wire = wireOf(tx);
     const signature = signatureOf(tx);
-    const deadline = Date.now() + deps.confirmTimeoutMs;
+    const started = Date.now();
+    const deadline = started + deps.confirmTimeoutMs;
+    const hardStop = deadline + 300_000;
     let sentAt = 0;
-    while (Date.now() < deadline) {
+    for (;;) {
       if (Date.now() - sentAt > 4_000) {
         sentAt = Date.now();
         await rpc
@@ -103,8 +122,16 @@ export function createSender(deps: SenderDeps) {
         throw new RelayError(422, "simulation_failed", `The transaction failed: ${json(s.err)}.`);
       if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized"))
         return signature;
+      if (Date.now() >= deadline && ((await expired(tx, label)) || Date.now() >= hardStop)) {
+        const last = await rpc
+          .getSignatureStatuses([signature], { searchTransactionHistory: true })
+          .send()
+          .then((r) => r.value[0])
+          .catch(() => null);
+        if (last && !last.err && last.confirmationStatus !== "processed") return signature;
+        throw new RelayError(502, "send_failed", `The ${label} transaction did not land in time.`);
+      }
     }
-    throw new RelayError(502, "send_failed", `The ${label} transaction did not land in time.`);
   }
 
   async function signOwn(
