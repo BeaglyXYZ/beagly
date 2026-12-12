@@ -103,4 +103,11 @@ pub mod beagly {
     pub fn close_player_account(ctx: Context<ClosePlayerAccount>) -> Result<()> {
         close_player_account_handler(ctx)
     }
+
+    // ---- Quick ----
+
+    /// Admin moves tokens into the house vault.
+    pub fn fund_house(ctx: Context<FundHouse>, amount: u64) -> Result<()> {
+        fund_house_handler(ctx, amount)
+    }
 }
