@@ -2,6 +2,7 @@
 // Settings come from src/env.ts (backend/.env, or BEAGLY_ENV_FILE=/path/to/.env).
 import { env } from "../env.ts";
 import { buildCards } from "./build.ts";
+import { collect } from "./collect.ts";
 import { type Ctx, createCtx } from "./context.ts";
 import { openDb, type Sql } from "./db.ts";
 import { discover } from "./discover.ts";
@@ -44,6 +45,15 @@ const commands: Record<string, Command> = {
       windowHours: Number(flags["window-hours"] ?? 6),
       page: Number(flags.page ?? 1),
       ...(flags.weeks ? { weeks: flags.weeks.split(",") } : {}),
+    });
+  },
+  // --target 1000 [--max-rounds 12] [--no-enrich]: the whole collection, resumable
+  collect: async ({ flags, ctx }) => {
+    await collect(await ctx(), {
+      target: Number(flags.target ?? 1000),
+      maxRounds: Number(flags["max-rounds"] ?? 12),
+      enrich: flags["no-enrich"] !== "true",
+      ...(flags.seed ? { seed: flags.seed } : {}),
     });
   },
   // No API calls: recompute every card and outcome from stored data.

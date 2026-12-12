@@ -16,7 +16,8 @@
     "data:screen": "node --env-file-if-exists=.env src/data/cli.ts screen",
     "data:build": "node --env-file-if-exists=.env src/data/cli.ts build",
     "data:trades": "node --env-file-if-exists=.env src/data/cli.ts trades",
-    "data:liquidity": "node --env-file-if-exists=.env src/data/cli.ts liquidity"
+    "data:liquidity": "node --env-file-if-exists=.env src/data/cli.ts liquidity",
+    "data:collect": "node --env-file-if-exists=.env src/data/cli.ts collect"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",
