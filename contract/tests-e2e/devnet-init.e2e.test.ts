@@ -511,7 +511,6 @@ describe("devnet-init on a surfnet", () => {
       return m.data.mintAuthority.__option === "Some" ? m.data.mintAuthority.value : null;
     };
     assert.equal(await authorityOf(), authority.signer.address);
-    await assert.rejects(ops.setMintAuthority(authority.signer.address), /already the authority/);
 
     const moved = await ops.setMintAuthority(faucet.signer.address);
     assert.ok(moved.tx);
@@ -586,6 +585,59 @@ describe("devnet-init on a surfnet", () => {
     const s = await ops.status();
     assert.equal(s.config?.authority, authority.signer.address);
     assert.equal(s.mint?.mintAuthority, faucet.signer.address);
+
+    // Rotation to a key generated on the backend server: only BEAGLY_MINTER (the current faucet
+    // key) can sign it; without it the script refuses.
+    const server = await keypair();
+    await assert.rejects(ops.setMintAuthority(server.signer.address), /BEAGLY_MINTER \(not set\)/);
+    const rotated = await withMinter.setMintAuthority(server.signer.address);
+    assert.ok(rotated.tx);
+    assert.equal(await authorityOf(), server.signer.address);
+    assert.equal((await withMinter.setMintAuthority(server.signer.address)).tx, null);
+    await assert.rejects(withMinter.setMintAuthority(other.signer.address), /refusing/);
+    // The old faucet key can no longer mint; the server key can.
+    await assert.rejects(
+      env.send(
+        [
+          getMintToInstruction({
+            mint,
+            token: playerAta,
+            mintAuthority: faucet.signer,
+            amount: 1n,
+          }),
+        ],
+        authority.signer,
+      ),
+    );
+    await env.send(
+      [getMintToInstruction({ mint, token: playerAta, mintAuthority: server.signer, amount: 1n })],
+      authority.signer,
+    );
+    assert.equal((await fetchToken(env.rpc, playerAta)).data.amount, 100n * TUSDC + 1n);
+  });
+
+  test("set-relayer points Config.relayer at a new key, once; only the Config authority can", async () => {
+    const configPda = (await findConfigPda())[0];
+    const before = (await fetchConfig(env.rpc, configPda)).data;
+    const next = await keypair();
+    const moved = await ops.setRelayer(next.signer.address);
+    assert.ok(moved.tx);
+    const after = (await fetchConfig(env.rpc, configPda)).data;
+    assert.equal(after.relayer, next.signer.address);
+    assert.equal(after.authority, before.authority);
+    assert.equal(after.mint, before.mint);
+    assert.equal((await ops.setRelayer(next.signer.address)).tx, null);
+    // A key that is not the Config authority is refused before anything is sent.
+    const stranger = await keypair();
+    const asStranger = createDevnetInit(
+      { rpcUrl: env.surfnet.rpcUrl, wsUrl: env.surfnet.wsUrl, statePath, rpcIntervalMs: 0 },
+      { deployer: deployer.signer, authority: stranger.signer, relayer: next.signer.address },
+    );
+    await assert.rejects(asStranger.setRelayer(stranger.signer.address), /refusing/);
+    assert.equal((await fetchConfig(env.rpc, configPda)).data.relayer, next.signer.address);
+    // Put the original relayer back so later runs of this suite start from the same state.
+    await ops.setRelayer(before.relayer);
+    assert.equal((await fetchConfig(env.rpc, configPda)).data.relayer, before.relayer);
   });
 });
 

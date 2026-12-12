@@ -218,7 +218,8 @@ the authority key pays the rent of the Royale settings and of each card set.
 | `init` | one tx: `init_config` (signed by the upgrade authority) + `add_admin(authority)` + `transfer_authority(authority)`; then `set_royale_settings` signed by the authority | Config / RoyaleSettings exist (differences are reported, never overwritten) |
 | `fund-house <tUSDC>` | **target** balance of the house token account: mints the shortfall to the authority (minus what it already holds) and `fund_house`s it, in one tx | the house already holds ≥ the target |
 | `publish-set <id> [--stake <tUSDC>]` | reads the set from Postgres (`DATABASE_URL`, schema `BEAGLY_DB_SCHEMA`, default `dataset`) in a read-only transaction, recomputes every leaf hash, the root and every stored proof, then `publish_card_set`. Refuses a set whose rule is not R6v1 unless `--any-rule` (a root is permanent for its set id) | the CardSet exists with the same root, size, depth, kind, p_rug and rule (different values = error) |
-| `set-mint-authority <address>` | SPL `SetAuthority(MintTokens)` on tUSDC from the authority key to `<address>` (the backend faucet key, #57). Config is untouched. Afterwards `fund-house` mints with `BEAGLY_MINTER` (default `~/.config/beagly/faucet.json` when present) | the mint authority already is `<address>` (any other current authority is refused) |
+| `set-mint-authority <address>` | SPL `SetAuthority(MintTokens)` on tUSDC to `<address>`, signed by whichever key holds it now: the authority key (first hand-over to the faucet key, #57) or `BEAGLY_MINTER` (default `~/.config/beagly/faucet.json` when present; rotating the faucet key, e.g. to a key generated on the backend server). Config is untouched. Afterwards `fund-house` mints with `BEAGLY_MINTER` | the mint authority already is `<address>` (a current authority held by neither key is refused) |
+| `set-relayer <address>` | `set_relayer` signed by the Config authority: Config.relayer = `<address>` (the backend server's own relayer key; its private key never leaves the server). Only private rooms check it onchain | Config.relayer already is `<address>` |
 | `status` | JSON: upgrade authority, key balances, mint, Config, Royale settings, house balance and counters, every CardSet (getProgramAccounts) with its recorded tx | |
 
 Defaults (all changeable later with `update_config`, `set_royale_settings`, `set_card_set_stake`):
@@ -325,7 +326,7 @@ Rules for every future program version (the e2e upgrade test is the template for
   (`withdraw` logs `beagly:upgrade-probe`); `test:e2e` builds it before the normal build. Its
   deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
   program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes),
-  plus 13 in `devnet-init.e2e.test.ts` and 8 in `devnet-smoke.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
+  plus 15 in `devnet-init.e2e.test.ts` and 8 in `devnet-smoke.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
   `postgres://beagly:beagly@localhost:54329/beagly`) for their throwaway schemas.
 
 Compute units measured on 12 Dec 2026, after the version / reserved fields (LiteSVM / surfnet):
