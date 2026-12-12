@@ -169,3 +169,33 @@ fn publish_rejects_bad_parameters() {
         .is_err());
     assert_eq!(env.card_set(7).p_rug_bps, 5_000);
 }
+
+#[test]
+fn admin_changes_quick_stake() {
+    let mut env = Env::new();
+    let quick = TestSet::with_rugs(1, 10, 5, 4);
+    env.publish(&quick, CardSetKind::Quick);
+    let admin = env.new_wallet();
+    env.add_admin(&admin.pubkey());
+    let i = env.set_stake_ix(&admin.pubkey(), 1, 3 * USDC);
+    let m = ok(env.send(&[i], &admin, &[]));
+    assert_eq!(env.card_set(1).stake, 3 * USDC);
+    let ev: Vec<beagly::CardSetStakeUpdated> = events(&m.logs);
+    assert_eq!((ev[0].set_id, ev[0].stake), (1, 3 * USDC));
+}
+
+#[test]
+fn set_stake_rejects_non_admin_zero_and_other_kinds() {
+    let mut env = Env::new();
+    env.publish(&TestSet::with_rugs(1, 10, 5, 4), CardSetKind::Quick);
+    env.publish(&TestSet::with_rugs(2, 10, 5, 4), CardSetKind::Royale);
+    let auth = env.authority.insecure_clone();
+    let mallory = env.new_wallet();
+    let i = env.set_stake_ix(&mallory.pubkey(), 1, USDC);
+    assert_beagly_err(env.send(&[i], &mallory, &[]), BeaglyError::Unauthorized);
+    let i = env.set_stake_ix(&auth.pubkey(), 1, 0);
+    assert_beagly_err(env.send(&[i], &auth, &[]), BeaglyError::InvalidParams);
+    let i = env.set_stake_ix(&auth.pubkey(), 2, USDC);
+    assert_beagly_err(env.send(&[i], &auth, &[]), BeaglyError::WrongCardSetKind);
+    assert_eq!(env.card_set(1).stake, QUICK_STAKE);
+}
