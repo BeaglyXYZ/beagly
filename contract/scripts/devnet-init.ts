@@ -45,6 +45,7 @@ import {
   getFundHouseInstructionAsync,
   getInitConfigInstructionAsync,
   getPublishCardSetInstructionAsync,
+  getSetRelayerInstructionAsync,
   getSetRoyaleSettingsInstructionAsync,
   getTransferAuthorityInstructionAsync,
   type RoyaleParamsArgs,
@@ -608,20 +609,26 @@ export function createDevnetInit(opts: Options, keys: Keys) {
    * authority moves; the freeze authority (none) and Config are untouched. Re-running with the same
    * address is a no-op; any other current authority is refused.
    */
+  /**
+   * SPL SetAuthority(MintTokens) on tUSDC to `to`. Signed by whichever key holds it now: the
+   * authority key (first hand-over) or `keys.minter` (`BEAGLY_MINTER`, rotating the faucet key, e.g.
+   * to a key generated on the backend server). Any other current authority is refused.
+   */
   async function setMintAuthority(to: Address) {
     const mint_ = await mintAddress();
     log(`set-mint-authority: tUSDC ${mint_} mint authority -> ${to}`);
-    if (to === keys.authority.address)
-      throw new Error("the new mint authority is already the authority key; nothing to hand over");
     const current = async () => {
       const m = await checkMint(mint_);
       if (!m) throw new Error(`mint ${mint_} does not exist`);
       return m.data.mintAuthority.__option === "Some" ? m.data.mintAuthority.value : null;
     };
     const now = await current();
-    if (now !== to && now !== keys.authority.address)
+    const holders = [keys.authority, ...(keys.minter ? [keys.minter] : [])];
+    const owner = holders.find((k) => k.address === now);
+    if (now !== to && !owner)
       throw new Error(
-        `mint authority is ${now ?? "none"}, not the authority key ${keys.authority.address}; refusing`,
+        `mint authority is ${now ?? "none"}, held by neither the authority key ${keys.authority.address}` +
+          ` nor BEAGLY_MINTER${keys.minter ? ` ${keys.minter.address}` : " (not set)"}; refusing`,
       );
     const tx = await step(
       "set tUSDC mint authority",
@@ -629,7 +636,7 @@ export function createDevnetInit(opts: Options, keys: Keys) {
       async () => [
         getSetAuthorityInstruction({
           owned: mint_,
-          owner: keys.authority,
+          owner: owner as KeyPairSigner,
           authorityType: AuthorityType.MintTokens,
           newAuthority: to,
         }),
@@ -640,6 +647,28 @@ export function createDevnetInit(opts: Options, keys: Keys) {
     });
     log(`  tUSDC mint authority ${await current()}`);
     return { tx, mintAuthority: to };
+  }
+
+  /** `set_relayer`: Config.relayer -> `to`, signed by the Config authority. */
+  async function setRelayer(to: Address) {
+    log(`set-relayer: Config.relayer -> ${to}`);
+    const c = await config();
+    if (!c.exists) throw new Error("Config not initialized; run `init` first");
+    if (c.data.authority !== keys.authority.address)
+      throw new Error(
+        `Config.authority is ${c.data.authority}, not the authority key ${keys.authority.address}; refusing`,
+      );
+    const tx = await step(
+      "set_relayer",
+      async () => {
+        const now = await config();
+        return now.exists && now.data.relayer === to;
+      },
+      async () => [await getSetRelayerInstructionAsync({ authority: keys.authority, relayer: to })],
+    );
+    const after = await config();
+    log(`  Config.relayer ${after.exists ? after.data.relayer : "?"}`);
+    return { tx, relayer: to };
   }
 
   async function fundHouse(target: bigint) {
@@ -977,6 +1006,7 @@ export function createDevnetInit(opts: Options, keys: Keys) {
     init,
     fundHouse,
     setMintAuthority,
+    setRelayer,
     publishSet,
     status,
     readSet,
@@ -1018,7 +1048,7 @@ export const loadSigner = async (path: string) =>
 async function cli(argv: string[]) {
   const [cmd, ...rest] = argv;
   const usage =
-    "usage: node scripts/devnet-init.ts mint | init | fund-house <tUSDC> | publish-set <set_id> [--stake <tUSDC>] [--any-rule] | set-mint-authority <address> | status";
+    "usage: node scripts/devnet-init.ts mint | init | fund-house <tUSDC> | publish-set <set_id> [--stake <tUSDC>] [--any-rule] | set-mint-authority <address> | set-relayer <address> | status";
   if (!cmd) throw new Error(usage);
   const env = process.env;
   const rpcUrl = env.BEAGLY_RPC ?? "https://api.devnet.solana.com";
@@ -1068,6 +1098,11 @@ async function cli(argv: string[]) {
     case "set-mint-authority": {
       if (!rest[0]) throw new Error(usage);
       await ops.setMintAuthority(address(rest[0]));
+      break;
+    }
+    case "set-relayer": {
+      if (!rest[0]) throw new Error(usage);
+      await ops.setRelayer(address(rest[0]));
       break;
     }
     case "status": {
