@@ -2,9 +2,10 @@
 //
 // The card of day D is a pure function of public data: the published Practice set's Merkle root,
 // its leaf count and its publish time. The challenge starts the UTC day after the set was
-// published, and day k of the challenge plays leaf `order[k % leafCount]`, where `order` sorts
-// the leaf indices by sha256("beagly:daily:v1" || root || u32 LE index). Once the root is on
-// Solana, the operator cannot choose which card plays on which day.
+// published, and day k of the challenge plays leaf `order[k]`, where `order` sorts the leaf
+// indices by sha256("beagly:daily:v1" || root || u32 LE index). Once the root is on Solana, the
+// operator cannot choose which card plays on which day. A set plays each card once: after
+// `leafCount` days it is exhausted, because a replayed card's answer is already public.
 import { createHash } from "node:crypto";
 import type { CardFeatures } from "../data/features.ts";
 
@@ -121,14 +122,21 @@ export interface DailyPick {
   leafIndex: number;
 }
 
-/** The card of `day`, or null before the challenge starts. */
+/** Last day of the challenge: day `leafCount - 1`, after which every card has been played. */
+export const challengeEnd = (s: PracticeSet) => addDays(challengeStart(s), s.leafCount - 1);
+
+/**
+ * The card of `day`, or null before the challenge starts and after the set is exhausted. Never
+ * wraps around: day k + leafCount replaying the card of day k would replay a revealed answer.
+ */
 export function dailyPick(s: PracticeSet, day: string): DailyPick | null {
   const start = dayStart(challengeStart(s));
   const at = dayStart(day);
   if (start === null || at === null || at < start || s.leafCount < 1) return null;
   const k = Math.round((at - start) / DAY_MS);
+  if (k >= s.leafCount) return null;
   const order = dailyOrder(s.root, s.leafCount);
-  return { day, number: k + 1, leafIndex: order[k % s.leafCount] as number };
+  return { day, number: k + 1, leafIndex: order[k] as number };
 }
 
 /** Disguise shown instead of the name: "Token #4821", stable for a day and set. */

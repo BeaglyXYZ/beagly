@@ -351,11 +351,22 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
   by the player, fee payer = player, no other instruction: no token moves, only the devnet fee.
   A memo timestamps the pick on Solana before the reveal; a v2.4 signed message would not. Legacy
   format because the spec has clients deserialize web3.js `Transaction`. The blockhash comes from
-  `SOLANA_RPC_URL`, shared for 10 s.
+  `SOLANA_RPC_URL`, shared for 10 s. **Picks close at 23:58 UTC** (`PICK_CUTOFF_MS`): a tx built at
+  23:59 stays valid ~60-90 s and could be signed after the reveal with the answer known. Anything
+  that scores memos must still check the block time is before 00:00 UTC of the next day.
 - **Card of the day**: the challenge starts the UTC day after the set's devnet `published_at`; day k
-  plays `order[k % leafCount]`, `order` = leaf indices sorted by `sha256("beagly:daily:v1" ‖ root ‖ u32 LE i)`.
+  plays `order[k]`, `order` = leaf indices sorted by `sha256("beagly:daily:v1" ‖ root ‖ u32 LE i)`.
+  **No wrap-around**: after `leafCount` days (set 4: 100) the set is exhausted and the Blink says so;
+  replaying day k's card on day k + leafCount would replay an answer that is already public. Publish
+  a new Practice set before then.
   Root and publish time are onchain, so the operator cannot pick the card after the fact. Limit: the
   operator builds the set, so leaf order could be ground before publishing; Practice has no stake.
+- **Hardening**: POST bodies over 4 KiB get 413; uncached PNG renders (~0.2 s of blocking WASM each)
+  are limited to 30 per minute (503 + `Retry-After`), cached ones are free; the SVG carries
+  `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`. Set `PUBLIC_API_URL` in
+  every deploy: without it links come from the `Host` header and JSON responses are only
+  `private`-cacheable. `CardSet` reads share one in-flight call and serve the last good value for
+  10 min when a refresh fails (devnet 429). Load test: `pnpm --filter @beagly/backend load:daily`.
 - **No leaks**: nothing before the reveal reads `DailySource.reveal`; the card passes
   `assertNoLeak` again; tests scan every pre-reveal response (JSON, SVG, PNG bytes, decoded tx) for
   identity, proof, launch date and today's values, and check the output is the same whatever the answer.

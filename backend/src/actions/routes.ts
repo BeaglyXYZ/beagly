@@ -15,12 +15,14 @@ import { ATTRIBUTION, addressBytes, cardMetaHash, leafHash, rootFromProof } from
 import { type Address, isAddress } from "@solana/kit";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { assertNoLeak } from "../data/features.ts";
 import { cardFacts, ruleText, venueName } from "./card-text.ts";
 import { cardSvg, escapeXml, type Layout, svgToPng } from "./image.ts";
 import type { BlockhashSource } from "./onchain.ts";
 import {
   addDays,
+  challengeEnd,
   challengeStart,
   DAY_MS,
   type DailyPick,
@@ -54,17 +56,27 @@ export interface ActionsDeps {
   /** The game (frontend/app). Daily page: `${appUrl}/daily?day=YYYY-MM-DD`. */
   appUrl: string;
   now?: () => number;
+  /** Uncached PNG renders allowed per minute (each blocks the event loop ~0.2 s). Default 30. */
+  rendersPerMinute?: number;
 }
 
 const ATTRIBUTION_LINE = `${ATTRIBUTION.onchain.text}. ${ATTRIBUTION.api.text}.`;
 const EXPLORER = "https://explorer.solana.com";
+/** Action POST bodies are `{ "account": "<base58>" }`; anything larger is refused unread. */
+const MAX_BODY_BYTES = 4096;
+/**
+ * Picks close this long before the reveal. A pick tx carries a blockhash valid for about 60-90 s
+ * (and up to 10 s old from the shared cache): built at 23:59:30, it could be signed after 00:00
+ * with the answer in hand and its memo would still name day D.
+ */
+export const PICK_CUTOFF_MS = 2 * 60_000;
 
 /** The app page the Blink links to; frontend/app (Izhar) owns it. */
 export const appDailyUrl = (appUrl: string, day: string) =>
   `${appUrl.replace(/\/$/, "")}/daily?day=${day}`;
 
 class ActionFail extends Error {
-  readonly status: 400 | 403 | 404 | 409 | 500 | 503;
+  readonly status: 400 | 403 | 404 | 409 | 413 | 500 | 503;
   constructor(status: ActionFail["status"], message: string) {
     super(message);
     this.status = status;
@@ -90,6 +102,15 @@ export function actionsApp(deps: ActionsDeps): Hono {
     });
   }
 
+  // Before any handler reads the body (after the CORS middleware, so a 413 keeps its headers).
+  app.post(
+    "/api/actions/*",
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) => fail(c, 413, "Request body is too large."),
+    }),
+  );
+
   app.onError((err, c) => {
     if (err instanceof ActionFail) return fail(c, err.status, err.message);
     console.error("actions:", err instanceof Error ? err.message : err);
@@ -97,8 +118,30 @@ export function actionsApp(deps: ActionsDeps): Hono {
   });
 
   const base = (c: Context) => (deps.publicUrl ?? new URL(c.req.url).origin).replace(/\/$/, "");
+  /**
+   * Cache-Control for a response whose links come from `base(c)`. Without PUBLIC_API_URL the base
+   * is the request's Host header, so a shared cache must not keep it: a request with
+   * `Host: evil.example` would otherwise poison the icon and links for everyone.
+   */
+  const linkCache = (c: Context, seconds: number) =>
+    c.header(
+      "Cache-Control",
+      deps.publicUrl ? `public, max-age=${seconds}` : `private, max-age=${seconds}`,
+    );
   const today = () => dayOf(now());
   const closed = (day: string) => (dayStart(day) as number) + DAY_MS <= now();
+  const picksClosed = (day: string) => (dayStart(day) as number) + DAY_MS - PICK_CUTOFF_MS <= now();
+
+  // Fixed-window limit on uncached PNG renders, shared by every request.
+  const rendersPerMinute = deps.rendersPerMinute ?? 30;
+  let renderWindow = { start: 0, used: 0 };
+  const canRender = () => {
+    const t = now();
+    if (t - renderWindow.start >= 60_000) renderWindow = { start: t, used: 0 };
+    if (renderWindow.used >= rendersPerMinute) return false;
+    renderWindow.used++;
+    return true;
+  };
 
   /** The published set, checked against devnet when a reader is configured. */
   async function ready(): Promise<Ready | null> {
@@ -148,8 +191,15 @@ export function actionsApp(deps: ActionsDeps): Hono {
     const day = today();
     const r = await ready();
     const pick = r && dailyPick(r.set, day);
-    if (!r || !pick) {
-      c.header("Cache-Control", "public, max-age=60");
+    if (!r || !pick || picksClosed(day)) {
+      linkCache(c, 60);
+      const message = !r
+        ? "No Daily Challenge is published yet."
+        : pick
+          ? `Picks for today closed at 23:58 UTC. The answer opens at 00:00 UTC.`
+          : day < challengeStart(r.set)
+            ? `The first Daily Challenge opens ${challengeStart(r.set)} 00:00 UTC.`
+            : `Every card in this set has been played; the last Daily Challenge was ${challengeEnd(r.set)}.`;
       return c.json({
         type: "action",
         icon: imageUrl(c, day),
@@ -158,11 +208,7 @@ export function actionsApp(deps: ActionsDeps): Hono {
           "No Daily Challenge is open right now. Beagly is a free RUG/RUN prediction game on real Solana tokens.",
         label: "No challenge today",
         disabled: true,
-        error: {
-          message: r
-            ? `The first Daily Challenge opens ${challengeStart(r.set)} 00:00 UTC.`
-            : "No Daily Challenge is published yet.",
-        },
+        error: { message },
       } satisfies Action);
     }
     const card = await safeCard(r, pick);
@@ -171,7 +217,7 @@ export function actionsApp(deps: ActionsDeps): Hono {
       .map((x) => `${x.label}: ${x.value}`)
       .join(" · ");
     const href = (side: Side) => `/api/actions/daily?side=${side}&day=${day}`;
-    c.header("Cache-Control", "public, max-age=60");
+    linkCache(c, 60);
     return c.json({
       type: "action",
       icon: imageUrl(c, day),
@@ -210,10 +256,20 @@ export function actionsApp(deps: ActionsDeps): Hono {
     if (!account || !isAddress(account))
       throw new ActionFail(400, "account must be a base58 Solana address.");
     const day = parseDay(c.req.query("day"), today());
+    if (day > today())
+      throw new ActionFail(
+        409,
+        `The Daily Challenge for ${day} has not opened yet. It opens at 00:00 UTC on ${day}.`,
+      );
     if (day !== today())
       throw new ActionFail(
         409,
         "This Daily Challenge has closed. Open the Blink again for today's card.",
+      );
+    if (picksClosed(day))
+      throw new ActionFail(
+        409,
+        `Picks for ${day} closed at 23:58 UTC. The answer opens at 00:00 UTC on ${addDays(day, 1)}.`,
       );
     const r = await ready();
     const pick = r && dailyPick(r.set, day);
@@ -308,7 +364,7 @@ export function actionsApp(deps: ActionsDeps): Hono {
       label: text,
     });
     const v = verification;
-    c.header("Cache-Control", "public, max-age=300");
+    linkCache(c, 300);
     return c.json({
       type: "action",
       icon: imageUrl(c, day, { reveal: true }),
@@ -421,9 +477,22 @@ export function actionsApp(deps: ActionsDeps): Hono {
     }
     c.header("Cache-Control", closed(day) || !pick ? "public, max-age=300" : "public, max-age=120");
     if (format === "svg")
-      return c.body(svg, 200, { "Content-Type": "image/svg+xml; charset=utf-8" });
-    const png = await svgToPng(svg);
-    return c.body(png as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/png" });
+      return c.body(svg, 200, {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        // Served with CORS *: if the SVG is ever opened as a document, nothing in it may run.
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        "X-Content-Type-Options": "nosniff",
+      });
+    const pending = svgToPng(svg, canRender);
+    if (!pending) {
+      c.header("Retry-After", "60");
+      throw new ActionFail(503, "Too many new images right now. Try again in a minute.");
+    }
+    const png = await pending;
+    return c.body(png as Uint8Array<ArrayBuffer>, 200, {
+      "Content-Type": "image/png",
+      "X-Content-Type-Options": "nosniff",
+    });
   }
   app.get("/api/actions/daily/image.png", (c) => image(c, "png"));
   app.get("/api/actions/daily/image.svg", (c) => image(c, "svg"));
