@@ -14,8 +14,8 @@ NO_DNA=1 anchor build          # first build ~2 min; always rebuild before cargo
 pnpm test                      # anchor build + cargo test: LiteSVM tests in programs/beagly/tests
 pnpm test:e2e                  # anchor build + tests-e2e/*.e2e.test.ts on an embedded Surfpool surfnet
 pnpm idl:sync                  # target/idl/beagly.json → packages/beagly-client (commit it)
-pnpm deploy:devnet             # anchor build + first deploy (upgradeable), see "Upgrades"
-pnpm upgrade:devnet            # anchor build + upgrade in place, see "Upgrades"
+pnpm deploy:devnet             # SBPFv3 build + first deploy (upgradeable), see "Upgrades"
+pnpm upgrade:devnet            # SBPFv3 build + upgrade in place, see "Upgrades"
 pnpm upgrade-authority:show    # program id, upgrade authority, data length, last deploy slot
 ```
 
@@ -94,6 +94,14 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
   program ID in the PR.
 
 ## Upgrades
+
+**Devnet only accepts SBPFv3 for new deploys and upgrades** (seen 12 Dec 2026: devnet runs Agave
+4.5.0 with `disable_sbpf_v0_v1_v2_deployment` active; a v0 or v2 binary fails with "Detected
+sbpf_version required by the executable which are not enabled"). `pnpm build:devnet` builds
+`target/deploy-sbpfv3/beagly.so` with platform-tools v1.57 `--arch v3`, and the devnet scripts deploy
+that file. LiteSVM 0.10 cannot load SBPFv3, so `cargo test` keeps running the plain `anchor build`
+binary; the Surfpool e2e suite passes on both (run it on the v3 binary before every devnet upgrade by
+copying it over `target/deploy/beagly.so`). Moving LiteSVM to a release that loads SBPFv3 is open.
 
 The program is deployed with the BPF Upgradeable Loader and **always keeps an upgrade
 authority**: nothing here passes `--final`. Everything runs through `scripts/program.sh`, which
