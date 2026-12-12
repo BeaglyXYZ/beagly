@@ -73,12 +73,13 @@ export async function startRelayEnv(
     { kind: "quick", size: o.quickSize ?? 12, seed: `relay-${name}`, saltKeyHex: "33".repeat(32) },
   );
   const env = await startEnv();
-  const { admin } = await bootstrap(env, 10_000n * USDC);
+  await bootstrap(env, 10_000n * USDC);
+  // publish_card_set needs the Config authority; a plain admin is refused.
   const [cardSet] = await findCardSetPda(set.setId);
   const sent = await env.send(
     [
       await getPublishCardSetInstructionAsync({
-        admin,
+        admin: env.authority,
         cardSet,
         setId: set.setId,
         kind: CardSetKind.Quick,
@@ -90,7 +91,7 @@ export async function startRelayEnv(
         stake: STAKE,
       }),
     ],
-    admin,
+    env.authority,
   );
   await ds`UPDATE card_sets SET published_tx = ${sent.signature} WHERE set_id = ${set.setId}`;
   const relayer = createRelayer({

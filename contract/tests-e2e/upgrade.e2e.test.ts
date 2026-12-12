@@ -225,9 +225,9 @@ test("scripts/program.sh deploy keeps an upgrade authority (never final)", async
 
 test("upgrade in place keeps the program id and every account, and only the authority can upgrade", async () => {
   env = await startEnv();
-  const { admin } = await bootstrap(env, 1_000n * USDC);
+  await bootstrap(env, 1_000n * USDC);
   const set: TestSet = testSetWithRugs(1, 100, 60, 7);
-  const cardSet = await publish(env, admin, set, CardSetKind.Quick, STAKE);
+  const cardSet = await publish(env, env.authority, set, CardSetKind.Quick, STAKE);
   const p: Player = await newPlayer(env, 100n * USDC, 100n * USDC, 50n * USDC);
   const [house] = await findHousePda();
 

@@ -73,14 +73,20 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
 - **Quick:** the stake is fixed per card set (`CardSet.stake`, snapshotted into each deal).
   `quick_request_deal(count)` deals 1..=5 cards; a deal expires after `quick_deal_ttl_secs` and
   unpredicted cards are skipped for good (no money moves, no timeout). `quick_predict(card, side)`
-  + `quick_settle` (Merkle reveal) run in one transaction signed by the session key with the
-  relayer as fee payer. Payout `stake × (1 − h) / p_side`; profit liability ≤ `max_liability_bps`
+  is signed by the session key (relayer as fee payer); `quick_settle` (Merkle reveal) follows in a
+  separate transaction from the relayer / sweeper, so the client never holds the answer before it
+  predicts. The program also accepts both in one transaction (LiteSVM tests use that), but that
+  is not the app flow. Payout `stake × (1 − h) / p_side`; profit liability ≤ `max_liability_bps`
   of the free vault; `quick_claim_timeout` pays as right if the relayer withholds a reveal.
 - **Battle Royale:** elimination. Picks are sealed (`sha256` commitment) then revealed. All wrong
   in a round = round void. `rounds_max` reached = pot split evenly among survivors (everyone right
   means everyone gets their entry back minus fee; the house never tops up a room). Fewer than 2
   players at start, or stuck past the deadline = anyone can cancel and entries are refunded.
-- Admin instructions check the onchain admin list; only the authority edits that list.
+- Admin instructions check the onchain admin list; only the authority edits that list. Anything
+  that bounds what the house can lose is authority-only: `update_config`, `publish_card_set`
+  (the publisher knows a Quick set's answers and sets `p_rug_bps`) and `set_card_set_stake`.
+  Any admin may `set_pause`, `fund_house`, `set_royale_settings` and schedule rooms; pausing only
+  stops new play, never settles, claims or withdrawals.
 - The relayer (backend sponsor key) pays fees and rent so players need no devnet SOL.
 
 ## Rules
@@ -110,7 +116,7 @@ Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-onl
 | Config | `FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK` |
 | Config authority and admin | `D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK` (`~/.config/beagly/authority.json`) |
 | Relayer (Config.relayer) | `5Xdf5re29oJpuvtxXxW7g1kK1TUZkSxWswLcfjkZtqh7`, the backend server's key (#23), set by `set_relayer` tx `ug5XNWF28wYvWGVpK6FJpqXwFprJS5e6stVAwBRBXgLAerzD6PT3rMMkmKk6AX7FAHjhDKttzioJ4VmQUtZAf1a` (13 Dec 2026). The old relayer `J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2` (`~/.config/beagly/relayer.json`) still pays fees for `devnet:smoke`, which only needs Config.relayer for private rooms |
-| Room scheduler (admin) | `8YAtjhrTdaf3GT7UTumJqLw68ua8iDEnaiEwXEb2G4Wk`, the backend room worker's own key (#24), schedules public rooms from `RoyaleSettings`. Added by `add_admin` tx `dZdhc64m34LM6xTnLdk62BC6QefTP7kPJicfYFCiaWTzVDtxncDUqzu4zEC95QsS8LYQigYQxvi2YSStdDWNkgD` (13 Dec 2026), funded 1 SOL for room rent. Separate from the relayer on purpose: an admin can `update_config`, `set_pause`, publish sets and `fund_house`, and the relayer co-signs transactions players build |
+| Room scheduler (admin) | `8YAtjhrTdaf3GT7UTumJqLw68ua8iDEnaiEwXEb2G4Wk`, the backend room worker's own key (#24), schedules public rooms from `RoyaleSettings`. Added by `add_admin` tx `dZdhc64m34LM6xTnLdk62BC6QefTP7kPJicfYFCiaWTzVDtxncDUqzu4zEC95QsS8LYQigYQxvi2YSStdDWNkgD` (13 Dec 2026), funded 1 SOL for room rent. Separate from the relayer on purpose: an admin can `set_pause`, `set_royale_settings`, schedule rooms and `fund_house`, and the relayer co-signs transactions players build |
 | House vault token account | `EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E`, funded 10,000 tUSDC |
 | Quick params | house edge 300 bps, max liability 100 bps, daily limit 500 tUSDC, reveal timeout 300 s, deal TTL 7,200 s |
 | Royale settings | pick 15 s, reveal 15 s, 10 rounds, 2–16 players, fee 200 bps, entries 1 / 5 / 10 tUSDC |
@@ -174,7 +180,7 @@ header of the script). Running the devnet scripts spends SOL: Axel's approval, e
 | Role | Held by | Can | Changed with |
 | --- | --- | --- | --- |
 | Upgrade authority (loader) | deployer key, later a multisig | replace the program code, extend ProgramData, move itself | `solana program set-upgrade-authority` |
-| Config authority (`Config.authority`) | the upgrade authority *at `init_config`* | edit the admin list, set the relayer, withdraw house profit, `transfer_authority` | `transfer_authority` |
+| Config authority (`Config.authority`) | the upgrade authority *at `init_config`* | edit the admin list, set the relayer, `update_config`, publish card sets, `set_card_set_stake`, withdraw house profit, `transfer_authority` | `transfer_authority` |
 
 `init_config` requires the upgrade authority as signer so nobody can front-run initialization;
 after that the two are independent (`config_authority_is_independent_of_the_upgrade_authority`
@@ -222,7 +228,7 @@ the authority key pays the rent of the Royale settings and of each card set.
 | `publish-set <id> [--stake <tUSDC>]` | reads the set from Postgres (`DATABASE_URL`, schema `BEAGLY_DB_SCHEMA`, default `dataset`) in a read-only transaction, recomputes every leaf hash, the root and every stored proof, then `publish_card_set`. Refuses a set whose rule is not R6v1 unless `--any-rule` (a root is permanent for its set id) | the CardSet exists with the same root, size, depth, kind, p_rug and rule (different values = error) |
 | `set-mint-authority <address>` | SPL `SetAuthority(MintTokens)` on tUSDC to `<address>`, signed by whichever key holds it now: the authority key (first hand-over to the faucet key, #57) or `BEAGLY_MINTER` (default `~/.config/beagly/faucet.json` when present; rotating the faucet key, e.g. to a key generated on the backend server). Config is untouched. Afterwards `fund-house` mints with `BEAGLY_MINTER` | the mint authority already is `<address>` (a current authority held by neither key is refused) |
 | `set-relayer <address>` | `set_relayer` signed by the Config authority: Config.relayer = `<address>` (the backend server's own relayer key; its private key never leaves the server). Only private rooms check it onchain | Config.relayer already is `<address>` |
-| `add-admin <address>` | `add_admin` signed by the Config authority (max 8 admins). Give it a key that does nothing else: admins can change Config, pause, publish sets and schedule rooms | `<address>` already in the admin list |
+| `add-admin <address>` | `add_admin` signed by the Config authority (max 8 admins). Give it a key that does nothing else: admins can pause, fund the house, change Royale settings and schedule rooms | `<address>` already in the admin list |
 | `status` | JSON: upgrade authority, key balances, mint, Config, Royale settings, house balance and counters, every CardSet (getProgramAccounts) with its recorded tx | |
 
 Defaults (all changeable later with `update_config`, `set_royale_settings`, `set_card_set_stake`):
