@@ -11,6 +11,7 @@
     "test": "node --test 'src/**/*.test.ts'",
     "test:integration": "node --env-file-if-exists=.env --test --test-concurrency=1 'test/integration/**/*.test.ts'",
     "test:e2e": "node --env-file-if-exists=.env --test test/e2e/pipeline.e2e.test.ts",
+    "game:migrate": "node --env-file-if-exists=.env src/game/cli.ts migrate",
     "data:migrate": "node --env-file-if-exists=.env src/data/cli.ts migrate",
     "data:discover": "node --env-file-if-exists=.env src/data/cli.ts discover",
     "data:screen": "node --env-file-if-exists=.env src/data/cli.ts screen",

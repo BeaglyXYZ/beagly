@@ -86,6 +86,30 @@ the window in words relative to launch, and the provider. `assertPublicSource` o
 texts and known path words, so no value from the data can pass. Tested over every card in the
 published sets (`test/integration/public-sources.test.ts`).
 
+## Game schema (`migrations/game/`, schema `GAME_SCHEMA`, issue #21)
+
+Game server state, apart from the CoinGecko data. A card is only `(set_id, leaf_index)` here: no
+token identity, no price, no source. Onchain accounts are the truth; a row records what the backend
+saw confirmed onchain. `pnpm --filter @beagly/backend game:migrate` (idempotent, same runner as the
+dataset; the dataset runner never reads the `game/` folder).
+
+| Issue #21 name | Where |
+| --- | --- |
+| `tokens` | `dataset.pools` (identity, today's values: reveal-only) |
+| `snapshots` | `dataset.cards` (T0+24h features, `sources` per part) and `dataset.live_snapshots` |
+| `outcomes` | `dataset.outcomes` (`rule_version`) |
+| `card_sets` | `dataset.card_sets` + `card_set_leaves` (salt, leaf hash, proof) |
+| `players` | `game.players`: wallet → `PlayerAccount` PDA |
+| `deals` | `game.deals`: Quick deals (`QuickDeal` PDA, stake, drawn leaves, expiry) |
+| `rooms` | `game.rooms` (private rooms keep only `code_hash`, sha256 hex) + `game.room_players` |
+| (picks) | `game.predictions`: one settled Quick / Royale pick per wallet and card, side and outcome (1 = RUG) |
+| (reveals) | `game.revealed_leaves`: answers made public by a confirmed tx; the only gate for a Quick / Royale reveal and the per-leaf `revealedAt` for the Detective |
+| `admin_log` | `game.admin_log`: append-only (a trigger refuses UPDATE / DELETE); `prepared` then `confirmed` / `failed` rows |
+| `leaderboard` | `game.leaderboard`: view over `predictions` per mode, wallet and UTC day (count, correct, PnL in base units) |
+
+Encryption at rest comes from the managed Postgres host (D7); local Postgres is not encrypted. Test:
+`test/integration/game-schema.test.ts` (throwaway schema; also checks no CoinGecko or identity column).
+
 ## Live recorder (`src/live/`, issue #15)
 
 Historical cards cannot show holders, security flags or the GT score: CoinGecko only has today's
