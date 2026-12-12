@@ -11,6 +11,8 @@ next-env.d.ts
 contract/target/
 contract/.anchor/
 contract/test-ledger/
+# local record of devnet-init transactions (addresses and signatures, no keys)
+contract/.devnet-state.json
 .surfpool/
 
 # ---------- secrets & environment ----------

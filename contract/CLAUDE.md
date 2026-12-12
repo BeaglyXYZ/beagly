@@ -17,6 +17,7 @@ pnpm idl:sync                  # target/idl/beagly.json → packages/beagly-clie
 pnpm deploy:devnet             # SBPFv3 build + first deploy (upgradeable), see "Upgrades"
 pnpm upgrade:devnet            # SBPFv3 build + upgrade in place, see "Upgrades"
 pnpm upgrade-authority:show    # program id, upgrade authority, data length, last deploy slot
+pnpm devnet:init <subcommand>  # tUSDC mint, Config, house funding, card sets, see "Devnet init"
 ```
 
 From the repo root: `pnpm contract:test`, `pnpm contract:e2e`.
@@ -166,6 +167,42 @@ target/deploy/beagly.so`, `solana program set-buffer-authority <BUFFER> --new-bu
 Move `Config.authority` to the vault too with `transfer_authority` if the multisig should also hold
 the admin list and the house withdrawals (it is one step: check the address).
 
+### Devnet init
+
+`scripts/devnet-init.ts` (`pnpm devnet:init <subcommand>`) sets up the deployed program. Every
+subcommand reads onchain state first and sends only what is missing, so a re-run is a no-op and an
+interrupted run is resumed by running it again. It sends transaction **v1** (devnet runs Agave 4.5
+with `enable_tx_v1` active; Kit 8.6 and the embedded Surfpool support it): compute and loaded-data
+limits are measured by simulation (+10%), the signed transaction is simulated again (logs printed on
+failure) and only then sent. RPC requests are spaced (`BEAGLY_RPC_INTERVAL_MS`, default 150) and
+HTTP 429/5xx retried with backoff; a step that fails transiently re-reads the chain before retrying.
+It refuses to send on mainnet. Keys are read by path (`BEAGLY_DEPLOYER`, `BEAGLY_AUTHORITY`,
+`BEAGLY_RELAYER`, defaults `~/.config/beagly/*.json`) and never printed. The deployer pays every fee;
+the authority key pays the rent of the Royale settings and of each card set.
+
+| Subcommand | Does | Skips when |
+| --- | --- | --- |
+| `mint` | creates tUSDC (classic SPL Token, 6 decimals, mint authority = authority key) at `createAccountWithSeed(authority, "beagly-tusdc-v1")`; `BEAGLY_TUSDC_MINT` reuses another mint | the mint exists |
+| `init` | one tx: `init_config` (signed by the upgrade authority) + `add_admin(authority)` + `transfer_authority(authority)`; then `set_royale_settings` signed by the authority | Config / RoyaleSettings exist (differences are reported, never overwritten) |
+| `fund-house <tUSDC>` | **target** balance of the house token account: mints the shortfall to the authority (minus what it already holds) and `fund_house`s it, in one tx | the house already holds ≥ the target |
+| `publish-set <id> [--stake <tUSDC>]` | reads the set from Postgres (`DATABASE_URL`, schema `BEAGLY_DB_SCHEMA`, default `dataset`) in a read-only transaction, recomputes every leaf hash, the root and every stored proof, then `publish_card_set`. Refuses a set whose rule is not R6v1 unless `--any-rule` (a root is permanent for its set id) | the CardSet exists with the same root, size, depth, kind, p_rug and rule (different values = error) |
+| `status` | JSON: upgrade authority, key balances, mint, Config, Royale settings, house balance and counters, every CardSet (getProgramAccounts) with its recorded tx | |
+
+Defaults (all changeable later with `update_config`, `set_royale_settings`, `set_card_set_stake`):
+Quick `h` 300 bps, max liability 100 bps, daily limit 500 tUSDC (game-modes.md §1), reveal timeout
+300 s and deal TTL 7,200 s (operational, as the e2e harness; the docs set no value). Royale: pick 15 s,
+10 rounds, 2–16 players (max 16), fee 200 bps (§2); reveal 15 s, entries 1/5/10 tUSDC, start lead
+0–24 h, stuck timeout 300 s (operational). Card sets: `p_rug_bps = floor(n_rug × 10000 / leaf_count)`,
+`rule_version` onchain = `card_sets.rule_code` (the meta-hash code, R6v1 = 2), Quick stake 1 tUSDC
+(§1, `--stake` overrides), Practice/Royale stake 0 (the program requires it).
+
+**The database is only read.** While the data collection writes to `dataset`, the publish signature is
+recorded only in `contract/.devnet-state.json` (gitignored, keyed by genesis hash: addresses and
+signatures, no keys); the script prints the `UPDATE dataset.card_sets SET published_tx = ...` to run
+once the collection is done. Order on a fresh cluster: `mint`, `init`, `fund-house <n>`,
+`publish-set <id>` per set, `status`. Tested in `tests-e2e/devnet-init.e2e.test.ts` (sets built by the
+backend's `createCardSet` in a throwaway schema `devnet_init_e2e`).
+
 ### Account layout and upgrade rules
 
 Every account has `version: u8` as its **first field** (byte 8, right after the discriminator),
@@ -224,7 +261,9 @@ Rules for every future program version (the e2e upgrade test is the template for
   `target/deploy/beagly-upgrade-probe.so`, a build with the test-only `upgrade-probe` feature
   (`withdraw` logs `beagly:upgrade-probe`); `test:e2e` builds it before the normal build. Its
   deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
-  program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes).
+  program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes),
+  plus 13 in `devnet-init.e2e.test.ts`, which needs the local Postgres (`DATABASE_URL`, default
+  `postgres://beagly:beagly@localhost:54329/beagly`) for its throwaway schema.
 
 Compute units measured on 12 Dec 2026, after the version / reserved fields (LiteSVM / surfnet):
 
