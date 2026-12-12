@@ -65,6 +65,11 @@ export function getQuickDealDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type QuickDeal = {
   discriminator: ReadonlyUint8Array;
+  /**
+   * Layout version, `QuickDeal::VERSION` at creation. Deals live minutes to hours and are
+   * closed after use, so there is no reserved space: a new layout is a new version.
+   */
+  version: number;
   playerAccount: Address;
   cardSet: Address;
   seq: bigint;
@@ -93,6 +98,11 @@ export type QuickDeal = {
 };
 
 export type QuickDealArgs = {
+  /**
+   * Layout version, `QuickDeal::VERSION` at creation. Deals live minutes to hours and are
+   * closed after use, so there is no reserved space: a new layout is a new version.
+   */
+  version: number;
   playerAccount: Address | HasAddress;
   cardSet: Address | HasAddress;
   seq: number | bigint;
@@ -125,6 +135,7 @@ export function getQuickDealEncoder(): FixedSizeEncoder<QuickDealArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["version", getU8Encoder()],
       ["playerAccount", getAddressEncoder()],
       ["cardSet", getAddressEncoder()],
       ["seq", getU64Encoder()],
@@ -151,6 +162,7 @@ export function getQuickDealEncoder(): FixedSizeEncoder<QuickDealArgs> {
 export function getQuickDealDecoder(): FixedSizeDecoder<QuickDeal> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["version", getU8Decoder()],
     ["playerAccount", getAddressDecoder()],
     ["cardSet", getAddressDecoder()],
     ["seq", getU64Decoder()],
@@ -246,5 +258,5 @@ export async function fetchAllMaybeQuickDeal(
 }
 
 export function getQuickDealSize(): number {
-  return 254;
+  return 255;
 }

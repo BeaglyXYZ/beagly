@@ -100,6 +100,9 @@ pub enum RoomStatus {
 #[account]
 #[derive(InitSpace)]
 pub struct Room {
+    /// Layout version, `Room::VERSION` at creation. Rooms last one game and are closed after
+    /// the claims, so there is no reserved space: a new layout is a new version.
+    pub version: u8,
     pub room_id: u64,
     pub creator: Pubkey,
     /// Private rooms need the relayer's co-signature to join (it checks the room code).
@@ -146,6 +149,8 @@ pub struct Room {
 }
 
 impl Room {
+    pub const VERSION: u8 = 1;
+
     pub fn all_players(&self) -> u16 {
         mask_of(self.player_count)
     }

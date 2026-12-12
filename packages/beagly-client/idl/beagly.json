@@ -4458,6 +4458,14 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `QuickDeal::VERSION` at creation. Deals live minutes to hours and are",
+              "closed after use, so there is no reserved space: a new layout is a new version."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "player_account",
             "type": "pubkey"
           },
@@ -4745,6 +4753,14 @@
       "type": {
         "kind": "struct",
         "fields": [
+          {
+            "name": "version",
+            "docs": [
+              "Layout version, `Room::VERSION` at creation. Rooms last one game and are closed after",
+              "the claims, so there is no reserved space: a new layout is a new version."
+            ],
+            "type": "u8"
+          },
           {
             "name": "room_id",
             "type": "u64"

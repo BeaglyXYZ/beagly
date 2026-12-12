@@ -104,6 +104,11 @@ fn admin_schedules_a_room_that_copies_the_settings() {
         (4, 3, 200, 15)
     );
     assert_eq!(r.status, RoomStatus::Open);
+    assert_eq!(r.version, Room::VERSION);
+    assert_eq!(r.version, 1);
+    let data = env.raw(&room_pda(7));
+    assert_eq!(data.len(), 8 + Room::INIT_SPACE);
+    assert_version_byte(&data, 1);
     assert_eq!(r.card_set, card_set_pda(3));
     assert_eq!(r.creator, env.authority.pubkey());
     // Later settings changes do not touch existing rooms.
@@ -144,6 +149,7 @@ fn player_creates_a_private_room() {
     ok(env.send(&[i], &relayer, &[&p.session]));
     let r = env.room(9);
     assert!(r.private);
+    assert_eq!(r.version, 1);
     assert_eq!(r.creator, p.owner.pubkey());
     assert_eq!(r.rent_payer, relayer.pubkey());
     let mallory = env.new_wallet();

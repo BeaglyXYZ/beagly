@@ -69,6 +69,11 @@ export function getRoomDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type Room = {
   discriminator: ReadonlyUint8Array;
+  /**
+   * Layout version, `Room::VERSION` at creation. Rooms last one game and are closed after
+   * the claims, so there is no reserved space: a new layout is a new version.
+   */
+  version: number;
   roomId: bigint;
   creator: Address;
   /** Private rooms need the relayer's co-signature to join (it checks the room code). */
@@ -115,6 +120,11 @@ export type Room = {
 };
 
 export type RoomArgs = {
+  /**
+   * Layout version, `Room::VERSION` at creation. Rooms last one game and are closed after
+   * the claims, so there is no reserved space: a new layout is a new version.
+   */
+  version: number;
   roomId: number | bigint;
   creator: Address | HasAddress;
   /** Private rooms need the relayer's co-signature to join (it checks the room code). */
@@ -165,6 +175,7 @@ export function getRoomEncoder(): FixedSizeEncoder<RoomArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["version", getU8Encoder()],
       ["roomId", getU64Encoder()],
       ["creator", getAddressEncoder()],
       ["private", getBooleanEncoder()],
@@ -210,6 +221,7 @@ export function getRoomEncoder(): FixedSizeEncoder<RoomArgs> {
 export function getRoomDecoder(): FixedSizeDecoder<Room> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["version", getU8Decoder()],
     ["roomId", getU64Decoder()],
     ["creator", getAddressDecoder()],
     ["private", getBooleanDecoder()],
@@ -324,5 +336,5 @@ export async function fetchAllMaybeRoom(
 }
 
 export function getRoomSize(): number {
-  return 1263;
+  return 1264;
 }

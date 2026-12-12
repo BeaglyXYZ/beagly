@@ -158,6 +158,7 @@ pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>, count: u8) -> 
     let set = &mut ctx.accounts.card_set;
     require!(set.remaining() >= count as u32, BeaglyError::CardsExhausted);
     let d = &mut ctx.accounts.quick_deal;
+    d.version = QuickDeal::VERSION;
     d.player_account = p.key();
     d.card_set = set.key();
     d.seq = p.deal_seq;

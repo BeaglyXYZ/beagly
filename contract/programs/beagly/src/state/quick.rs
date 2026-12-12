@@ -22,6 +22,9 @@ pub enum DealStatus {
 #[account]
 #[derive(InitSpace)]
 pub struct QuickDeal {
+    /// Layout version, `QuickDeal::VERSION` at creation. Deals live minutes to hours and are
+    /// closed after use, so there is no reserved space: a new layout is a new version.
+    pub version: u8,
     pub player_account: Pubkey,
     pub card_set: Pubkey,
     pub seq: u64,
@@ -50,6 +53,8 @@ pub struct QuickDeal {
 }
 
 impl QuickDeal {
+    pub const VERSION: u8 = 1;
+
     pub fn has_pending(&self) -> bool {
         self.predicted_mask & !self.settled_mask != 0
     }

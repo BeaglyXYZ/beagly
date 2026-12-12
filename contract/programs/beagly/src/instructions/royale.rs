@@ -89,6 +89,7 @@ fn init_room(
         BeaglyError::InvalidStartTime
     );
     require!(card_set.remaining() > 0, BeaglyError::CardsExhausted);
+    room.version = Room::VERSION;
     room.room_id = room_id;
     room.creator = creator;
     room.private = private;

@@ -2,6 +2,8 @@ mod common;
 
 use std::collections::BTreeSet;
 
+use anchor_lang::Space;
+
 use beagly::{constants::*, hashing, state::*, BeaglyError};
 use common::*;
 use solana_signer::Signer;
@@ -21,6 +23,11 @@ fn deal_draws_five_unused_cards_anyone_can_recompute() {
     let deal = env.deal(&p, 1);
     let d = env.quick_deal_state(&deal);
     assert_eq!(d.status, DealStatus::Dealt);
+    assert_eq!(d.version, QuickDeal::VERSION);
+    assert_eq!(d.version, 1);
+    let data = env.raw(&deal);
+    assert_eq!(data.len(), 8 + QuickDeal::INIT_SPACE);
+    assert_version_byte(&data, 1);
     assert_eq!(d.player_account, p.account());
     assert_eq!(d.card_set, card_set_pda(1));
     assert_eq!(env.player_account(&p).open_deals, 1);
