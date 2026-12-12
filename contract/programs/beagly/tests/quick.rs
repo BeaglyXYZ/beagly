@@ -322,6 +322,46 @@ fn settle_rejects_wrong_proofs_and_unpredicted_cards() {
     assert_beagly_err(env.send(&[i], &relayer, &[]), BeaglyError::AlreadySettled);
 }
 
+#[test]
+fn claim_timeout_pays_as_right_when_no_reveal_arrives() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let relayer = env.relayer.insecure_clone();
+    let truth = outcome_of(&env, &set, &deal, 0);
+    // Player predicts the wrong side; the relayer withholds the reveal.
+    let stake = 2 * USDC;
+    let i = env.predict_ix(&p.session.pubkey(), &p, &deal, 1, 0, truth ^ 1, stake);
+    ok(env.send(&[i], &relayer, &[&p.session]));
+    let anyone = env.new_wallet();
+    let t = env.timeout_ix(&p, &deal, 1, 0);
+    assert_beagly_err(
+        env.send(&[t.clone()], &anyone, &[]),
+        BeaglyError::RevealTimeoutNotReached,
+    );
+    env.advance_time(299);
+    assert_beagly_err(
+        env.send(&[t.clone()], &anyone, &[]),
+        BeaglyError::RevealTimeoutNotReached,
+    );
+    env.advance_time(1);
+    let m = ok(env.send(&[t.clone()], &anyone, &[]));
+    let payout = quick_payout(stake, truth ^ 1, set.p_rug_bps(), 300).unwrap();
+    assert_eq!(env.player_account(&p).balance, 100 * USDC - stake + payout);
+    let h = env.house();
+    assert_eq!((h.timeouts, h.player_wins, h.reserved), (1, 0, 0));
+    assert!(events::<QuickSettled>(&m.logs)[0].timeout);
+    // The late reveal can no longer flip it, and the timeout cannot be claimed twice.
+    let i = env.settle_ix(
+        &p,
+        &deal,
+        1,
+        0,
+        &set.reveal(env.quick_deal_state(&deal).cards[0]),
+    );
+    assert_beagly_err(env.send(&[i], &relayer, &[]), BeaglyError::AlreadySettled);
+    assert_beagly_err(env.send(&[t], &anyone, &[]), BeaglyError::AlreadySettled);
+}
+
 /// Depth 14 (16,384 cards): the relayer's predict + settle transaction must stay under the
 /// 1,232-byte packet limit and the compute limit.
 #[test]
