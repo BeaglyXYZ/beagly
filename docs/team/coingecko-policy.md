@@ -35,7 +35,7 @@ setelah hackathon dikirim terpisah oleh Axel. Jawaban disimpan di
 `docs/research/hackathon-rules-attribution.md`.
 
 > Hi CoinGecko team, we're building a Consumer Apps entry for the Long Tail hackathon: a swipe game where players see a
-> disguised Solana token as it looked 24 hours after its pool launched and guess whether it rugged within 30 days.
+> disguised Solana token as it looked 24 hours after its pool launched and predict whether it rugs within 7 days (rule R6v1: price below 10% of the card price, or trading dead).
 > We have three questions about the API Terms:
 >
 > 1. **Storage.** We store the onchain data behind each card (OHLCV, trades, pool info) in an encrypted database,
