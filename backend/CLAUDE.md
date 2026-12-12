@@ -106,6 +106,7 @@ dataset; the dataset runner never reads the `game/` folder).
 | (reveals) | `game.revealed_leaves`: answers made public by a confirmed tx; the only gate for a Quick / Royale reveal and the per-leaf `revealedAt` for the Detective |
 | `admin_log` | `game.admin_log`: append-only (a trigger refuses UPDATE / DELETE); `prepared` then `confirmed` / `failed` rows |
 | (faucet) | `game.faucet_claims`: one row per tUSDC faucet claim (wallet, IP, signature, `pending` / `confirmed` / `failed`) |
+| (sponsor) | `game.sponsored_deposits`: one row per relayed deposit (wallet, IP, amount, `creates_account`, signature, status); at most one live creation per wallet (partial unique index) |
 | `leaderboard` | `game.leaderboard`: view per mode, wallet and UTC day: picks and correct from `predictions`; PnL in base units from Quick `payout - stake` and, for finished rooms, Royale `room_players.payout - entry` on the day the room finished (cancelled rooms refund, PnL 0) |
 
 Encryption at rest comes from the managed Postgres host (D7); local Postgres is not encrypted. Test:
@@ -143,6 +144,7 @@ signs it with the session key and leaves the relayer signature empty.
 | --- | --- | --- |
 | `POST /v1/relay/quick/deal { tx }` | `[close_quick_deal]? + quick_request_deal`, payer and rent payer = relayer | waits for the seed slot, sends `quick_draw`, writes `players` + `deals` |
 | `POST /v1/relay/quick { tx }` | `quick_predict` only | lands it, then sends `quick_settle` with the proof from `card_set_leaves` in a second tx, writes `predictions` + `revealed_leaves` (opens the reveal gate) |
+| `POST /v1/relay/deposit { tx }` | `deposit` + `set_session`, signed by the owner, payer = relayer, owner token = the owner's tUSDC ATA | lands it (pays the fee, and the PlayerAccount rent on the first deposit), writes `sponsored_deposits` + `players` |
 
 - **Two transactions, not one.** Predict and settle cannot share a tx: the session key would sign
   the outcome and proof, so the player would see the answer before committing. If the settle never
@@ -175,6 +177,18 @@ signs it with the session key and leaves the relayer signature empty.
   to 30 s. On with the relayer; `SWEEPER=0` turns it off. `GET /v1/health/sweeper`: last scan,
   outstanding count, oldest pending age; 503 when the last good scan is older than 60 s. Axel's
   standalone `contract/scripts/devnet-settle-sweeper.ts` (#85) is the same scan, run from outside.
+- **Sponsored deposit** (`deposit.ts`, for players with 0 SOL, since the public devnet SOL faucet
+  is closed): exactly `deposit` then `set_session`, rebuilt from `Config` (mint, pool token) and the
+  owner's ATA and byte-matched; the relayer is never the owner or the session key; a compute unit
+  price needs a compute unit limit (all relay routes). Sponsored only when the ATA already holds
+  tUSDC (403 `no_tusdc`). Under one advisory lock (`beagly:relay-deposit`), like the faucet, the
+  limits are recounted from `game.sponsored_deposits` before the `pending` row and the send: one
+  account creation per wallet ever (409 `already_sponsored`, also after a close), at most
+  `RELAY_DEPOSIT_WALLET_MAX_PER_DAY` (3) and `RELAY_DEPOSIT_IP_MAX_PER_DAY` (10) sponsored txs,
+  `RELAY_DEPOSIT_MAX_PER_DAY` (300) creations in total, and the SOL reserve plus one account rent per
+  open creation. `failed` (refused by the program) does not count; `unknown` (not confirmed in time)
+  does. A double submit by one wallet shares the in-flight result. The rent returns to the relayer
+  on `close_player_account` (`rent_payer` = relayer).
 - Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room service below.
 - Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering, sweeper
   backoff and health); `test/integration/sweeper.test.ts` (Surfpool: a wrong guess sent around the
@@ -184,6 +198,10 @@ signs it with the session key and leaves the relayer signature empty.
   `contract/target/deploy/beagly.so` (skipped without it; on a box without Anchor dump the devnet
   program: ProgramData bytes after offset 45); `pnpm --filter @beagly/backend load:relayer`
   (`RELAY_LOAD_PLAYERS`, default 32): N players request deals and swipe in parallel.
+  Sponsored deposit: `src/relay/deposit.test.ts` (shape, relayer as owner/session, foreign mint /
+  token / payer), `test/integration/relay-deposit.test.ts` (Surfpool: 0-SOL wallet, smuggled
+  instructions, foreign token account, empty ATA, parallel creations from one IP, double submit,
+  second sponsorship after close, wallet limit), `pnpm --filter @beagly/backend load:deposit`.
 
 ## tUSDC faucet (`src/faucet/`, issue #57)
 
