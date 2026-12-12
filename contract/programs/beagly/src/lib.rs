@@ -218,4 +218,15 @@ pub mod beagly {
     ) -> Result<()> {
         royale_reveal_pick_handler(ctx, index, side, salt)
     }
+
+    /// Permissionless: reveals the card, eliminates wrong players, finishes or queues the next round.
+    pub fn royale_settle_round(
+        ctx: Context<RoyaleSettleRound>,
+        outcome: u8,
+        meta_hash: [u8; 32],
+        salt: [u8; 32],
+        proof: Vec<[u8; 32]>,
+    ) -> Result<()> {
+        royale_settle_round_handler(ctx, outcome, meta_hash, salt, proof)
+    }
 }

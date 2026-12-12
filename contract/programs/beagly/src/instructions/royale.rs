@@ -4,11 +4,13 @@
 //! void. The room ends with one survivor or at `rounds_max`; survivors split the pot evenly after
 //! the fee. The house never adds to a room.
 use anchor_lang::prelude::*;
+use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 use crate::constants::*;
 use crate::error::BeaglyError;
 use crate::hashing;
 use crate::state::*;
+use crate::transfer::transfer_from_program;
 
 // ---- set_royale_settings ----
 
@@ -484,4 +486,126 @@ pub fn royale_reveal_pick_handler(
         side,
     });
     Ok(())
+}
+
+// ---- royale_settle_round ----
+
+#[event]
+pub struct RoundSettled {
+    pub room_id: u64,
+    pub round: u8,
+    pub card: u32,
+    pub outcome: u8,
+    pub meta_hash: [u8; 32],
+    /// Alive players who were right this round.
+    pub right: u16,
+    /// True when nobody was right: nobody is eliminated.
+    pub void: bool,
+    pub alive: u16,
+}
+
+#[event]
+pub struct RoomFinished {
+    pub room_id: u64,
+    pub survivors: u16,
+    pub share: u64,
+    pub to_house: u64,
+}
+
+#[derive(Accounts)]
+pub struct RoyaleSettleRound<'info> {
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = mint, has_one = pool_token, has_one = house_token)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [HOUSE_SEED], bump = house.bump)]
+    pub house: Box<Account<'info, HouseVault>>,
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump, has_one = card_set)]
+    pub room: Box<Account<'info, Room>>,
+    #[account(mut)]
+    pub card_set: Box<Account<'info, CardSet>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut)]
+    pub pool_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub house_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// Permissionless: reveals the round's card and eliminates wrong players. A player who did not
+/// commit or did not reveal counts as wrong.
+pub fn royale_settle_round_handler(
+    ctx: Context<RoyaleSettleRound>,
+    outcome: u8,
+    meta_hash: [u8; 32],
+    salt: [u8; 32],
+    proof: Vec<[u8; 32]>,
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let a = ctx.accounts;
+    let room = &mut a.room;
+    require!(
+        room.status == RoomStatus::Picking,
+        BeaglyError::WrongRoomStatus
+    );
+    let alive = room.alive;
+    let all_committed = room.committed & alive == alive;
+    let all_revealed = room.revealed & alive == room.committed & alive;
+    require!(
+        now >= room.reveal_deadline
+            || ((now >= room.pick_deadline || all_committed) && all_revealed),
+        BeaglyError::RoundNotReady
+    );
+    a.card_set
+        .verify_leaf(room.card, outcome, &meta_hash, &salt, &proof)?;
+    let rug_pickers = room.picks;
+    let right_side = if outcome == SIDE_RUG {
+        rug_pickers
+    } else {
+        !rug_pickers
+    };
+    let right = alive & room.revealed & right_side;
+    let void = right == 0;
+    if !void {
+        room.alive = right;
+    }
+    room.round += 1;
+    emit!(RoundSettled {
+        room_id: room.room_id,
+        round: room.round - 1,
+        card: room.card,
+        outcome,
+        meta_hash,
+        right,
+        void,
+        alive: room.alive,
+    });
+    let survivors = room.alive.count_ones();
+    if survivors == 1 || room.round >= room.rounds_max {
+        let (share, to_house) = royale_split(room.pot, room.fee_bps, survivors)?;
+        room.share = share;
+        room.fee = to_house;
+        room.status = RoomStatus::Finished;
+        transfer_from_program(
+            &a.token_program,
+            &a.pool_token,
+            &a.house_token,
+            &a.mint,
+            a.config.to_account_info(),
+            a.config.bump,
+            to_house,
+        )?;
+        let h = &mut a.house;
+        h.total_fees = h
+            .total_fees
+            .checked_add(to_house)
+            .ok_or(BeaglyError::MathOverflow)?;
+        emit!(RoomFinished {
+            room_id: room.room_id,
+            survivors: room.alive,
+            share,
+            to_house,
+        });
+        Ok(())
+    } else {
+        queue_draw(room, &mut a.card_set, now)
+    }
 }
