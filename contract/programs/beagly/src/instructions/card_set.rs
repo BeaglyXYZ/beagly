@@ -14,6 +14,7 @@ pub struct CardSetPublished {
     pub depth: u8,
     pub p_rug_bps: u16,
     pub rule_version: u16,
+    pub stake: u64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug)]
@@ -25,6 +26,7 @@ pub struct PublishCardSetArgs {
     pub depth: u8,
     pub p_rug_bps: u16,
     pub rule_version: u16,
+    pub stake: u64,
 }
 
 #[derive(Accounts)]
@@ -60,6 +62,9 @@ pub fn publish_card_set_handler(
             (MIN_P_RUG_BPS..=MAX_P_RUG_BPS).contains(&args.p_rug_bps),
             BeaglyError::InvalidCardSet
         );
+        require!(args.stake > 0, BeaglyError::InvalidCardSet);
+    } else {
+        require!(args.stake == 0, BeaglyError::InvalidCardSet);
     }
     let s = &mut ctx.accounts.card_set;
     s.set_id = args.set_id;
@@ -69,6 +74,7 @@ pub fn publish_card_set_handler(
     s.depth = args.depth;
     s.p_rug_bps = args.p_rug_bps;
     s.rule_version = args.rule_version;
+    s.stake = args.stake;
     s.publisher = ctx.accounts.admin.key();
     s.published_at = Clock::get()?.unix_timestamp;
     s.draw_nonce = 0;
@@ -83,6 +89,7 @@ pub fn publish_card_set_handler(
         depth: args.depth,
         p_rug_bps: args.p_rug_bps,
         rule_version: args.rule_version,
+        stake: args.stake,
     });
     Ok(())
 }

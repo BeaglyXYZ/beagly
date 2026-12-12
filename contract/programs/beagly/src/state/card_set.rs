@@ -34,6 +34,9 @@ pub struct CardSet {
     pub p_rug_bps: u16,
     /// Version of the public RUG/RUN rule that produced the outcomes.
     pub rule_version: u16,
+    /// Quick only: fixed stake of every prediction on a card of this set, in token base units.
+    /// Snapshotted into each deal, so a change only affects later deals. 0 for other kinds.
+    pub stake: u64,
     pub publisher: Pubkey,
     pub published_at: i64,
     /// Next draw id; mixed into every draw seed so two draws never share a seed.
@@ -46,7 +49,7 @@ pub struct CardSet {
 
 impl CardSet {
     /// Space without the bitmap bytes.
-    pub const BASE_SPACE: usize = 4 + 1 + 32 + 4 + 1 + 2 + 2 + 32 + 8 + 8 + 4 + 1 + 4;
+    pub const BASE_SPACE: usize = 4 + 1 + 32 + 4 + 1 + 2 + 2 + 8 + 32 + 8 + 8 + 4 + 1 + 4;
 
     pub fn bitmap_len(kind: CardSetKind, leaf_count: u32) -> usize {
         match kind {

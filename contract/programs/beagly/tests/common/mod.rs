@@ -25,6 +25,8 @@ pub const SYSTEM_ID: Pubkey = anchor_lang::pubkey!("1111111111111111111111111111
 pub const LOADER_V3: Pubkey = anchor_lang::pubkey!("BPFLoaderUpgradeab1e11111111111111111111111");
 pub const DECIMALS: u8 = 6;
 pub const USDC: u64 = 1_000_000;
+/// Fixed stake of Quick sets published with `Env::publish`.
+pub const QUICK_STAKE: u64 = USDC;
 
 pub type TxResult = Result<TransactionMetadata, FailedTransactionMetadata>;
 
@@ -509,6 +511,22 @@ impl Env {
         kind: CardSetKind,
         p_rug_bps: u16,
     ) -> Instruction {
+        let stake = if kind == CardSetKind::Quick {
+            QUICK_STAKE
+        } else {
+            0
+        };
+        self.publish_with_stake_ix(admin, set, kind, p_rug_bps, stake)
+    }
+
+    pub fn publish_with_stake_ix(
+        &self,
+        admin: &Pubkey,
+        set: &TestSet,
+        kind: CardSetKind,
+        p_rug_bps: u16,
+        stake: u64,
+    ) -> Instruction {
         ix(
             beagly::accounts::PublishCardSet {
                 admin: *admin,
@@ -525,6 +543,7 @@ impl Env {
                     depth: set.depth,
                     p_rug_bps,
                     rule_version: 1,
+                    stake,
                 },
             },
         )
@@ -533,6 +552,19 @@ impl Env {
     pub fn publish(&mut self, set: &TestSet, kind: CardSetKind) {
         let auth = self.authority.insecure_clone();
         let i = self.publish_ix(&auth.pubkey(), set, kind, set.p_rug_bps());
+        ok(self.send(&[i], &auth, &[]));
+    }
+
+    /// Publishes a Quick set whose fixed stake is `stake`.
+    pub fn publish_quick(&mut self, set: &TestSet, stake: u64) {
+        let auth = self.authority.insecure_clone();
+        let i = self.publish_with_stake_ix(
+            &auth.pubkey(),
+            set,
+            CardSetKind::Quick,
+            set.p_rug_bps(),
+            stake,
+        );
         ok(self.send(&[i], &auth, &[]));
     }
 

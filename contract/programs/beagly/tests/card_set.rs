@@ -62,6 +62,12 @@ fn admin_publishes_each_kind() {
         assert_eq!(s.depth, 7);
         assert_eq!(s.p_rug_bps, 6_000);
         assert_eq!(s.publisher, admin.pubkey());
+        let stake = if kind == CardSetKind::Quick {
+            QUICK_STAKE
+        } else {
+            0
+        };
+        assert_eq!(s.stake, stake);
         assert_eq!(s.used_count, 0);
         let expect_bitmap = if kind == CardSetKind::Practice { 0 } else { 13 };
         assert_eq!(s.used.len(), expect_bitmap);
@@ -90,6 +96,7 @@ fn publish_depth_14_with_16384_leaves() {
                 depth: MAX_DEPTH,
                 p_rug_bps: 6_000,
                 rule_version: 1,
+                stake: USDC,
             },
         },
     );
@@ -110,7 +117,13 @@ fn non_admin_cannot_publish() {
 fn publish_rejects_bad_parameters() {
     let mut env = Env::new();
     let auth = env.authority.insecure_clone();
-    let mk = |env: &Env, set_id: u32, kind, leaf_count: u32, depth: u8, p: u16| {
+    let mk_staked = |env: &Env,
+                     set_id: u32,
+                     kind: CardSetKind,
+                     leaf_count: u32,
+                     depth: u8,
+                     p: u16,
+                     stake: u64| {
         ix(
             beagly::accounts::PublishCardSet {
                 admin: env.authority.pubkey(),
@@ -127,9 +140,14 @@ fn publish_rejects_bad_parameters() {
                     depth,
                     p_rug_bps: p,
                     rule_version: 1,
+                    stake,
                 },
             },
         )
+    };
+    let mk = |env: &Env, set_id: u32, kind: CardSetKind, leaf_count: u32, depth: u8, p: u16| {
+        let stake = if kind == CardSetKind::Quick { USDC } else { 0 };
+        mk_staked(env, set_id, kind, leaf_count, depth, p, stake)
     };
     let cases = [
         mk(&env, 1, CardSetKind::Quick, 0, 4, 5_000),  // empty
@@ -138,6 +156,8 @@ fn publish_rejects_bad_parameters() {
         mk(&env, 4, CardSetKind::Quick, 10, 4, 100),   // p_rug too small for Quick
         mk(&env, 5, CardSetKind::Quick, 10, 4, 9_900), // p_rug too large for Quick
         mk(&env, 6, CardSetKind::Royale, 10, 4, 10_001), // > 100%
+        mk_staked(&env, 8, CardSetKind::Quick, 10, 4, 5_000, 0), // Quick needs a stake
+        mk_staked(&env, 9, CardSetKind::Royale, 10, 4, 5_000, USDC), // only Quick has one
     ];
     for i in cases {
         assert_beagly_err(env.send(&[i], &auth, &[]), BeaglyError::InvalidCardSet);
