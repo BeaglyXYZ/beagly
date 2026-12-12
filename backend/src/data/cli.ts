@@ -3,6 +3,7 @@
 import { env } from "../env.ts";
 import { type Ctx, createCtx } from "./context.ts";
 import { openDb, type Sql } from "./db.ts";
+import { discover } from "./discover.ts";
 import { migrate } from "./migrate.ts";
 
 export type Flags = Record<string, string>;
@@ -26,6 +27,16 @@ const commands: Record<string, Command> = {
   migrate: async ({ sql }) => {
     const applied = await migrate(sql, env.DATASET_SCHEMA);
     console.log(applied.length ? `applied: ${applied.join(", ")}` : "up to date");
+  },
+  // --dex pumpswap --windows 10 --per-window 10 --seed beagly-v1
+  discover: async ({ flags, ctx }) => {
+    const c = await ctx();
+    await discover(c, {
+      dex: flags.dex ?? "pumpswap",
+      windows: Number(flags.windows ?? 10),
+      perWindow: Number(flags["per-window"] ?? 10),
+      seed: flags.seed ?? "beagly-v1",
+    });
   },
 };
 
