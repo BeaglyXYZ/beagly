@@ -138,7 +138,7 @@ const MAX_DEPTH = 14; // contract/programs/beagly/src/state/card_set.rs
 const MAX_LEAVES = 1 << MAX_DEPTH;
 const MIN_P_RUG_BPS = 500;
 const MAX_P_RUG_BPS = 9_500;
-const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 const LOADER_V3 = address("BPFLoaderUpgradeab1e11111111111111111111111");
 
 // ---------------------------------------------------------------------------------------------
@@ -230,7 +230,7 @@ export function isTransient(e: unknown): boolean {
 }
 
 /** RPC transport that spaces requests out and retries HTTP 429 / 5xx with backoff. */
-function throttledTransport(url: string, intervalMs: number): RpcTransport {
+export function throttledTransport(url: string, intervalMs: number): RpcTransport {
   const base = createDefaultRpcTransport({ url });
   let next = 0;
   return (async (config: Parameters<RpcTransport>[0]) => {
@@ -249,7 +249,8 @@ function throttledTransport(url: string, intervalMs: number): RpcTransport {
   }) as RpcTransport;
 }
 
-const json = (v: unknown) =>
+/** JSON with bigints as strings and byte arrays as hex. */
+export const json = (v: unknown) =>
   JSON.stringify(
     v,
     (_, x) =>
@@ -1010,7 +1011,7 @@ function normalizeRoyaleParams(p: RoyaleParamsArgs) {
 // ---------------------------------------------------------------------------------------------
 // CLI
 
-const expand = (p: string) => p.replace(/^~(?=\/)/, homedir());
+export const expand = (p: string) => p.replace(/^~(?=\/)/, homedir());
 export const loadSigner = async (path: string) =>
   createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(readFileSync(expand(path), "utf8"))));
 
