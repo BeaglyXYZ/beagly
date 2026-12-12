@@ -20,3 +20,9 @@ note explains the rules behind it.
 - **Attribution:** every response with CoinGecko data carries `attribution` (`ATTRIBUTION`), so card
   responses are wrapped: `{ card, attribution }`, `{ reveal, attribution }`, `{ cards, expiresAt, attribution }`.
 - Errors: `{ error: { code, message } }`, message in plain language.
+- **Relayer (#23):** the app sets the fee payer to `GET /v1/relay` → `relayer`, signs with the
+  session key and posts the base64 tx. `POST /v1/relay/quick/deal` takes `quick_request_deal`
+  (optionally after `close_quick_deal` of a finished deal) and returns the drawn deal;
+  `POST /v1/relay/quick` takes `quick_predict` alone and returns both signatures, `correct` and
+  `credited`. The settle is a second tx sent by the relayer, so the outcome is never signed by the
+  player. Then `GET /v1/reveal/:setId/:leaf` answers 200.

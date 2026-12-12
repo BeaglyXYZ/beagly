@@ -130,6 +130,40 @@ dataset and game schemas; devnet reads through `rpcChainReader`). Types: `packag
 - **Caches**: sets 60 s; card and reveal bodies per leaf for the process life (the data is frozen once a set is built); Detective history: the Practice set once, `revealed_leaves` every 30 s; room reads 1 s.
 - Tests: `test/integration/card-api.test.ts` (seeded through the real `buildCards` + `createCardSet`, fake chain reader): banned keys and identity values in every pre-reveal response, byte-identical responses after flipping the answers of the cards in play, proof recomputed to the root, all gates. `src/api/reveal.test.ts`: chart split, alias, identity check.
 
+## Relayer (`src/relay/`, issue #23)
+
+Pays the SOL fees of Quick player transactions so a player needs no SOL after the deposit. Mounted
+when `DATABASE_URL` and `RELAYER_SECRET_KEY` (Config.relayer, JSON 64 bytes, read only in
+`src/env.ts`) are set. The client builds the tx with `GET /v1/relay` → `relayer` as fee payer,
+signs it with the session key and leaves the relayer signature empty.
+
+| Route | Accepts | Then the relayer |
+| --- | --- | --- |
+| `POST /v1/relay/quick/deal { tx }` | `[close_quick_deal]? + quick_request_deal`, payer and rent payer = relayer | waits for the seed slot, sends `quick_draw`, writes `players` + `deals` |
+| `POST /v1/relay/quick { tx }` | `quick_predict` only | lands it, then sends `quick_settle` with the proof from `card_set_leaves` in a second tx, writes `predictions` + `revealed_leaves` (opens the reveal gate) |
+
+- **Two transactions, not one.** Predict and settle cannot share a tx: the session key would sign
+  the outcome and proof, so the player would see the answer before committing. If the settle never
+  lands, `quick_claim_timeout` pays the player (game-modes §4).
+- **Before signing** (`validate.ts`, `quick.ts`): base64 wire tx ≤ 1232 bytes, no lookup tables,
+  blockhash lifetime, fee payer = relayer with an empty slot, every other signature verified,
+  compute budget only (limit ≤ 400k, priority fee ≤ 10,000 lamports), every other instruction in the
+  Beagly program and byte-equal (accounts, roles, data) to the one we rebuild with Codama from
+  on-chain state: `Config.houseToken`, `PlayerAccount` (signer = owner or session key, PDA of owner),
+  the next `QuickDeal` PDA, a published Quick set from `card_sets`. Then a `sigVerify` simulation;
+  any program error → 422 with its name. The relayer never signs a tx it has not rebuilt.
+- **Limits**: `RELAY_PER_MINUTE` relayed txs per player account (default 30), `RELAY_MAX_OPEN_DEALS`
+  (default 2, from `PlayerAccount.openDeals`), one in-flight request per deal card, refuses with
+  503 `relayer_low_sol` below `RELAYER_MIN_SOL` (default 0.05). A predict is refused (503 `no_proof`)
+  when its leaf is missing from `card_set_leaves`, so we never land a prediction we cannot settle.
+  Counters are in memory (one process).
+- Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room worker (D4).
+- Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering);
+  `test/integration/relayer.test.ts` on an embedded Surfpool surfnet running
+  `contract/target/deploy/beagly.so` (skipped without it; on a box without Anchor dump the devnet
+  program: ProgramData bytes after offset 45); `pnpm --filter @beagly/backend load:relayer`
+  (`RELAY_LOAD_PLAYERS`, default 32): N players request deals and swipe in parallel.
+
 ## Live recorder (`src/live/`, issue #15)
 
 Historical cards cannot show holders, security flags or the GT score: CoinGecko only has today's
@@ -340,4 +374,4 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
 - No current value ever reaches an unrevealed card. Write a test that fails if one does.
 - Every stored field keeps its source (endpoint + timestamp) for the "tap a number" feature.
 - Secrets only through `src/env.ts`. Nothing secret is returned by any route or logged.
-- Load test the card API and the co-sign route locally before each push.
+- Load test the card API and the relayer routes locally before each push.
