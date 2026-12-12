@@ -1,24 +1,42 @@
 # Draft issue Beagly
 
-> Draft untuk di-review Axel, 12 Des 2026. **Belum ada issue yang dibuat di GitHub.**
-> Dasar: `docs/README.md` dan `docs/research/*`. P0/P1/P2 adalah **urutan pengerjaan, bukan daftar potong**.
-> Targetnya versi lengkap.
+> Draft untuk di-review Axel, revisi 12 Des 2026. **Belum ada issue yang dibuat di GitHub.**
+> Dasar: `docs/README.md`, `docs/research/*`, `docs/design/game-modes.md`. P0/P1/P2 adalah **urutan pengerjaan, bukan
+> daftar potong**. Targetnya versi lengkap.
 > Judul issue dalam bahasa Inggris (repo publik); isi boleh Indonesia.
-> Alur kerja: 1 branch = 1 PR ke `main` (satu issue, atau beberapa yang sangat terkait), wajib `git pull` sebelum push (`docs/team/git-workflow.md`).
-> Kebijakan data CoinGecko dan Arena berbasis poin: `docs/team/coingecko-policy.md`.
-> Diskusi lintas orang lewat Human API (`docs/team/human-api-workflow.md`): utas `beagly:api-contract`,
-> `beagly:idl`, `beagly:design`, `beagly:deploy`, lalu `beagly#N` per issue.
+> **Issue ini bukan final.** Axel, Dimas, dan Izhar boleh memberi masukan, mengubah, atau menambah issue kapan saja:
+> tulis di komentar issue atau utas Human API `beagly:planning`, lalu issue diperbarui. Perubahan besar (pindah pemilik,
+> mode baru) disepakati bertiga dulu.
+> Alur kerja: 1 branch = 1 PR ke `main` (satu issue, atau beberapa yang sangat terkait), wajib `git pull` sebelum push
+> (`docs/team/git-workflow.md`). Kebijakan data CoinGecko: `docs/team/coingecko-policy.md`.
+> **Semua kabar dan diskusi wajib lewat Human API** (`docs/team/human-api-workflow.md` §0): mulai issue, buka PR, merge/push
+> ke `main`, deploy, terhambat atau minta tolong, perubahan IDL/API, dan masukan rencana.
 
-Kode: **A** = Axel (program, client, submit), **D** = Dimas (backend, data), **I** = Izhar (frontend, brand, demo).
+Kode: **A** = Axel (program, client, data, Detective, submit), **D** = Dimas (database, server API, relayer, deploy),
+**I** = Izhar (app, landing, admin page, brand, demo).
+
+Mode game: **Practice** (gratis, tanpa wallet), **Quick** (tUSDC lawan vault house, settle langsung), **Battle Royale**
+(room tUSDC antar pemain, sistem gugur, waktu dan aturan room diatur admin). Semua uang adalah tUSDC devnet tanpa
+nilai. Rumus dan arsitektur ada di `docs/design/game-modes.md`.
+
+Setiap issue di GitHub diberi bagian penutup yang sama:
+
+```
+Kabar wajib lewat Human API (docs/team/human-api-workflow.md §0):
+- [ ] Mulai: kabari di utas issue ini (branch yang dipakai)
+- [ ] PR dibuka: kirim `review` ke reviewer di utas PR
+- [ ] Merge ke main: kirim `done` di beaglyxyz/beagly:main
+Masukan dan tambahan untuk issue ini dipersilakan di komentar atau utas beaglyxyz/beagly:planning.
+```
 
 ---
 
 ## Bersama (dikerjakan pertama)
 
 ### S1. `docs: API contract between backend and frontend` (D + I, review A) [P0]
-Tulis bentuk respons untuk kartu (tanpa identitas), reveal (seri time-lapse, nama asli, outcome, proof),
-Detective, progres, dan leaderboard. Taruh tipenya di `@beagly/shared` supaya backend dan frontend memakai tipe yang sama.
-- [ ] Tipe di `packages/shared/src/api.ts`, disetujui kedua pihak di utas `beagly:api-contract`
+Tulis bentuk respons untuk kartu (tanpa identitas), reveal (seri time-lapse, nama asli, outcome, proof), Detective,
+saldo dan session, room Battle Royale, admin, progres, dan leaderboard. Tipenya di `@beagly/shared`.
+- [ ] Tipe di `packages/shared/src/api.ts`, disetujui di utas `beagly:api-contract`
 - [ ] Setiap angka kartu membawa `source` (endpoint + waktu), dan nilai tidak diketahui = `null`
 - [ ] Mock data dari `docs/research/data/sample-pools.json` agar frontend bisa jalan sebelum backend siap
 
@@ -27,212 +45,206 @@ Detective, progres, dan leaderboard. Taruh tipenya di `@beagly/shared` supaya ba
 ## Axel
 
 ### A0. `chore: CI and branch rules` [P0]
-Scaffold sudah di `main` (commit pertama, 12 Des). Dimas sudah diundang sebagai collaborator.
-- [ ] Pasang GitHub App Human API untuk repo (harus pemilik org), lalu bagikan tautan undangan tim
-- [ ] Lindungi `main`: wajib PR, tidak boleh push langsung (repo privat di org gratis mungkin butuh plan Team; kalau tidak bisa, aturan dijaga manual)
+Scaffold sudah di `main`, App Human API terpasang, tim Human API dibuat.
+- [ ] Lindungi `main`: wajib PR (kalau plan org tidak mendukung untuk repo privat, aturan dijaga manual)
 - [ ] CI: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `anchor build`, dan cek drift client (`idl:sync` lalu `git diff --exit-code`)
 - [ ] Secret scanning: tidak ada `.env`, keypair, atau key di riwayat
 
 ### A1. `chore(contract): settle the Anchor toolchain` [P0]
 Terbukti 12 Des: CLI 1.0.2 + crate 1.2.2 + platform-tools v1.52 + LiteSVM 0.10 lulus build dan tes.
-CLI 1.2.2 (platform-tools v1.57) menghasilkan `.so` yang ditolak LiteSVM 0.10; LiteSVM 0.18 butuh rustc 1.97.
-- [ ] Putuskan: tetap di kombinasi yang terbukti, atau naikkan semua (CLI 1.2.2, Rust ≥ 1.97, LiteSVM 0.18) dan buktikan dengan tes
-- [ ] Upgrade Surfpool CLI (1.0.0 → ≥ 1.5) lewat skrip resmi
-- [ ] Catat hasilnya di `contract/CLAUDE.md`
+- [ ] Putuskan: tetap di kombinasi itu, atau naikkan semua (CLI 1.2.2, Rust ≥ 1.97, LiteSVM 0.18) dan buktikan dengan tes
+- [ ] Upgrade Surfpool CLI (1.0.0 → ≥ 1.5); catat hasil di `contract/CLAUDE.md`
 
-### A2. `feat(contract): config, candidate set and Merkle commitment` [P0]
-Port dari `docs/research/prototype/` dan desain §3.
-- [ ] `init_config`, `authority_publish_candidates` (merkle_root, set kind Practice/Arena, jumlah leaf)
+### A2. `feat(contract): config, admins, card sets and Merkle commitment` [P0]
+- [ ] `init_config`: authority, relayer, mint tUSDC, house edge, fee, batas stake
+- [ ] Daftar **admin wallet** di `Config` (tambah/hapus hanya oleh authority); admin boleh mengubah parameter game
+- [ ] `publish_card_set`: `merkle_root`, `kind` (Practice / Quick / Royale), `p_RUG`, jumlah leaf, bitmap `used`
+- [ ] `pause` per mode untuk keadaan darurat
 - [ ] `hashing.rs` dengan golden vector yang sama dengan `packages/shared/src/hash.test.ts`
-- [ ] Tes LiteSVM: root tersimpan, hanya authority yang boleh publish
+- [ ] Tes LiteSVM: wallet bukan admin ditolak di semua instruksi admin
 
-### A3. `feat(contract): rounds and verifiable card draw from SlotHashes` [P0]
-- [ ] `authority_create_round` (seed_slot ≥ now+2, open/close/settle_deadline, jumlah kartu)
-- [ ] `public_draw_round`: seed dari SlotHashes, satu bucket per kartu, bitmap `used` untuk set Arena
-- [ ] Tes menulis SlotHashes sintetis (LiteSVM tidak mengisinya); ukur CU draw terburuk
+### A3. `feat(contract): deposit, withdraw and session keys` [P0]
+- [ ] `PlayerAccount { balance, session_key, session_expiry, session_limit, session_spent }`
+- [ ] `deposit` + `set_session` dalam satu transaksi (satu tanda tangan wallet); `withdraw` hanya oleh wallet utama
+- [ ] Session key hanya bisa memasang prediksi dari saldo internal, dalam batas dan masa berlakunya
+- [ ] Tes: session kedaluwarsa ditolak, lewat batas ditolak, session key tidak bisa withdraw
 
-### A4. `feat(contract): signed picks, plain and sealed, with sponsored fees` [P0]
-- [ ] `player_submit_picks` satu transaksi untuk semua kartu (mask `u16`), Ranked plain dan Arena sealed
-- [ ] Fee payer dan rent payer = sponsor; pemain cukup menandatangani
-- [ ] `public_reveal_picks` untuk Arena setelah close
-- [ ] Tes: submit setelah close ditolak, submit dua kali ditolak, reveal salah ditolak
+### A4. `feat(contract): Quick mode against the house vault` [P0]
+- [ ] `HouseVault` (ATA tUSDC milik PDA, `reserved`, statistik PnL) dan `fund_house` (admin)
+- [ ] `quick_deal`: undi K kartu dari SlotHashes, tandai `used` (setiap kartu Quick keluar sekali secara global)
+- [ ] `quick_predict` + `reveal_card` (Merkle proof) + settle dalam satu transaksi; multiplier `(1 − h) / p_s`
+- [ ] Batas stake ≤ 1% vault bebas; `claim_timeout` kalau reveal tidak datang dalam T menit
+- [ ] Tes: tebakan asal ber-EV −h, vault tidak bisa membayar lebih dari batas, kartu tidak pernah keluar dua kali
 
-### A5. `feat(contract): reveal cards, settle and cancel` [P0]
-- [ ] `public_reveal_cards` dengan Merkle proof, hanya setelah `close_ts`
-- [ ] Settle; `public_cancel_round` oleh siapa pun setelah `settle_deadline`
-- [ ] Tidak ada outcome yang terbaca atau di-emit sebelum close (tes)
-- [ ] Ukur CU reveal (depth 12); reveal 5 kartu dalam satu transaksi v1 bila muat
+### A5. `feat(contract): Battle Royale rooms` [P0]
+Waktu dan aturan room diatur admin, bukan pemain.
+- [ ] `RoyaleSettings` (admin): `pick_time`, `rounds_max`, entry yang diizinkan, `max_players`, fee, jendela pendaftaran
+- [ ] `schedule_room` (admin): room terjadwal dengan waktu mulai; pemain hanya bisa `join_room` sebelum mulai
+- [ ] Room privat dengan kode (dibuat pemain atau admin) tetap memakai `RoyaleSettings`; `join_room` butuh co-sign backend setelah kode dicek
+- [ ] Per putaran: undi kartu, commit tebakan tersegel, reveal tebakan, reveal kartu, eliminasi
+- [ ] Semua salah = putaran batal; batas putaran tercapai = pot dibagi rata ke yang tersisa; fee `f`
+- [ ] `cancel_room` (kurang dari 2 pemain saat mulai, atau macet melewati deadline) mengembalikan entry
+- [ ] Tes semua kasus: menang tunggal, semua benar sampai akhir, semua salah, pemain tidak swipe, room batal
 
-### A6. `feat(contract): Arena parimutuel pool with points` [P1]
-Arena memakai poin onchain yang tidak bisa ditransfer, bukan USDC (`docs/team/coingecko-policy.md` §3).
-- [ ] Akun `Profile` per pemain dengan saldo poin; poin awal diberikan saat profil dibuat
-- [ ] Stake poin per kartu, parimutuel per kartu, potongan hanya dari sisi kalah
-- [ ] Edge case: tidak ada yang benar (refund), semua benar (stake kembali), satu pemain (stake kembali), cancel (refund)
-- [ ] `public_claim` (crank) yang bisa dipanggil siapa pun
-- [ ] Tidak ada instruksi yang memindahkan poin antar pemain di luar settle
+### A6. `feat(contract): Practice commitment and verification` [P0]
+- [ ] `reveal_card` publik untuk set Practice (kartu boleh dipakai ulang), tanpa uang
+- [ ] Tidak ada outcome yang terbaca atau di-emit sebelum waktunya (tes)
+- [ ] Ukur CU reveal (depth 14 untuk ~10k kartu)
 
 ### A7. `feat(client): Codama client and helpers` [P0]
 - [ ] `idl:sync` setelah tiap perubahan program; client di-commit
-- [ ] `findRoundPda(roundId)` dan helper lain yang tidak diturunkan Codama
+- [ ] Helper PDA dan session key yang tidak diturunkan Codama
 - [ ] Umumkan perubahan IDL di utas `beagly:idl`
 
 ### A8. `chore(contract): devnet deploy and init script` [P0]
 - [ ] Keypair program dan deployer di luar repo (`~/.config/beagly/`), dicadangkan
-- [ ] `anchor keys sync`, deploy (≥ 3 SOL devnet), tx dan program ID dicatat di PR
-- [ ] Skrip init bersama Dimas: config dan publish candidate set
-- [ ] Jalankan checklist keamanan skill `solana-dev` sebelum deploy; smoke test satu ronde Ranked dan satu Arena
+- [ ] Mint tUSDC, faucet, pendanaan vault house, daftar admin awal
+- [ ] Deploy, publish set kartu; tx dan program ID dicatat di PR
+- [ ] Checklist keamanan skill `solana-dev`; smoke test satu Quick dan satu room Battle Royale
 
-### A9. `feat: Daily Challenge Blink` [P2] (dengan Dimas)
-- [ ] `GET/POST /api/actions/daily` dan `/actions.json` sesuai spec Actions, transaksi dibangun dengan Kit
-- [ ] Buktikan unfurl di X untuk program devnet; kalau gagal, fallback link share dengan OG image
+### A9. `feat(data): CoinGecko client with rate limit` [P0]
+- [ ] Batas ≤ 400 RPM dengan antrian, retry 429/5xx, pencatatan call per tugas
+- [ ] Key hanya lewat `backend/src/env.ts`; tes bahwa key tidak pernah muncul di log atau respons
+- [ ] Job refresh harian (≤ 24 jam) untuk kartu di set aktif
 
-### A10. `docs: get written answers from CoinGecko` [P0, segera]
-Kebijakan sudah diputuskan dan dipatuhi tanpa menunggu jawaban (`docs/team/coingecko-policy.md`). Jawaban hanya bisa
-melonggarkannya.
-- [ ] Kirim pesan di §4 dokumen itu ke Telegram builders (atau support@coingecko.com)
-- [ ] Simpan jawabannya di `docs/research/hackathon-rules-attribution.md`; kalau ada yang berubah, PR yang mengubah kebijakan
+### A10. `feat(data): historical card pipeline` [P0]
+- [ ] Discovery megafilter per venue dengan jendela umur sempit. **Buktikan dulu kedalaman paging** (target ~10k kartu untuk Quick)
+- [ ] OHLCV `hour` untuk kartu, reveal, dan outcome; gabungkan seri pool migrasi pump.fun
+- [ ] Fitur 24 jam pertama dari `trades/range`: buy/sell, wallet unik, porsi sell, jam aktif
+- [ ] `liquidity_events` untuk PumpSwap/DAMM v2
 
-### A11. `docs: README and submission` [P0, terakhir]
-- [ ] README: setup, `.env.example`, "How CoinGecko API is used", "How Solana is used", aturan RUG/RUN versi publik, 2–4 screenshot/GIF, bagian AI usage
-- [ ] Atribusi di setiap layar dicek
-- [ ] Build in public di X (tag @coingecko_api dan @superteam)
-- [ ] Submit di Superteam Earn
+### A11. `feat(data): RUG/RUN rule and card signal check` [P0]
+- [ ] R7 v1 (30 hari) dan R6 (7 hari) seperti `dataset-feasibility.md` §5, dengan tes dari `sample-pools.json`
+- [ ] **Ukur kekuatan sinyal kartu**: fitur mana yang membedakan RUG dan RUN. Laporkan sebelum kartu dikunci
+- [ ] Putuskan horizon (keputusan #1 di `docs/README.md`)
+
+### A12. `feat(data): live recorder for real 24h snapshots` [P1]
+- [ ] WebSocket `OnchainNewToken`; di umur 24 jam ambil token info, `top_holders`, `trades/range`
+- [ ] Settle di 7 lalu 30 hari; kartu Live "menunggu hasil" sampai settle
+
+### A13. `feat(data): card sets and commitment` [P0]
+- [ ] Set Practice, Quick, dan Royale terpisah; deck 60 RUG : 40 RUN, rata per venue dan minggu
+- [ ] Salt per leaf dari HMAC `SALT_MASTER_KEY`; Merkle tree memakai `@beagly/shared`; publish lewat `@beagly/client`
+
+### A14. `feat(data): Detective hints without an LLM` [P1]
+- [ ] Clue berbasis aturan + statistik dataset: "dari N kartu lama dengan porsi sell > 70% di 24 jam pertama, X% jadi RUG"
+- [ ] Statistik dihitung **tanpa kartu yang sedang dimainkan** dan hanya dari kartu yang sudah di-reveal (tidak bocor)
+- [ ] Setiap angka punya sumber; template kalimat bahasa awam, ID dan EN
+- [ ] Opsional nanti: model sederhana yang bisa dijelaskan (regresi logistik/pohon keputusan), tetap tanpa LLM
+
+### A15. `docs: written answers from CoinGecko` [P0, segera]
+- [ ] Kirim pesan di `docs/team/coingecko-policy.md` §4 (penyimpanan, label turunan, kelayakan negara)
+- [ ] Simpan jawabannya di `docs/research/hackathon-rules-attribution.md`
+- [ ] Permohonan lanjutan akses data setelah hackathon (purge ditunda sampai aba-aba Axel)
+
+### A16. `feat: Daily Challenge Blink` [P2] (dengan Dimas)
+- [ ] `GET/POST /api/actions/daily` sesuai spec Actions; buktikan unfurl di X, atau fallback link share dengan OG image
+
+### A17. `docs: README and submission` [P0, terakhir]
+- [ ] README: setup, "How CoinGecko API is used", "How Solana is used", aturan RUG/RUN publik, rumus mode, screenshot, AI usage
+- [ ] Atribusi di setiap layar dicek; build in public di X; submit di Superteam Earn
 
 ---
 
 ## Dimas
 
 ### D1. `feat(backend): database schema and migrations` [P0]
-- [ ] Postgres (pilih host): `tokens`, `snapshots` (setiap field menyimpan sumber), `outcomes` (`rule_version`),
-      `candidate_sets`, `rounds`, `picks`, `users`
-- [ ] Data CoinGecko di Postgres terenkripsi at rest; setiap nilai menyimpan endpoint dan `fetched_at`
-- [ ] Skrip `purge:coingecko` yang menghapus semua data bersumber CoinGecko (`docs/team/coingecko-policy.md` §1)
+- [ ] Postgres terkelola (pilih host) dengan enkripsi at rest: `tokens`, `snapshots` (setiap field menyimpan sumber),
+      `outcomes` (`rule_version`), `card_sets`, `deals`, `rooms`, `players`, `admin_log`, `leaderboard`
+- [ ] Data CoinGecko di tabel terpisah dengan penanda sumber (purge bisa dilakukan nanti, tapi tidak dibuat sekarang)
 
-### D2. `feat(backend): CoinGecko client with rate limit and accounting` [P0]
-- [ ] Batas ≤ 400 RPM dengan antrian, retry 429/5xx, pencatatan call per tugas
-- [ ] Key hanya lewat `src/env.ts`; tes bahwa key tidak pernah muncul di log atau respons
-- [ ] Job refresh harian (≤ 24 jam) untuk semua kartu di deck aktif; kartu yang gagal diambil ulang ditarik dari deck
-
-### D3. `feat(backend): historical card pipeline` [P0]
-Berdasarkan `docs/research/dataset-feasibility.md` dan `coingecko-onchain-market.md`.
-- [ ] Discovery megafilter per venue dengan jendela umur sempit. **Buktikan dulu kedalaman paging** (dua riset berbeda: halaman 519 vs halaman 50 kosong)
-- [ ] OHLCV `hour` (limit 1000, `before_timestamp`) untuk kartu, reveal, dan outcome; gabungkan seri pool migrasi pump.fun
-- [ ] Fitur 24 jam pertama dari `trades/range`: buy/sell, wallet unik, porsi sell, jam aktif
-- [ ] `liquidity_events` untuk PumpSwap/DAMM v2 (LP ditarik dev)
-- [ ] Tidak memakai filter metrik megafilter (semuanya nilai hari ini)
-
-### D4. `feat(backend): RUG/RUN rule engine and signal check` [P0]
-- [ ] R7 v1 (30 hari) dan R6 (7 hari) persis seperti `dataset-feasibility.md` §5, dengan tes dari `sample-pools.json`
-- [ ] **Ukur kekuatan sinyal kartu**: fitur mana yang membedakan RUG dan RUN. Kalau OHLCV saja, peluangnya hampir rata (17/24, 17/24, 20/24). Laporkan sebelum kartu dikunci
-- [ ] Putuskan horizon bersama Axel (keputusan #1 di `docs/README.md`)
-
-### D5. `feat(backend): live recorder for real 24h snapshots` [P1]
-- [ ] WebSocket `OnchainNewToken` (Analyst: 10 socket, 0,1 kredit per respons)
-- [ ] Di umur 24 jam: token info (mint/freeze), `top_holders`, `trades/range`
-- [ ] Settle di 7 hari (R6), lalu 30 hari; kartu Live tampil "menunggu hasil" sampai settle
-- [ ] Semua data diambil sebelum key Analyst berakhir 31 Des 2026
-
-### D6. `feat(backend): deck builder and candidate commitment` [P0]
-- [ ] Sampling: volume ≥ $10k, aktif ≥ 12 jam, deck 60 RUG : 40 RUN, distribusi rata per venue dan minggu
-- [ ] Set Practice dan Arena terpisah; salt per leaf dari HMAC `SALT_MASTER_KEY`
-- [ ] Merkle tree memakai `@beagly/shared` (golden vector sama), publish root lewat `@beagly/client`
-
-### D7. `feat(backend): card and reveal API without leaks` [P0]
+### D2. `feat(backend): card and reveal API without leaks` [P0]
 - [ ] Kartu: tanpa nama, ticker, alamat, tanggal, atau nilai saat ini; ID kartu tidak bisa dipetakan ke token
-- [ ] Tes yang gagal kalau ada field terlarang di respons kartu
-- [ ] Reveal: seri time-lapse hari 1–30, nama asli, outcome, Merkle proof, sumber tiap angka
-- [ ] Load test lokal untuk endpoint kartu
+- [ ] Hanya menyajikan kartu yang sudah di-deal onchain untuk pemain itu (Quick) atau putaran aktif (Royale)
+- [ ] Tes yang gagal kalau ada field terlarang; reveal berisi seri hari 1–30, nama asli, outcome, Merkle proof
+- [ ] Load test lokal endpoint kartu
 
-### D8. `feat(backend): round worker` [P0]
-- [ ] Buat, undi, reveal, settle, claim, dan cancel ronde lewat `@beagly/client` + Kit; idempoten dan dicatat
-- [ ] Daily Challenge buka 00:00 WIB (17:00 UTC), 5 kartu, 2–4 RUG
+### D3. `feat(backend): relayer and sponsor` [P0]
+- [ ] Terima transaksi prediksi yang ditandatangani session key, tambahkan `reveal_card` + proof, tanda tangani sebagai fee payer
+- [ ] Validasi ketat (program, instruksi, akun) sebelum menandatangani; batas per pemain
+- [ ] Load test: N pemain swipe paralel (vault house dan `CardSet` adalah hot account)
+
+### D4. `feat(backend): Battle Royale room service` [P0]
+- [ ] Jadwal room dari `RoyaleSettings`, kode privat (dicek lalu co-sign `join_room`), daftar room, lobby realtime (WebSocket/SSE)
+- [ ] Worker putaran: undi, tutup waktu tebak, reveal, eliminasi, settle; idempoten dan dicatat
 - [ ] Tes integrasi dengan `@solana/surfpool` embedded
 
-### D9. `feat(backend): sponsor co-sign` [P0]
-- [ ] Endpoint co-sign: validasi ketat (program, instruksi, akun, tanpa transfer lain) sebelum sponsor menandatangani
-- [ ] Pembuatan `Profile` (dengan poin awal) ikut disponsori, batas satu per wallet
-- [ ] Load test: N wallet paralel ke satu ronde (`Round` adalah hot account)
+### D5. `feat(backend): admin API` [P0]
+- [ ] Login admin dengan tanda tangan wallet (Sign In With Solana); wallet harus ada di daftar admin onchain
+- [ ] Endpoint baca: PnL vault, room aktif dan terjadwal, set kartu (sisa kartu Quick), pemain, log admin
+- [ ] Aksi yang mengubah onchain dikirim sebagai transaksi yang ditandatangani wallet admin di browser; backend hanya menyiapkan dan mencatat
 
-### D10. `feat(backend): Detective` [P1]
-- [ ] Input hanya snapshot kartu + statistik token berprofil mirip; output 2–4 poin bahasa awam
-- [ ] Setiap angka harus ada di input (validasi), dengan link sumber; jawaban yang menyebut data lain dibuang
-- [ ] Batas pemakaian per hari; key AI hanya di server; model diputuskan tim
+### D6. `feat(backend): progress and leaderboard` [P1]
+- [ ] Poin, streak, akurasi, PnL tUSDC; leaderboard harian dan total (dari data onchain)
 
-### D11. `feat(backend): progress and leaderboard` [P2]
-- [ ] Poin, streak, akurasi (Practice di DB, Ranked dari data onchain)
-- [ ] Leaderboard harian dan total
-
-### D12. `chore(backend): deploy` [P0]
-- [ ] Production dari `main`; uji sebelum merge lewat preview/devnet (tidak ada branch staging)
-- [ ] Health check `/v1/health/coingecko`; secret di platform, tidak di repo
+### D7. `chore: deploy backend, app and landing` [P0]
+- [ ] Backend + database production dari `main`; health check `/v1/health/coingecko`; secret di platform
+- [ ] Dua project Vercel (root `frontend/app` dan `frontend/landing`), preview deploy per PR
+- [ ] Worker dan relayer jalan terus (bukan serverless yang tidur)
 
 ---
 
 ## Izhar
 
 ### I1. `design: product name, brand and design system` [P0]
-- [ ] Nama final (working title: Rug or Run, repo: Beagly), logo, warna, tipografi
-- [ ] Nada bahasa untuk pemula: tanpa jargon, angka dijelaskan dengan kalimat biasa
+- [ ] Nama final, logo, warna, tipografi; nada bahasa untuk pemula
 
 ### I2. `feat(app): app shell and onboarding` [P0]
-- [ ] Mobile-first; Practice langsung tanpa wallet sebagai jalur utama
-- [ ] Penjelasan singkat aturan main dan aturan RUG/RUN versi publik
+- [ ] Mobile-first; Practice langsung tanpa wallet sebagai pintu masuk
+- [ ] Penjelasan singkat aturan main, aturan RUG/RUN publik, dan bahwa tUSDC tidak bernilai
 
-### I2b. `feat(landing): landing page` [P0]
-Next.js terpisah di `frontend/landing` (`@beagly/landing`), statis, tanpa wallet dan tanpa panggilan backend.
-- [ ] Hero + tombol "Play now" ke app, cara main satu ronde, kenapa adil (jawaban dikunci di Solana), video demo, atribusi
-- [ ] Semua angka/screenshot dari app atau respons API asli; tidak ada statistik karangan
-- [ ] Lighthouse mobile ≥ 90 (performa dan aksesibilitas), OG image untuk share
+### I3. `feat(landing): landing page` [P0]
+- [ ] Hero + "Play now", cara main, kenapa adil (jawaban dikunci di Solana), video demo, atribusi
+- [ ] Semua angka/screenshot dari app asli; Lighthouse mobile ≥ 90; OG image
 
-### I3. `feat(app): swipe card feed` [P0]
-- [ ] Kartu tersamar ("Token #4821"): chart 24 jam pertama, angka kartu, launchpad
-- [ ] Swipe kiri RUG, kanan RUN, plus tombol untuk aksesibilitas
-- [ ] Ketuk angka untuk melihat sumbernya; nilai tidak diketahui = "—"
-- [ ] Atribusi `ATTRIBUTION` di layar; sebelum reveal tidak ada link ke halaman token
-- [ ] Bisa jalan dengan mock dari S1 sebelum backend siap
+### I4. `feat(app): vertical swipe feed` [P0]
+- [ ] Feed vertikal ala TikTok: scroll ke kartu berikutnya, swipe kiri RUG, kanan RUN, plus tombol untuk aksesibilitas
+- [ ] Kartu tersamar ("Token #4821"): chart 24 jam pertama, angka kartu, launchpad; angka bisa diketuk ke sumbernya
+- [ ] Atribusi di layar; sebelum reveal tidak ada link ke halaman token; jalan dengan mock dari S1
 
-### I4. `feat(app): reveal and lesson cards` [P0]
-- [ ] Chart time-lapse hari 1 sampai 30, nama asli muncul, banner benar/salah
-- [ ] Kartu "Kenapa ini RUG/RUN" atau "Clue yang kamu lewatkan", lalu tombol "Latihan token serupa"
-- [ ] Transisi ukuran dan layout mulus, menghormati `prefers-reduced-motion`
+### I5. `feat(app): reveal and lesson cards` [P0]
+- [ ] Chart time-lapse hari 1 sampai 30, nama asli, banner benar/salah, untung/rugi tUSDC
+- [ ] Kartu "clue yang kamu lewatkan" dari Detective; transisi mulus, hormati `prefers-reduced-motion`
 
-### I5. `feat(app): Verified on Solana panel` [P0]
-- [ ] Ambil `CandidateSet.merkle_root` dan ronde dari devnet (`@beagly/client`)
-- [ ] Hitung ulang leaf dan root di browser (`@beagly/shared`), tampilkan cocok/tidak + link Explorer (publish, draw)
-- [ ] Bahasa awam: "jawaban ini dikunci di Solana sebelum kamu melihat kartunya"
+### I6. `feat(app): wallet, deposit and Quick mode` [P0]
+- [ ] Wallet Standard via `@solana/kit-plugin-wallet` + `@solana/react`; faucet tUSDC
+- [ ] Deposit + session key dalam satu tanda tangan; saldo selalu terlihat; withdraw
+- [ ] Pilih stake sekali, lalu setiap swipe langsung jadi prediksi tanpa popup; multiplier tampil di kartu
 
-### I6. `feat(app): wallet, Ranked and Arena` [P1]
-- [ ] Wallet Standard via `@solana/kit-plugin-wallet` + `@solana/react`, hanya dimuat di rute Ranked/Arena
-- [ ] Submit tebakan lewat co-sign sponsor (pemain tidak butuh SOL)
-- [ ] Arena: saldo poin, stake poin, countdown close, hasil settle, payout/refund poin, link Explorer
+### I7. `feat(app): Battle Royale rooms` [P0]
+- [ ] Jadwal room publik (hitung mundur ke mulai), gabung lewat kode untuk room privat, lobby
+- [ ] Hitung mundur tiap putaran (dari `pick_time`), siapa yang gugur, siapa yang tersisa, pot, hasil akhir dengan link Explorer
 
-### I7. `feat(app): Detective UI` [P1]
-- [ ] Poin red/green flag, setiap angka bisa diketuk ke sumbernya, batas pemakaian terlihat
+### I8. `feat(app): admin page` [P0]
+- [ ] Rute `/admin`, hanya terbuka untuk wallet yang ada di daftar admin onchain (cek ulang di backend, bukan cuma di UI)
+- [ ] Atur `RoyaleSettings` (waktu tebak, jumlah putaran, entry, jumlah pemain, fee) dan jadwalkan room
+- [ ] Atur house edge dan batas stake Quick, isi vault, pause per mode
+- [ ] Pantau: PnL vault, room aktif, sisa kartu Quick, log perubahan admin
+- [ ] Setiap perubahan ditandatangani wallet admin dan ditampilkan dengan link Explorer
 
-### I8. `feat(app): progress, leaderboard, Daily Challenge, share` [P2]
-- [ ] Streak, akurasi, poin; leaderboard; Daily Challenge 5 kartu
-- [ ] Share ke X dengan OG image kartu (tanpa membocorkan jawaban Daily yang masih terbuka)
+### I9. `feat(app): Verified on Solana panel` [P0]
+- [ ] Ambil root dan transaksi dari devnet, hitung ulang leaf dan root di browser, tampilkan cocok/tidak + link Explorer
 
-### I9. `test(app): newcomer usability pass` [P1]
-- [ ] Minta 2–3 orang yang baru di crypto main tanpa bantuan; catat di mana mereka bingung lalu perbaiki
-- [ ] Cek aksesibilitas (kontras, ukuran target sentuh, keyboard)
+### I10. `feat(app): progress, leaderboard, Daily Challenge, share` [P2]
+- [ ] Streak, akurasi, PnL; leaderboard; share ke X dengan OG image tanpa membocorkan jawaban yang masih terbuka
 
-### I10. `chore(frontend): deploy, screenshots and demo video` [P0, terakhir]
-- [ ] Dua project Vercel (root `frontend/app` dan `frontend/landing`): production dari `main`, preview deploy per PR
-- [ ] 2–4 screenshot/GIF untuk README
-- [ ] Video ≤ 3 menit: John kena rug, lalu berlatih di app, satu ronde penuh, panel verifikasi Solana, atribusi CoinGecko
+### I11. `test(app): newcomer usability pass` [P1]
+- [ ] 2–3 orang yang baru di crypto main tanpa bantuan; perbaiki titik bingung; cek aksesibilitas
+
+### I12. `chore: screenshots and demo video` [P0, terakhir]
+- [ ] 2–4 screenshot/GIF untuk README; video ≤ 3 menit: kena rug → latihan → Quick → Battle Royale → panel verifikasi → atribusi
 
 ---
 
 ## Urutan dan ketergantungan
 
 ```
-S1 ─┬─> D7 ─> I3 ─> I4
-    └─> I3 (mock)
-A0 ─> semua PR
-A2 ─> A3 ─> A4 ─> A5 ─> A6
-A2 ─> A7 ─> D6, D8, I5, I6
-D1 ─> D2 ─> D3 ─> D4 ─> D6 ─> D8
-A10 hanya bisa melonggarkan kebijakan; tidak memblokir apa pun
-A8 ─> D8, D9, I5, I6
+S1 ─> D2 ─> I4 ─> I5
+S1 ─> I4 (mock)
+A2 ─> A3 ─> A4 ─> A5
+A2 ─> A7 ─> D3, D4, D5, I6, I7, I8, I9
+A9 ─> A10 ─> A11 ─> A13 ─> A4/A5 (set kartu)
+A11 ─> A14
+D1 ─> D2, D4, D5, D6
+A8 ─> D3, D4, I6, I7, I8, I9
 ```

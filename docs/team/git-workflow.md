@@ -47,8 +47,9 @@ Kalau branch sudah pernah di-push lalu di-rebase, push berikutnya memakai `git p
   kalau ada endpoint baru). Tes yang tidak bisa jalan ditulis beserta alasannya.
 - Perubahan program: sertakan diff IDL (`pnpm --filter @beagly/contract idl:sync`, client ikut di-commit) dan umumkan
   di utas Human API `beagly:idl`.
-- Minta review ke pemilik area yang terdampak (lihat tabel pemilik di `CLAUDE.md`). Kabar review masuk ke inbox
-  Human API mereka.
+- Minta review ke pemilik area yang terdampak (lihat tabel pemilik di `CLAUDE.md`), lalu **kirim kabar `review` di
+  Human API** ke utas PR. Setelah merge, kirim `done` di `beaglyxyz/beagly:main`
+  (`docs/team/human-api-workflow.md` §0).
 
 ## Deploy
 

@@ -28,7 +28,12 @@ missed) → progress (streak, accuracy, share) → leaderboard and Daily Challen
   round from devnet with `@beagly/client`, recompute the leaf and root from the backend's proof
   with `@beagly/shared`, show match + Explorer links.
 - Wallet: Wallet Standard via `@solana/kit-plugin-wallet` + `@solana/react` (not
-  `@solana/wallet-adapter-*`). Load the wallet provider only on Ranked/Arena routes. Player
-  transactions are co-signed by the backend sponsor, so players need no SOL.
+  `@solana/wallet-adapter-*`). Load the wallet provider only on Quick/Battle Royale/admin routes.
+  The player deposits tUSDC once and registers a session key (one signature); after that every
+  swipe is a prediction signed by the session key and relayed by the backend, so there is no
+  wallet popup per swipe and no SOL needed. Withdraw always asks the main wallet.
+- Beagly is a RUG/RUN prediction game: use prediction wording in the UI, never betting/casino wording.
+- `/admin` opens only for wallets on the onchain admin list (the backend checks it too): Battle
+  Royale timing and rules, room schedule, Quick limits, vault, pause, admin log.
 - Every number on a card is tappable and shows its source. Unknown is "—", never 0.
 - Layout and size changes animate smoothly and respect `prefers-reduced-motion`.

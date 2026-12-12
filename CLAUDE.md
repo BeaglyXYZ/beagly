@@ -37,32 +37,43 @@ Read `docs/README.md` before proposing scope.
    deadline.** P0/P1/P2 is build order, not a cut list.
 10. **The cards are real data and the outcomes are computed, never hand-picked.** The RUG/RUN
     rule is public, versioned (`rule_version`) and anyone can recompute it from CoinGecko data.
+11. **All team communication goes through Human API** (Axel, 12 Dec 2026). Every update,
+    discussion, question and request for help is a Human API message, not WhatsApp/Discord/DM.
+    Required updates: PR opened (`review` to the reviewer, thread `beaglyxyz/beagly#<PR>`), PR merged
+    or pushed to `main` (`done`, thread `beaglyxyz/beagly:main`), blocked or need help (`question`),
+    IDL change (`beagly:idl`), API change (`beagly:api-contract`), deploy (`beagly:deploy`). When
+    Claude finishes one of these steps it sends the message itself (or drafts it and asks first, per
+    the user's setting). Details: `docs/team/human-api-workflow.md`.
 
 ## Who owns what
 
 | Area | Owner | Stack |
 | --- | --- | --- |
 | `contract/`, `packages/beagly-client`, hash scheme in `packages/shared` | Axel (`Lexirieru`) | Anchor 1.2.2, LiteSVM, Codama |
-| `backend/`, dataset pipeline, RUG/RUN rule, Detective | Dimas (`dimasriat`) | Node 24, Hono, Zod, Postgres, @solana/kit |
+| Data pipeline, RUG/RUN rule, Detective (rules + statistics, no LLM) | Axel | Node 24, CoinGecko API |
+| `backend/` server: database, card API, relayer, rooms, admin API, deploy | Dimas (`dimasriat`) | Node 24, Hono, Zod, Postgres, @solana/kit |
 | `frontend/app` (game), `frontend/landing` (landing page), product name, branding, demo video | Izhar (`izhharfarhan`) | Next.js 16, React 19.3, Tailwind 4, @solana/react |
 
-A gap in someone else's area is raised with them (Human API thread or issue), not patched from
-yours. Team chat goes through Human API: see `docs/team/human-api-workflow.md`.
+A gap in someone else's area is raised with them in a Human API thread, not patched from yours
+(rule 11).
 
 ## Shape of the system
 
 ```
 frontend/app (Next.js)  ── REST ──>  backend (Hono)  ── x-cg-pro-api-key ──>  CoinGecko API (onchain)
-   │  wallet (Wallet Standard)       │  Postgres: tokens, snapshots, outcomes, rounds, picks
-   │  verifies Merkle proofs         │  round worker, sponsor co-sign (fee payer)
-   └──── devnet RPC (read) ────>  Beagly program (Anchor, devnet) <── round authority txs
-                                     CandidateSet{merkle_root} · Round · PlayerEntry · vault
+   │  wallet + session key           │  Postgres: tokens, snapshots, outcomes, deals, rooms
+   │  verifies Merkle proofs         │  relayer (fee payer + reveal), room worker, admin API
+   └──── devnet RPC (read) ────>  Beagly program (Anchor, devnet) <── relayer / admin txs
+                     Config · CardSet{merkle_root} · PlayerAccount · HouseVault · Room
 ```
 
 - **Practice**: no wallet, picks offchain, every answer checkable against the onchain root.
-- **Ranked**: wallet-signed picks onchain, no stake (Daily Challenge, leaderboard).
-- **Arena**: sealed picks + parimutuel pool of non-transferable onchain points, never money or
-  tokens, because the API Terms ban gambling (`docs/team/coingecko-policy.md`).
+- **Quick**: predict against the house vault, settled in the same transaction (devnet tUSDC).
+- **Battle Royale**: rooms of 2–16 players, elimination; timing and room rules set by admins.
+
+Beagly is a **RUG/RUN prediction game**, not gambling: describe it that way in code, docs and UI.
+Players deposit once and swipe with a session key (no wallet popup per swipe). Formulas and
+architecture: `docs/design/game-modes.md`. Admin wallets are listed onchain and use `/admin`.
 
 ## Workspace
 
