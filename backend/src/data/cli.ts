@@ -10,6 +10,7 @@ import { enrichLiquidity, loadLiquidity } from "./liquidity.ts";
 import { migrate } from "./migrate.ts";
 import { screen } from "./ohlcv.ts";
 import { createCardSet, type SetKind } from "./sets.ts";
+import { loadRows, signalReport } from "./signal.ts";
 import { enrichTrades } from "./trades.ts";
 
 export type Flags = Record<string, string>;
@@ -73,6 +74,19 @@ const commands: Record<string, Command> = {
         saltKeyHex: env.SALT_MASTER_KEY,
       },
     );
+  },
+  // [--rule R7v1] [--out file.json]: signal check on qualifying cards. No API calls.
+  signal: async ({ sql, flags }) => {
+    const { writeFileSync } = await import("node:fs");
+    for (const rule of (flags.rule ?? "R7v1,R6v1").split(",")) {
+      const r = signalReport(await loadRows(sql, rule), rule);
+      console.log(r.md);
+      if (flags.out)
+        writeFileSync(
+          flags.out.replace(/\.json$/, `.${rule}.json`),
+          JSON.stringify(r.json, null, 1),
+        );
+    }
   },
   // No API calls: recompute every card and outcome from stored data.
   build: async ({ sql }) => {
