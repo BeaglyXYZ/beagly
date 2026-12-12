@@ -66,4 +66,6 @@ pub enum BeaglyError {
     AlreadySettled,
     #[msg("Reveal timeout not reached yet")]
     RevealTimeoutNotReached,
+    #[msg("Deal still has unsettled predictions or can still be drawn")]
+    DealNotClosable,
 }

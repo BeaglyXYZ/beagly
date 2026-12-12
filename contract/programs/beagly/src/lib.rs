@@ -153,4 +153,8 @@ pub mod beagly {
     pub fn quick_claim_timeout(ctx: Context<QuickResolve>, card_index: u8) -> Result<()> {
         quick_claim_timeout_handler(ctx, card_index)
     }
+
+    pub fn close_quick_deal(ctx: Context<CloseQuickDeal>) -> Result<()> {
+        close_quick_deal_handler(ctx)
+    }
 }

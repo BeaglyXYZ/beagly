@@ -511,3 +511,40 @@ pub fn quick_claim_timeout_handler(ctx: Context<QuickResolve>, card_index: u8) -
     });
     Ok(())
 }
+
+// ---- close_quick_deal ----
+
+#[derive(Accounts)]
+pub struct CloseQuickDeal<'info> {
+    /// The owner or its session key.
+    pub signer: Signer<'info>,
+    #[account(mut, seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    #[account(mut, seeds = [QUICK_DEAL_SEED, player_account.key().as_ref(), quick_deal.seq.to_le_bytes().as_ref()],
+        bump = quick_deal.bump, has_one = player_account, has_one = rent_payer, close = rent_payer)]
+    pub quick_deal: Box<Account<'info, QuickDeal>>,
+    /// CHECK: receives the deal's rent; must match `quick_deal.rent_payer`.
+    #[account(mut)]
+    pub rent_payer: UncheckedAccount<'info>,
+}
+
+/// Closes a deal once every prediction on it is settled. A deal that was never drawn can only
+/// be closed after its seed slot left SlotHashes, so a player cannot reroll cards.
+pub fn close_quick_deal_handler(ctx: Context<CloseQuickDeal>) -> Result<()> {
+    let p = &mut ctx.accounts.player_account;
+    let signer = ctx.accounts.signer.key();
+    require!(
+        signer == p.owner || (signer == p.session_key && p.session_key != Pubkey::default()),
+        BeaglyError::Unauthorized
+    );
+    let d = &ctx.accounts.quick_deal;
+    let closable = match d.status {
+        DealStatus::Dealt => !d.has_pending(),
+        DealStatus::AwaitingDraw => {
+            Clock::get()?.slot > d.seed_slot.saturating_add(SLOT_HASHES_WINDOW)
+        }
+    };
+    require!(closable, BeaglyError::DealNotClosable);
+    p.open_deals = p.open_deals.saturating_sub(1);
+    Ok(())
+}
