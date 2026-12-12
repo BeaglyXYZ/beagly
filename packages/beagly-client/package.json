@@ -9,7 +9,8 @@
   },
   "scripts": {
     "generate": "node scripts/generate.mjs",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@solana/kit": "^8.6.0",
@@ -20,6 +21,7 @@
     "@codama/nodes-from-anchor": "^1.5.7",
     "@codama/renderers-js": "^2.9.1",
     "codama": "^1.11.1",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "@types/node": "^24"
   }
 }
