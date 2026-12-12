@@ -14,6 +14,7 @@
     "deploy:devnet": "pnpm build:devnet && node scripts/loader-v3.ts deploy target/deploy-sbpfv3/beagly.so",
     "upgrade:devnet": "pnpm build:devnet && node scripts/loader-v3.ts upgrade target/deploy-sbpfv3/beagly.so",
     "devnet:init": "node scripts/devnet-init.ts",
+    "devnet:smoke": "node scripts/devnet-smoke.ts",
     "upgrade-authority:show": "bash scripts/program.sh show",
     "build:devnet": "NO_DNA=1 anchor build && cd programs/beagly && NO_DNA=1 cargo build-sbf --tools-version v1.57 --arch v3 --sbf-out-dir ../../target/deploy-sbpfv3"
   },
