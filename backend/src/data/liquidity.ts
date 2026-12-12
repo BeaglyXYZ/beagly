@@ -120,7 +120,7 @@ export const loadLiquidity: LiquidityLoader = async (ctx, pool, t0) => {
   const [f] = await ctx.sql`
     SELECT covers_t0, source_endpoint, fetched_at FROM liquidity_fetches
     WHERE pool_address = ${pool}`;
-  if (!f || !f.covers_t0) return null;
+  if (!f?.covers_t0) return null;
   const [agg] = await ctx.sql`
     SELECT count(*)::int AS n, coalesce(sum(volume_usd), 0) AS usd FROM liquidity_events
     WHERE pool_address = ${pool} AND kind = 'remove' AND ts >= ${t0} AND ts < ${t0 + D}`;
