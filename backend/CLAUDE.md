@@ -263,7 +263,8 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
 
 ## Admin API (`src/admin/`, issue #25)
 
-- Sign In With Solana (`auth.ts`): challenge only for wallets in `Config.admins` (cached 30 s),
+- Sign In With Solana (`auth.ts`): challenge only for `Config.authority` and wallets in
+  `Config.admins` (cached 30 s),
   one-use nonce, 5 min challenge, 12 h in-memory session that ends when the wallet leaves the list.
   Domain and URI come from `ADMIN_ORIGIN` (default `FRONTEND_ORIGIN`).
 - Reads (`service.ts`): overview (cached 5 s) = HouseVault counters, house token balance,
@@ -274,7 +275,9 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   logs a `prepared` row with the exact instruction bytes and returns the unsigned tx (fee payer = the
   admin). `confirm` reads the tx from the chain and logs `confirmed` / `failed` only if the admin
   signed it, it holds every prepared instruction byte-equal and no other Beagly instruction. A
-  confirmed `schedule_room` (ids in [2^62, 2^63)) goes into `game.rooms` so the worker runs it.
+  confirmed `schedule_room` (random public id below 2^63) goes into `game.rooms` so the worker runs
+  it. `update_config` and `set_card_set_stake` are prepared only for `Config.authority` (403
+  `authority_only`), as the program requires since #89.
 - Tests: `src/admin/auth.test.ts`, `test/integration/admin.test.ts` (Surfpool), `pnpm --filter
   @beagly/backend load:admin`.
 
