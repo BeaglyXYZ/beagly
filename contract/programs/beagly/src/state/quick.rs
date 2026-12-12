@@ -31,6 +31,8 @@ pub struct QuickDeal {
     pub stake: u64,
     /// The draw uses the hash of the first produced slot >= this one.
     pub seed_slot: u64,
+    /// Predictions are accepted until this unix time; unpredicted cards are skipped afterwards.
+    pub expires_at: i64,
     pub status: DealStatus,
     /// Cards in this deal (1..=MAX_DEAL_SIZE); only `cards[..count]` are valid.
     pub count: u8,

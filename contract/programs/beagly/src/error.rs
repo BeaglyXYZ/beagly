@@ -52,6 +52,8 @@ pub enum BeaglyError {
     InsufficientHouseFunds,
     #[msg("Deal is not in the expected status")]
     WrongDealStatus,
+    #[msg("Quick deal expired; its unpredicted cards are skipped")]
+    DealExpired,
     #[msg("Card already has a prediction")]
     AlreadyPredicted,
     #[msg("Daily Quick limit reached")]

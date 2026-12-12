@@ -36,6 +36,7 @@ pub fn default_params() -> ConfigParams {
         max_liability_bps: 100,
         quick_daily_limit: 500 * USDC,
         quick_reveal_timeout_secs: 300,
+        quick_deal_ttl_secs: 7_200,
     }
 }
 

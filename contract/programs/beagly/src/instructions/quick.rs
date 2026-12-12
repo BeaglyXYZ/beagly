@@ -164,6 +164,10 @@ pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>, count: u8) -> 
     d.draw_id = set.next_draw_id()?;
     d.stake = set.stake;
     d.seed_slot = clock.slot.checked_add(1).ok_or(BeaglyError::MathOverflow)?;
+    d.expires_at = clock
+        .unix_timestamp
+        .checked_add(ctx.accounts.config.params.quick_deal_ttl_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
     d.status = DealStatus::AwaitingDraw;
     d.count = count;
     d.rent_payer = ctx.accounts.payer.key();
@@ -270,6 +274,7 @@ pub fn quick_predict_handler(ctx: Context<QuickPredict>, card_index: u8, side: u
     let now = Clock::get()?.unix_timestamp;
     let d = &mut ctx.accounts.quick_deal;
     require!(d.status == DealStatus::Dealt, BeaglyError::WrongDealStatus);
+    require!(now < d.expires_at, BeaglyError::DealExpired);
     let i = card_index as usize;
     require!(i < d.count as usize, BeaglyError::InvalidCardIndex);
     require!(

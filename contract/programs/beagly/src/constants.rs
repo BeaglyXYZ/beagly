@@ -46,6 +46,9 @@ pub const MAX_LIABILITY_BPS: u16 = 1_000;
 pub const MAX_FEE_BPS: u16 = 1_000;
 pub const MIN_REVEAL_TIMEOUT_SECS: i64 = 10;
 pub const MAX_REVEAL_TIMEOUT_SECS: i64 = 7 * 24 * 3600;
+/// Bounds of `ConfigParams::quick_deal_ttl_secs`.
+pub const MIN_DEAL_TTL_SECS: i64 = 60;
+pub const MAX_DEAL_TTL_SECS: i64 = 24 * 3600;
 /// Longest a session key may live.
 pub const MAX_SESSION_SECS: i64 = 7 * 24 * 3600;
 

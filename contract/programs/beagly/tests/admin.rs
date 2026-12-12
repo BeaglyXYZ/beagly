@@ -41,6 +41,11 @@ fn init_config_rejects_bad_params() {
     let mut p = default_params();
     p.quick_reveal_timeout_secs = 1;
     assert_beagly_err(env.init_config(p), BeaglyError::InvalidParams);
+    for ttl in [MIN_DEAL_TTL_SECS - 1, MAX_DEAL_TTL_SECS + 1] {
+        let mut p = default_params();
+        p.quick_deal_ttl_secs = ttl;
+        assert_beagly_err(env.init_config(p), BeaglyError::InvalidParams);
+    }
     ok(env.init_config(default_params()));
     // A second init fails (account already exists).
     assert!(env.init_config(default_params()).is_err());

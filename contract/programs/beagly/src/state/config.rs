@@ -14,6 +14,9 @@ pub struct ConfigParams {
     pub quick_daily_limit: u64,
     /// Seconds after a Quick prediction before `quick_claim_timeout` is allowed.
     pub quick_reveal_timeout_secs: i64,
+    /// Seconds a Quick deal stays open for predictions after it is requested. A card not
+    /// predicted by then is skipped for good (it stays used and never moves money).
+    pub quick_deal_ttl_secs: i64,
 }
 
 impl ConfigParams {
@@ -30,6 +33,10 @@ impl ConfigParams {
         require!(
             (MIN_REVEAL_TIMEOUT_SECS..=MAX_REVEAL_TIMEOUT_SECS)
                 .contains(&self.quick_reveal_timeout_secs),
+            BeaglyError::InvalidParams
+        );
+        require!(
+            (MIN_DEAL_TTL_SECS..=MAX_DEAL_TTL_SECS).contains(&self.quick_deal_ttl_secs),
             BeaglyError::InvalidParams
         );
         Ok(())
