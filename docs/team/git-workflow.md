@@ -13,7 +13,9 @@ Diputuskan Axel, 12 Des 2026. Repo ini **hanya punya satu branch tetap: `main`**
    baru push.
 3. **Tidak ada push langsung ke `main`.** Semua perubahan masuk lewat PR. Pengecualian satu-satunya adalah commit
    scaffold pertama (12 Des 2026).
-4. **Merge hanya setelah acc Axel**, setiap PR. Pakai *squash merge* supaya satu issue menjadi satu commit di `main`.
+4. **Merge hanya setelah acc Axel**, setiap PR. Pakai **merge commit** (bukan squash) supaya commit kecil di branch tetap
+   ada di `main`. Riwayat commit adalah konteks untuk tim dan AI, jadi setiap commit kecil, satu perubahan logis, dan
+   tetap lulus build dan tes.
 
 ## Langkah per issue
 

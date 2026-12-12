@@ -59,6 +59,19 @@ Pengganti `p_s` tetap bisa memakai harga ala Polymarket per kartu (LMSR): makin 
 makin kecil multiplier RUG-nya. Ini hanya masuk akal kalau satu kartu dimainkan banyak orang. Di Quick tiap kartu
 hanya dipakai sekali (§4), jadi rumus tetap di atas yang dipakai.
 
+### Stake tetap per kartu dan skip
+
+Keputusan Axel, 12 Des 2026:
+- **Pemain tidak memilih jumlah.** Setiap set kartu Quick punya `stake` yang diatur admin, misal 1 tUSDC. Kartu
+  menampilkan stake dan hasil kedua sisi ("Stake 1 tUSDC · RUG → 1,62 · RUN → 2,43"), dan pemain cukup swipe kiri
+  atau kanan. Stake tetap juga membatasi risiko vault, karena pemain tidak bisa memperbesar taruhan saat yakin.
+- **Scroll = skip.** Kartu yang di-scroll tanpa swipe tidak memindahkan uang. Kartu itu tetap terpakai (`used`) dan
+  tidak pernah muncul lagi, jadi kartu di-deal sedikit demi sedikit mengikuti scroll supaya stok tidak terbuang.
+  Kartu yang di-deal bisa ditebak sampai `deal_ttl` habis.
+- Skip membuat pemain bisa memilih kartu yang dia yakini. Itu sah: memilih kapan yakin adalah bagian dari skill
+  membaca token. Akibatnya kebutuhan kartu Quick naik sebesar porsi skip (kalau 30% di-skip, butuh ±1,4× kartu).
+- Battle Royale tidak punya skip: tidak menebak sampai waktu habis dihitung salah.
+
 ## 2. Battle Royale: pemain lawan pemain
 
 ### Alur room

@@ -72,7 +72,10 @@ frontend/app (Next.js)  ── REST ──>  backend (Hono)  ── x-cg-pro-api
 
 - **Practice**: no wallet, picks offchain, every answer checkable against the onchain root.
 - **Quick**: predict against the house vault, settled in the same transaction (devnet tUSDC).
+  The stake is fixed per card (set by admins per card set); the player only swipes RUG or RUN.
+  Scrolling past a card skips it at no cost; a skipped card is never shown again.
 - **Battle Royale**: rooms of 2–16 players, elimination; timing and room rules set by admins.
+  No skipping in a room: no prediction before the timer ends counts as wrong.
 
 Beagly is a **RUG/RUN prediction game**, not gambling: describe it that way in code, docs and UI.
 Players deposit once and swipe with a session key (no wallet popup per swipe). Formulas and

@@ -209,7 +209,7 @@ Waktu dan aturan room diatur admin, bukan pemain.
 ### I6. `feat(app): wallet, deposit and Quick mode` [P0]
 - [ ] Wallet Standard via `@solana/kit-plugin-wallet` + `@solana/react`; faucet tUSDC
 - [ ] Deposit + session key dalam satu tanda tangan; saldo selalu terlihat; withdraw
-- [ ] Pilih stake sekali, lalu setiap swipe langsung jadi prediksi tanpa popup; multiplier tampil di kartu
+- [ ] Stake sudah ditentukan per kartu (admin); swipe langsung jadi prediksi tanpa popup; scroll = skip tanpa biaya
 
 ### I7. `feat(app): Battle Royale rooms` [P0]
 - [ ] Jadwal room publik (hitung mundur ke mulai), gabung lewat kode untuk room privat, lobby
