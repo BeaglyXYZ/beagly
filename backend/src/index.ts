@@ -69,6 +69,8 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
       }),
     ),
   );
+  if (!env.ROOM_CODE_SECRET)
+    throw new Error("rooms need ROOM_CODE_SECRET (32 bytes hex) next to RELAYER_SECRET_KEY");
   const roomsRpc = createRetryingRpc(env.SOLANA_RPC_URL);
   const relayerKey = await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY);
   const roomsGame = openDb(env.DATABASE_URL, env.GAME_SCHEMA);
@@ -80,6 +82,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
         relayer: relayerKey,
         dataset,
         game: roomsGame,
+        codeSecret: env.ROOM_CODE_SECRET,
         limits: {
           perMinute: env.RELAY_PER_MINUTE,
           perIpPerMinute: env.RELAY_PER_IP_PER_MINUTE,

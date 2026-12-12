@@ -62,6 +62,11 @@ const schema = z.object({
   FAUCET_MAX_PER_DAY: z.coerce.number().int().positive().default(300),
   FAUCET_MIN_SOL: z.coerce.number().nonnegative().default(0.1),
   SCHEDULER_SECRET_KEY: keypairBytes,
+  ROOM_CODE_SECRET: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/, "ROOM_CODE_SECRET must be 32 bytes hex")
+    .transform((v) => new Uint8Array(Buffer.from(v, "hex")))
+    .optional(),
   ROOMS_WORKER: z.enum(["on", "off"]).default("on"),
   ROOMS_TICK_MS: z.coerce.number().int().min(200).default(1000),
   ROOMS_SCHEDULE_MINUTES: z.coerce.number().int().positive().default(10),
