@@ -147,3 +147,33 @@ test("predict + settle is one transaction signed by the session key, relayer pay
   // Cards 1 and 2 are skipped by scrolling past them: no money moves for them.
   assert.equal((await env.rpc.getBalance(p.session.address).send()).value, 0n);
 });
+
+test("claim_timeout pays a prediction whose reveal was withheld", async () => {
+  const p = await newPlayer(env, 100n * USDC, 100n * USDC, 50n * USDC);
+  const quickDeal = await deal(p, 1);
+  const leaf = (await fetchQuickDeal(env.rpc, quickDeal)).data.cards[0] as number;
+  const wrong = (set.outcomes[leaf] as number) ^ 1;
+  await env.send([await predictIx(p, quickDeal, 0, wrong)], env.relayer);
+  const anyone = await env.wallet();
+  const claim = () =>
+    getQuickClaimTimeoutInstructionAsync({
+      playerAccount: p.account,
+      quickDeal,
+      cardSet,
+      mint: env.mint,
+      poolToken: env.poolToken,
+      houseToken: env.houseToken,
+      cardIndex: 0,
+    });
+  await expectProgramError(
+    (async () => env.send([await claim()], anyone))(),
+    BEAGLY_ERROR__REVEAL_TIMEOUT_NOT_REACHED,
+  );
+  await env.advanceTime(301);
+  await env.send([await claim()], anyone);
+  const payout = quickPayout(STAKE, wrong, set.pRugBps, 300);
+  assert.equal(
+    (await fetchPlayerAccount(env.rpc, p.account)).data.balance,
+    100n * USDC - STAKE + payout,
+  );
+});
