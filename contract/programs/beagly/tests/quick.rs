@@ -131,6 +131,42 @@ fn random_predictor_ev_is_minus_house_edge() {
     }
 }
 
+#[test]
+fn liability_cap_is_one_percent_of_free_vault() {
+    let (mut env, _set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let s = p.session.insecure_clone();
+    let relayer = env.relayer.insecure_clone();
+    // RUN pays 2.425x: profit = 1.425 × stake. 1% of 1,000 = 10 → max stake ≈ 7.017.
+    let i = env.predict_ix(&s.pubkey(), &p, &deal, 1, 0, SIDE_RUN, 7_020_000);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&s]),
+        BeaglyError::LiabilityCapExceeded,
+    );
+    let i = env.predict_ix(&s.pubkey(), &p, &deal, 1, 0, SIDE_RUN, 7 * USDC);
+    ok(env.send(&[i], &relayer, &[&s]));
+    assert_eq!(env.house().reserved, 9_975_000);
+    // The reservation shrinks the free vault: 1% of (1,000 − 9.975) = 9.90025 < 9.975.
+    let i = env.predict_ix(&s.pubkey(), &p, &deal, 1, 1, SIDE_RUN, 7 * USDC);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&s]),
+        BeaglyError::LiabilityCapExceeded,
+    );
+    let i = env.predict_ix(&s.pubkey(), &p, &deal, 1, 1, SIDE_RUN, 6 * USDC);
+    ok(env.send(&[i], &relayer, &[&s]));
+    // The authority can never withdraw reserved funds.
+    let reserved = env.house().reserved;
+    let auth = env.authority.insecure_clone();
+    let dest = env.token_account(&auth.pubkey(), 0);
+    let i = env.withdraw_house_ix(&auth.pubkey(), &dest, 1_000 * USDC - reserved + 1);
+    assert_beagly_err(
+        env.send(&[i], &auth, &[]),
+        BeaglyError::InsufficientHouseFunds,
+    );
+    let i = env.withdraw_house_ix(&auth.pubkey(), &dest, 1_000 * USDC - reserved);
+    ok(env.send(&[i], &auth, &[]));
+}
+
 /// Depth 14 (16,384 cards): the relayer's predict + settle transaction must stay under the
 /// 1,232-byte packet limit and the compute limit.
 #[test]
