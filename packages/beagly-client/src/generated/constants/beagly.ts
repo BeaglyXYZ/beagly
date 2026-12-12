@@ -6,4 +6,50 @@
  * @see https://github.com/codama-idl/codama
  */
 
-export const S_E_E_D: string = "anchor";
+import type { ReadonlyUint8Array } from "@solana/kit";
+
+export const CARD_SET_SEED: ReadonlyUint8Array = new Uint8Array([
+  99, 97, 114, 100, 95, 115, 101, 116,
+]);
+
+export const CONFIG_SEED: ReadonlyUint8Array = new Uint8Array([
+  99, 111, 110, 102, 105, 103,
+]);
+
+export const HOUSE_SEED: ReadonlyUint8Array = new Uint8Array([
+  104, 111, 117, 115, 101,
+]);
+
+export const HOUSE_TOKEN_SEED: ReadonlyUint8Array = new Uint8Array([
+  104, 111, 117, 115, 101, 95, 116, 111, 107, 101, 110,
+]);
+
+export const PAUSE_PRACTICE: number = 1;
+
+export const PAUSE_QUICK: number = 2;
+
+export const PAUSE_ROYALE: number = 4;
+
+export const PLAYER_SEED: ReadonlyUint8Array = new Uint8Array([
+  112, 108, 97, 121, 101, 114,
+]);
+
+export const POOL_TOKEN_SEED: ReadonlyUint8Array = new Uint8Array([
+  112, 111, 111, 108, 95, 116, 111, 107, 101, 110,
+]);
+
+export const QUICK_DEAL_SEED: ReadonlyUint8Array = new Uint8Array([
+  113, 117, 105, 99, 107, 95, 100, 101, 97, 108,
+]);
+
+export const ROOM_SEED: ReadonlyUint8Array = new Uint8Array([
+  114, 111, 111, 109,
+]);
+
+export const ROYALE_SETTINGS_SEED: ReadonlyUint8Array = new Uint8Array([
+  114, 111, 121, 97, 108, 101, 95, 115, 101, 116, 116, 105, 110, 103, 115,
+]);
+
+export const SIDE_RUG: number = 1;
+
+export const SIDE_RUN: number = 0;

@@ -15,15 +15,220 @@ import {
 } from "@solana/kit";
 import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
 
-/** CustomError: Custom error message */
-export const BEAGLY_ERROR__CUSTOM_ERROR = 0x1770; // 6000
+/** Unauthorized: Signer is not authorized for this action */
+export const BEAGLY_ERROR__UNAUTHORIZED = 0x1770; // 6000
+/** Paused: This mode is paused */
+export const BEAGLY_ERROR__PAUSED = 0x1771; // 6001
+/** InvalidParams: Invalid configuration parameter */
+export const BEAGLY_ERROR__INVALID_PARAMS = 0x1772; // 6002
+/** AdminListFull: Admin list is full */
+export const BEAGLY_ERROR__ADMIN_LIST_FULL = 0x1773; // 6003
+/** AlreadyAdmin: Wallet is already an admin */
+export const BEAGLY_ERROR__ALREADY_ADMIN = 0x1774; // 6004
+/** NotAdmin: Wallet is not an admin */
+export const BEAGLY_ERROR__NOT_ADMIN = 0x1775; // 6005
+/** MathOverflow: Math overflow */
+export const BEAGLY_ERROR__MATH_OVERFLOW = 0x1776; // 6006
+/** InvalidCardSet: Invalid card set parameters */
+export const BEAGLY_ERROR__INVALID_CARD_SET = 0x1777; // 6007
+/** WrongCardSetKind: Card set is of the wrong kind for this instruction */
+export const BEAGLY_ERROR__WRONG_CARD_SET_KIND = 0x1778; // 6008
+/** CardsExhausted: No unused card left in this set */
+export const BEAGLY_ERROR__CARDS_EXHAUSTED = 0x1779; // 6009
+/** InvalidOutcome: Outcome must be 0 (RUN) or 1 (RUG) */
+export const BEAGLY_ERROR__INVALID_OUTCOME = 0x177a; // 6010
+/** InvalidCardIndex: Card index out of range */
+export const BEAGLY_ERROR__INVALID_CARD_INDEX = 0x177b; // 6011
+/** InvalidProofLength: Merkle proof length must equal the set depth */
+export const BEAGLY_ERROR__INVALID_PROOF_LENGTH = 0x177c; // 6012
+/** CommitmentMismatch: Revealed card does not match the committed root */
+export const BEAGLY_ERROR__COMMITMENT_MISMATCH = 0x177d; // 6013
+/** BadSlotHashes: SlotHashes sysvar data malformed */
+export const BEAGLY_ERROR__BAD_SLOT_HASHES = 0x177e; // 6014
+/** SeedSlotNotReached: Seed slot has not been produced yet */
+export const BEAGLY_ERROR__SEED_SLOT_NOT_REACHED = 0x177f; // 6015
+/** SeedSlotExpired: Seed slot is no longer in SlotHashes */
+export const BEAGLY_ERROR__SEED_SLOT_EXPIRED = 0x1780; // 6016
+/** InsufficientBalance: Not enough internal balance */
+export const BEAGLY_ERROR__INSUFFICIENT_BALANCE = 0x1781; // 6017
+/** SessionExpired: Session key has expired */
+export const BEAGLY_ERROR__SESSION_EXPIRED = 0x1782; // 6018
+/** SessionLimitExceeded: Session key spending limit reached */
+export const BEAGLY_ERROR__SESSION_LIMIT_EXCEEDED = 0x1783; // 6019
+/** ZeroAmount: Amount must be greater than zero */
+export const BEAGLY_ERROR__ZERO_AMOUNT = 0x1784; // 6020
+/** InvalidSession: Invalid session parameters */
+export const BEAGLY_ERROR__INVALID_SESSION = 0x1785; // 6021
+/** PlayerAccountInUse: Player account still has a balance, open deals or open rooms */
+export const BEAGLY_ERROR__PLAYER_ACCOUNT_IN_USE = 0x1786; // 6022
+/** InsufficientHouseFunds: House vault does not hold that much free balance */
+export const BEAGLY_ERROR__INSUFFICIENT_HOUSE_FUNDS = 0x1787; // 6023
+/** WrongDealStatus: Deal is not in the expected status */
+export const BEAGLY_ERROR__WRONG_DEAL_STATUS = 0x1788; // 6024
+/** StakeTooSmall: Stake is below the minimum */
+export const BEAGLY_ERROR__STAKE_TOO_SMALL = 0x1789; // 6025
+/** AlreadyPredicted: Card already has a prediction */
+export const BEAGLY_ERROR__ALREADY_PREDICTED = 0x178a; // 6026
+/** DailyLimitExceeded: Daily Quick limit reached */
+export const BEAGLY_ERROR__DAILY_LIMIT_EXCEEDED = 0x178b; // 6027
+/** LiabilityCapExceeded: Prediction exceeds the house liability cap */
+export const BEAGLY_ERROR__LIABILITY_CAP_EXCEEDED = 0x178c; // 6028
+/** NotPredicted: Card has no prediction */
+export const BEAGLY_ERROR__NOT_PREDICTED = 0x178d; // 6029
+/** AlreadySettled: Prediction already settled */
+export const BEAGLY_ERROR__ALREADY_SETTLED = 0x178e; // 6030
+/** RevealTimeoutNotReached: Reveal timeout not reached yet */
+export const BEAGLY_ERROR__REVEAL_TIMEOUT_NOT_REACHED = 0x178f; // 6031
+/** DealNotClosable: Deal still has unsettled predictions or can still be drawn */
+export const BEAGLY_ERROR__DEAL_NOT_CLOSABLE = 0x1790; // 6032
+/** EntryNotAllowed: Entry amount is not allowed by the Battle Royale settings */
+export const BEAGLY_ERROR__ENTRY_NOT_ALLOWED = 0x1791; // 6033
+/** InvalidStartTime: Start time is outside the registration window */
+export const BEAGLY_ERROR__INVALID_START_TIME = 0x1792; // 6034
+/** WrongRoomStatus: Room is not in the expected status */
+export const BEAGLY_ERROR__WRONG_ROOM_STATUS = 0x1793; // 6035
+/** RegistrationClosed: Registration for this room has closed */
+export const BEAGLY_ERROR__REGISTRATION_CLOSED = 0x1794; // 6036
+/** CosignerRequired: Private room: the relayer must co-sign the join */
+export const BEAGLY_ERROR__COSIGNER_REQUIRED = 0x1795; // 6037
+/** AlreadyJoined: Player already joined this room */
+export const BEAGLY_ERROR__ALREADY_JOINED = 0x1796; // 6038
+/** RoomFull: Room is full */
+export const BEAGLY_ERROR__ROOM_FULL = 0x1797; // 6039
+/** NotEnoughPlayers: A room needs at least 2 players to start */
+export const BEAGLY_ERROR__NOT_ENOUGH_PLAYERS = 0x1798; // 6040
+/** RoundNotReady: Round is not ready for this step yet */
+export const BEAGLY_ERROR__ROUND_NOT_READY = 0x1799; // 6041
+/** PickWindowClosed: Pick window has closed */
+export const BEAGLY_ERROR__PICK_WINDOW_CLOSED = 0x179a; // 6042
+/** PlayerNotInRoom: Player is not an alive member of this room */
+export const BEAGLY_ERROR__PLAYER_NOT_IN_ROOM = 0x179b; // 6043
+/** AlreadyCommitted: Pick already committed this round */
+export const BEAGLY_ERROR__ALREADY_COMMITTED = 0x179c; // 6044
+/** NotCommitted: No committed pick to reveal */
+export const BEAGLY_ERROR__NOT_COMMITTED = 0x179d; // 6045
+/** AlreadyRevealed: Pick already revealed */
+export const BEAGLY_ERROR__ALREADY_REVEALED = 0x179e; // 6046
+/** RevealNotOpen: Pick reveal window is not open */
+export const BEAGLY_ERROR__REVEAL_NOT_OPEN = 0x179f; // 6047
+/** PickHashMismatch: Revealed pick does not match its commitment */
+export const BEAGLY_ERROR__PICK_HASH_MISMATCH = 0x17a0; // 6048
+/** CannotCancel: Room cannot be cancelled */
+export const BEAGLY_ERROR__CANNOT_CANCEL = 0x17a1; // 6049
+/** AlreadyClaimed: Already claimed */
+export const BEAGLY_ERROR__ALREADY_CLAIMED = 0x17a2; // 6050
+/** RoomNotClosable: Room has not ended or not every player has claimed */
+export const BEAGLY_ERROR__ROOM_NOT_CLOSABLE = 0x17a3; // 6051
 
-export type BeaglyError = typeof BEAGLY_ERROR__CUSTOM_ERROR;
+export type BeaglyError =
+  | typeof BEAGLY_ERROR__ADMIN_LIST_FULL
+  | typeof BEAGLY_ERROR__ALREADY_ADMIN
+  | typeof BEAGLY_ERROR__ALREADY_CLAIMED
+  | typeof BEAGLY_ERROR__ALREADY_COMMITTED
+  | typeof BEAGLY_ERROR__ALREADY_JOINED
+  | typeof BEAGLY_ERROR__ALREADY_PREDICTED
+  | typeof BEAGLY_ERROR__ALREADY_REVEALED
+  | typeof BEAGLY_ERROR__ALREADY_SETTLED
+  | typeof BEAGLY_ERROR__BAD_SLOT_HASHES
+  | typeof BEAGLY_ERROR__CANNOT_CANCEL
+  | typeof BEAGLY_ERROR__CARDS_EXHAUSTED
+  | typeof BEAGLY_ERROR__COMMITMENT_MISMATCH
+  | typeof BEAGLY_ERROR__COSIGNER_REQUIRED
+  | typeof BEAGLY_ERROR__DAILY_LIMIT_EXCEEDED
+  | typeof BEAGLY_ERROR__DEAL_NOT_CLOSABLE
+  | typeof BEAGLY_ERROR__ENTRY_NOT_ALLOWED
+  | typeof BEAGLY_ERROR__INSUFFICIENT_BALANCE
+  | typeof BEAGLY_ERROR__INSUFFICIENT_HOUSE_FUNDS
+  | typeof BEAGLY_ERROR__INVALID_CARD_INDEX
+  | typeof BEAGLY_ERROR__INVALID_CARD_SET
+  | typeof BEAGLY_ERROR__INVALID_OUTCOME
+  | typeof BEAGLY_ERROR__INVALID_PARAMS
+  | typeof BEAGLY_ERROR__INVALID_PROOF_LENGTH
+  | typeof BEAGLY_ERROR__INVALID_SESSION
+  | typeof BEAGLY_ERROR__INVALID_START_TIME
+  | typeof BEAGLY_ERROR__LIABILITY_CAP_EXCEEDED
+  | typeof BEAGLY_ERROR__MATH_OVERFLOW
+  | typeof BEAGLY_ERROR__NOT_ADMIN
+  | typeof BEAGLY_ERROR__NOT_COMMITTED
+  | typeof BEAGLY_ERROR__NOT_ENOUGH_PLAYERS
+  | typeof BEAGLY_ERROR__NOT_PREDICTED
+  | typeof BEAGLY_ERROR__PAUSED
+  | typeof BEAGLY_ERROR__PICK_HASH_MISMATCH
+  | typeof BEAGLY_ERROR__PICK_WINDOW_CLOSED
+  | typeof BEAGLY_ERROR__PLAYER_ACCOUNT_IN_USE
+  | typeof BEAGLY_ERROR__PLAYER_NOT_IN_ROOM
+  | typeof BEAGLY_ERROR__REGISTRATION_CLOSED
+  | typeof BEAGLY_ERROR__REVEAL_NOT_OPEN
+  | typeof BEAGLY_ERROR__REVEAL_TIMEOUT_NOT_REACHED
+  | typeof BEAGLY_ERROR__ROOM_FULL
+  | typeof BEAGLY_ERROR__ROOM_NOT_CLOSABLE
+  | typeof BEAGLY_ERROR__ROUND_NOT_READY
+  | typeof BEAGLY_ERROR__SEED_SLOT_EXPIRED
+  | typeof BEAGLY_ERROR__SEED_SLOT_NOT_REACHED
+  | typeof BEAGLY_ERROR__SESSION_EXPIRED
+  | typeof BEAGLY_ERROR__SESSION_LIMIT_EXCEEDED
+  | typeof BEAGLY_ERROR__STAKE_TOO_SMALL
+  | typeof BEAGLY_ERROR__UNAUTHORIZED
+  | typeof BEAGLY_ERROR__WRONG_CARD_SET_KIND
+  | typeof BEAGLY_ERROR__WRONG_DEAL_STATUS
+  | typeof BEAGLY_ERROR__WRONG_ROOM_STATUS
+  | typeof BEAGLY_ERROR__ZERO_AMOUNT;
 
 let beaglyErrorMessages: Record<BeaglyError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   beaglyErrorMessages = {
-    [BEAGLY_ERROR__CUSTOM_ERROR]: `Custom error message`,
+    [BEAGLY_ERROR__ADMIN_LIST_FULL]: `Admin list is full`,
+    [BEAGLY_ERROR__ALREADY_ADMIN]: `Wallet is already an admin`,
+    [BEAGLY_ERROR__ALREADY_CLAIMED]: `Already claimed`,
+    [BEAGLY_ERROR__ALREADY_COMMITTED]: `Pick already committed this round`,
+    [BEAGLY_ERROR__ALREADY_JOINED]: `Player already joined this room`,
+    [BEAGLY_ERROR__ALREADY_PREDICTED]: `Card already has a prediction`,
+    [BEAGLY_ERROR__ALREADY_REVEALED]: `Pick already revealed`,
+    [BEAGLY_ERROR__ALREADY_SETTLED]: `Prediction already settled`,
+    [BEAGLY_ERROR__BAD_SLOT_HASHES]: `SlotHashes sysvar data malformed`,
+    [BEAGLY_ERROR__CANNOT_CANCEL]: `Room cannot be cancelled`,
+    [BEAGLY_ERROR__CARDS_EXHAUSTED]: `No unused card left in this set`,
+    [BEAGLY_ERROR__COMMITMENT_MISMATCH]: `Revealed card does not match the committed root`,
+    [BEAGLY_ERROR__COSIGNER_REQUIRED]: `Private room: the relayer must co-sign the join`,
+    [BEAGLY_ERROR__DAILY_LIMIT_EXCEEDED]: `Daily Quick limit reached`,
+    [BEAGLY_ERROR__DEAL_NOT_CLOSABLE]: `Deal still has unsettled predictions or can still be drawn`,
+    [BEAGLY_ERROR__ENTRY_NOT_ALLOWED]: `Entry amount is not allowed by the Battle Royale settings`,
+    [BEAGLY_ERROR__INSUFFICIENT_BALANCE]: `Not enough internal balance`,
+    [BEAGLY_ERROR__INSUFFICIENT_HOUSE_FUNDS]: `House vault does not hold that much free balance`,
+    [BEAGLY_ERROR__INVALID_CARD_INDEX]: `Card index out of range`,
+    [BEAGLY_ERROR__INVALID_CARD_SET]: `Invalid card set parameters`,
+    [BEAGLY_ERROR__INVALID_OUTCOME]: `Outcome must be 0 (RUN) or 1 (RUG)`,
+    [BEAGLY_ERROR__INVALID_PARAMS]: `Invalid configuration parameter`,
+    [BEAGLY_ERROR__INVALID_PROOF_LENGTH]: `Merkle proof length must equal the set depth`,
+    [BEAGLY_ERROR__INVALID_SESSION]: `Invalid session parameters`,
+    [BEAGLY_ERROR__INVALID_START_TIME]: `Start time is outside the registration window`,
+    [BEAGLY_ERROR__LIABILITY_CAP_EXCEEDED]: `Prediction exceeds the house liability cap`,
+    [BEAGLY_ERROR__MATH_OVERFLOW]: `Math overflow`,
+    [BEAGLY_ERROR__NOT_ADMIN]: `Wallet is not an admin`,
+    [BEAGLY_ERROR__NOT_COMMITTED]: `No committed pick to reveal`,
+    [BEAGLY_ERROR__NOT_ENOUGH_PLAYERS]: `A room needs at least 2 players to start`,
+    [BEAGLY_ERROR__NOT_PREDICTED]: `Card has no prediction`,
+    [BEAGLY_ERROR__PAUSED]: `This mode is paused`,
+    [BEAGLY_ERROR__PICK_HASH_MISMATCH]: `Revealed pick does not match its commitment`,
+    [BEAGLY_ERROR__PICK_WINDOW_CLOSED]: `Pick window has closed`,
+    [BEAGLY_ERROR__PLAYER_ACCOUNT_IN_USE]: `Player account still has a balance, open deals or open rooms`,
+    [BEAGLY_ERROR__PLAYER_NOT_IN_ROOM]: `Player is not an alive member of this room`,
+    [BEAGLY_ERROR__REGISTRATION_CLOSED]: `Registration for this room has closed`,
+    [BEAGLY_ERROR__REVEAL_NOT_OPEN]: `Pick reveal window is not open`,
+    [BEAGLY_ERROR__REVEAL_TIMEOUT_NOT_REACHED]: `Reveal timeout not reached yet`,
+    [BEAGLY_ERROR__ROOM_FULL]: `Room is full`,
+    [BEAGLY_ERROR__ROOM_NOT_CLOSABLE]: `Room has not ended or not every player has claimed`,
+    [BEAGLY_ERROR__ROUND_NOT_READY]: `Round is not ready for this step yet`,
+    [BEAGLY_ERROR__SEED_SLOT_EXPIRED]: `Seed slot is no longer in SlotHashes`,
+    [BEAGLY_ERROR__SEED_SLOT_NOT_REACHED]: `Seed slot has not been produced yet`,
+    [BEAGLY_ERROR__SESSION_EXPIRED]: `Session key has expired`,
+    [BEAGLY_ERROR__SESSION_LIMIT_EXCEEDED]: `Session key spending limit reached`,
+    [BEAGLY_ERROR__STAKE_TOO_SMALL]: `Stake is below the minimum`,
+    [BEAGLY_ERROR__UNAUTHORIZED]: `Signer is not authorized for this action`,
+    [BEAGLY_ERROR__WRONG_CARD_SET_KIND]: `Card set is of the wrong kind for this instruction`,
+    [BEAGLY_ERROR__WRONG_DEAL_STATUS]: `Deal is not in the expected status`,
+    [BEAGLY_ERROR__WRONG_ROOM_STATUS]: `Room is not in the expected status`,
+    [BEAGLY_ERROR__ZERO_AMOUNT]: `Amount must be greater than zero`,
   };
 }
 
