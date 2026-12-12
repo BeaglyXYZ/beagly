@@ -233,6 +233,7 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
 - **No leaks**: nothing before the reveal reads `DailySource.reveal`; the card passes
   `assertNoLeak` again; tests scan every pre-reveal response (JSON, SVG, PNG bytes, decoded tx) for
   identity, proof, launch date and today's values, and check the output is the same whatever the answer.
+- **Own set**: the Daily Challenge plays set 4 (Practice kind, 100 cards), the newest Practice set. The Practice API serves set 1 and must never serve or reveal set 4 leaves, or today's answer could be read before the day closes.
 - **Data source**: with `DATABASE_URL` set, `src/index.ts` passes `dbDailySource`
   (`src/actions/db-source.ts`, read-only connection): the newest Practice set with a
   `published_tx`, `card` = the leak-checked `cards.features` only, `reveal` = leaf + proof +
