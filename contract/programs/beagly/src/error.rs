@@ -106,4 +106,6 @@ pub enum BeaglyError {
     AlreadyClaimed,
     #[msg("Room has not ended or not every player has claimed")]
     RoomNotClosable,
+    #[msg("Room id is outside the range for this kind of room")]
+    RoomIdOutOfRange,
 }

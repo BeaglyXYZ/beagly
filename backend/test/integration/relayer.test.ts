@@ -84,6 +84,7 @@ describe("relayer on a surfnet running the Beagly program", {
       chain: rpcChainReader(r.env.surfnet.rpcUrl),
       programId: "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm",
       practiceSetId: 999,
+      dailySetId: 998,
     });
     let balance = (await fetchPlayerAccount(r.env.rpc, p.account, { commitment: "confirmed" })).data
       .balance;

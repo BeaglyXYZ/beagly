@@ -119,6 +119,8 @@ export const BEAGLY_ERROR__CANNOT_CANCEL = 0x17a1; // 6049
 export const BEAGLY_ERROR__ALREADY_CLAIMED = 0x17a2; // 6050
 /** RoomNotClosable: Room has not ended or not every player has claimed */
 export const BEAGLY_ERROR__ROOM_NOT_CLOSABLE = 0x17a3; // 6051
+/** RoomIdOutOfRange: Room id is outside the range for this kind of room */
+export const BEAGLY_ERROR__ROOM_ID_OUT_OF_RANGE = 0x17a4; // 6052
 
 export type BeaglyError =
   | typeof BEAGLY_ERROR__ADMIN_LIST_FULL
@@ -162,6 +164,7 @@ export type BeaglyError =
   | typeof BEAGLY_ERROR__REVEAL_NOT_OPEN
   | typeof BEAGLY_ERROR__REVEAL_TIMEOUT_NOT_REACHED
   | typeof BEAGLY_ERROR__ROOM_FULL
+  | typeof BEAGLY_ERROR__ROOM_ID_OUT_OF_RANGE
   | typeof BEAGLY_ERROR__ROOM_NOT_CLOSABLE
   | typeof BEAGLY_ERROR__ROUND_NOT_READY
   | typeof BEAGLY_ERROR__SEED_SLOT_EXPIRED
@@ -218,6 +221,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [BEAGLY_ERROR__REVEAL_NOT_OPEN]: `Pick reveal window is not open`,
     [BEAGLY_ERROR__REVEAL_TIMEOUT_NOT_REACHED]: `Reveal timeout not reached yet`,
     [BEAGLY_ERROR__ROOM_FULL]: `Room is full`,
+    [BEAGLY_ERROR__ROOM_ID_OUT_OF_RANGE]: `Room id is outside the range for this kind of room`,
     [BEAGLY_ERROR__ROOM_NOT_CLOSABLE]: `Room has not ended or not every player has claimed`,
     [BEAGLY_ERROR__ROUND_NOT_READY]: `Round is not ready for this step yet`,
     [BEAGLY_ERROR__SEED_SLOT_EXPIRED]: `Seed slot is no longer in SlotHashes`,

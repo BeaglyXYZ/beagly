@@ -5,7 +5,7 @@ import { address, getAddressEncoder } from "@solana/kit";
 import { SIDE_RUG, SIDE_RUN } from "./generated/index.ts";
 import { findCardSetPda, findQuickDealPda } from "./pdas.ts";
 import { quickMultiplier, quickPayout } from "./quick.ts";
-import { royaleCommitment } from "./royale.ts";
+import { PRIVATE_ROOM_ID_MIN, royaleCommitment } from "./royale.ts";
 import {
   canSessionPredict,
   createSessionKey,
@@ -59,4 +59,9 @@ test("PDA finders are deterministic and distinct", async () => {
   const [d0] = await findQuickDealPda(a, 0n);
   const [d1] = await findQuickDealPda(a, 1n);
   assert.notEqual(d0, d1);
+});
+
+test("PRIVATE_ROOM_ID_MIN is exactly 2^63 (the program's split point)", () => {
+  assert.equal(PRIVATE_ROOM_ID_MIN, 9_223_372_036_854_775_808n);
+  assert.equal(PRIVATE_ROOM_ID_MIN - 1n, BigInt.asUintN(63, -1n));
 });

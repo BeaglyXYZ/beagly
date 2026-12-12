@@ -22,6 +22,8 @@ import {
   explainReveal,
   type HistoryCard,
 } from "../detective/detective.ts";
+import { clientIp } from "../relay/index.ts";
+import { createLimiter } from "../relay/limiter.ts";
 import { type ChainReader, cardSetAddress, type RoomView } from "./chain.ts";
 import { createStore, type SetRow, type Store } from "./store.ts";
 
@@ -33,8 +35,12 @@ export interface CardApiDeps {
   chain: ChainReader;
   programId: string;
   practiceSetId: number;
+  dailySetId: number;
+  chainReadsPerIpPerMinute?: number;
   now?: () => number;
 }
+
+export const DEFAULT_CHAIN_READS_PER_IP_PER_MINUTE = 300;
 
 const fail = (c: Context, status: ContentfulStatusCode, code: string, message: string) =>
   c.json({ error: { code, message } }, status);
@@ -89,6 +95,14 @@ export function cardApi(deps: CardApiDeps) {
     return m.get(key) as T;
   }
   const app = new Hono();
+  const chainReads = createLimiter({
+    max: deps.chainReadsPerIpPerMinute ?? DEFAULT_CHAIN_READS_PER_IP_PER_MINUTE,
+    windowMs: 60_000,
+  });
+  const rateLimited = (c: Context) =>
+    chainReads.take(clientIp(c))
+      ? null
+      : fail(c, 429, "rate_limited", "Too many requests. Please wait a minute.");
 
   async function setOfAddress(addr: string, kind: SetRow["kind"]) {
     for (const s of (await store.all()).values())
@@ -189,6 +203,8 @@ export function cardApi(deps: CardApiDeps) {
   });
 
   app.get("/v1/quick/deal/:dealAddress", async (c) => {
+    const limited = rateLimited(c);
+    if (limited) return limited;
     const d = await liveDeal(c.req.param("dealAddress"));
     if (d.error) return fail(c, d.status, d.error[0], d.error[1]);
     const cards: DisguisedCard[] = [];
@@ -204,6 +220,8 @@ export function cardApi(deps: CardApiDeps) {
   });
 
   app.get("/v1/rooms/:address/round", async (c) => {
+    const limited = rateLimited(c);
+    if (limited) return limited;
     const x = await liveRoom(c.req.param("address"));
     if (!x) return fail(c, 404, "not_found", "No Battle Royale room at this address.");
     const { phase, endsAt } = phaseOf(x.room, now());
@@ -225,6 +243,10 @@ export function cardApi(deps: CardApiDeps) {
     const s = setId === null ? null : await store.set(setId);
     if (!s || leafIndex === null || leafIndex >= s.leafCount)
       return fail(c, 404, "not_found", "Card not found.");
+    const reads =
+      (s.kind === "quick" && c.req.query("deal")) || (s.kind === "royale" && c.req.query("room"));
+    const limited = reads ? rateLimited(c) : null;
+    if (limited) return limited;
     let inPlay = s.kind === "practice";
     if (s.kind === "quick" && c.req.query("deal")) {
       const d = await liveDeal(c.req.query("deal") as string);
