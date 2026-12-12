@@ -6,6 +6,7 @@
 //   node scripts/devnet-init.ts init
 //   node scripts/devnet-init.ts fund-house <tUSDC>             # target house balance, tops up the gap
 //   node scripts/devnet-init.ts publish-set <set_id> [--stake <tUSDC>] [--any-rule]
+//   node scripts/devnet-init.ts set-mint-authority <address>  # hand tUSDC minting to the faucet key
 //   node scripts/devnet-init.ts status                          # JSON
 //
 // Env:
@@ -13,6 +14,8 @@
 //   BEAGLY_DEPLOYER     upgrade authority and fee payer (default ~/.config/beagly/deployer.json)
 //   BEAGLY_AUTHORITY    Config authority, admin, tUSDC mint authority (default ~/.config/beagly/authority.json)
 //   BEAGLY_RELAYER      relayer keypair, only its address is used (default ~/.config/beagly/relayer.json)
+//   BEAGLY_MINTER       tUSDC mint authority once it moved off the authority key (fund-house mints
+//                       with it; default ~/.config/beagly/faucet.json when that file exists)
 //   BEAGLY_TUSDC_MINT   reuse this mint instead of the script's own (6 decimals, classic SPL Token)
 //   BEAGLY_STATE_FILE   local record of what was sent (default contract/.devnet-state.json, gitignored)
 //   BEAGLY_RPC_INTERVAL_MS  minimum gap between RPC requests (default 150; public devnet rate-limits)
@@ -79,6 +82,7 @@ import {
 } from "@solana/kit";
 import { getCreateAccountWithSeedInstruction } from "@solana-program/system";
 import {
+  AuthorityType,
   fetchMaybeMint,
   fetchMaybeToken,
   findAssociatedTokenPda,
@@ -86,6 +90,7 @@ import {
   getInitializeMint2Instruction,
   getMintSize,
   getMintToInstruction,
+  getSetAuthorityInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import postgres from "postgres";
@@ -144,6 +149,8 @@ export interface Keys {
   /** Config authority after init, admin, mint authority of the script's tUSDC. */
   authority: KeyPairSigner;
   relayer: Address;
+  /** tUSDC mint authority when it is not the authority key (the backend faucet key, issue #57). */
+  minter?: KeyPairSigner;
 }
 
 export interface Options {
@@ -174,6 +181,8 @@ interface ClusterState {
   rpc: string;
   programId: string;
   mint?: string;
+  /** Set by set-mint-authority (the faucet key's address). */
+  mintAuthority?: string;
   txs: Record<string, string>;
   sets: Record<string, SetRecord>;
 }
@@ -457,7 +466,7 @@ export function createDevnetInit(opts: Options, keys: Keys) {
         m.data.mintAuthority.value !== keys.authority.address)
     )
       log(
-        `  note: the authority key is not the mint authority of ${address_}; fund-house cannot mint`,
+        `  note: the authority key is not the mint authority of ${address_}; fund-house mints with BEAGLY_MINTER`,
       );
     await updateState((s) => {
       s.mint = address_;
@@ -581,6 +590,57 @@ export function createDevnetInit(opts: Options, keys: Keys) {
     return { txs };
   }
 
+  /** The key that can mint tUSDC now: the authority key, or `keys.minter` once it was handed over. */
+  async function minterFor(mint: Address): Promise<KeyPairSigner> {
+    const m = await checkMint(mint);
+    if (!m) throw new Error(`mint ${mint} does not exist`);
+    const current = m.data.mintAuthority.__option === "Some" ? m.data.mintAuthority.value : null;
+    if (current === keys.authority.address) return keys.authority;
+    if (keys.minter && current === keys.minter.address) return keys.minter;
+    throw new Error(
+      `cannot mint tUSDC: its mint authority is ${current ?? "none"}; set BEAGLY_MINTER to that key`,
+    );
+  }
+
+  /**
+   * Hands tUSDC minting from the authority key to `to` (the backend faucet key). Only the mint
+   * authority moves; the freeze authority (none) and Config are untouched. Re-running with the same
+   * address is a no-op; any other current authority is refused.
+   */
+  async function setMintAuthority(to: Address) {
+    const mint_ = await mintAddress();
+    log(`set-mint-authority: tUSDC ${mint_} mint authority -> ${to}`);
+    if (to === keys.authority.address)
+      throw new Error("the new mint authority is already the authority key; nothing to hand over");
+    const current = async () => {
+      const m = await checkMint(mint_);
+      if (!m) throw new Error(`mint ${mint_} does not exist`);
+      return m.data.mintAuthority.__option === "Some" ? m.data.mintAuthority.value : null;
+    };
+    const now = await current();
+    if (now !== to && now !== keys.authority.address)
+      throw new Error(
+        `mint authority is ${now ?? "none"}, not the authority key ${keys.authority.address}; refusing`,
+      );
+    const tx = await step(
+      "set tUSDC mint authority",
+      async () => (await current()) === to,
+      async () => [
+        getSetAuthorityInstruction({
+          owned: mint_,
+          owner: keys.authority,
+          authorityType: AuthorityType.MintTokens,
+          newAuthority: to,
+        }),
+      ],
+    );
+    await updateState((s) => {
+      s.mintAuthority = to;
+    });
+    log(`  tUSDC mint authority ${await current()}`);
+    return { tx, mintAuthority: to };
+  }
+
   async function fundHouse(target: bigint) {
     if (target <= 0n) throw new Error("fund-house needs a positive tUSDC amount");
     log(`fund-house: house vault to at least ${formatTusdc(target)} tUSDC`);
@@ -616,7 +676,7 @@ export function createDevnetInit(opts: Options, keys: Keys) {
             getMintToInstruction({
               mint: c.data.mint,
               token: ata,
-              mintAuthority: keys.authority,
+              mintAuthority: await minterFor(c.data.mint),
               amount: gap - have,
             }),
           );
@@ -910,7 +970,17 @@ export function createDevnetInit(opts: Options, keys: Keys) {
     return out;
   }
 
-  return { rpc, mint, init, fundHouse, publishSet, status, readSet, mintAddress };
+  return {
+    rpc,
+    mint,
+    init,
+    fundHouse,
+    setMintAuthority,
+    publishSet,
+    status,
+    readSet,
+    mintAddress,
+  };
 }
 
 /** The decoded Config params use bigint for every u64/i64; the defaults may use numbers. */
@@ -947,7 +1017,7 @@ export const loadSigner = async (path: string) =>
 async function cli(argv: string[]) {
   const [cmd, ...rest] = argv;
   const usage =
-    "usage: node scripts/devnet-init.ts mint | init | fund-house <tUSDC> | publish-set <set_id> [--stake <tUSDC>] [--any-rule] | status";
+    "usage: node scripts/devnet-init.ts mint | init | fund-house <tUSDC> | publish-set <set_id> [--stake <tUSDC>] [--any-rule] | set-mint-authority <address> | status";
   if (!cmd) throw new Error(usage);
   const env = process.env;
   const rpcUrl = env.BEAGLY_RPC ?? "https://api.devnet.solana.com";
@@ -956,6 +1026,9 @@ async function cli(argv: string[]) {
     authority: await loadSigner(env.BEAGLY_AUTHORITY ?? "~/.config/beagly/authority.json"),
     relayer: (await loadSigner(env.BEAGLY_RELAYER ?? "~/.config/beagly/relayer.json")).address,
   };
+  const minterPath = env.BEAGLY_MINTER ?? "~/.config/beagly/faucet.json";
+  if (env.BEAGLY_MINTER || existsSync(expand(minterPath)))
+    keys.minter = await loadSigner(minterPath);
   const ops = createDevnetInit(
     {
       rpcUrl,
@@ -989,6 +1062,11 @@ async function cli(argv: string[]) {
       const i = rest.indexOf("--stake");
       const stake = i >= 0 ? parseTusdc(rest[i + 1] ?? "") : undefined;
       await ops.publishSet(Number(rest[0]), stake, rest.includes("--any-rule"));
+      break;
+    }
+    case "set-mint-authority": {
+      if (!rest[0]) throw new Error(usage);
+      await ops.setMintAuthority(address(rest[0]));
       break;
     }
     case "status": {

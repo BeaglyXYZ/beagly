@@ -105,6 +105,7 @@ describe("devnet-init on a surfnet", () => {
   const state = () =>
     Object.values(JSON.parse(readFileSync(statePath, "utf8")))[0] as {
       mint: string;
+      mintAuthority?: string;
       txs: Record<string, string>;
       sets: Record<string, { tx: string | null; root: string; stake: string }>;
     };
@@ -499,6 +500,92 @@ describe("devnet-init on a surfnet", () => {
     // No key material in the output or the state file.
     const secret = JSON.stringify(authority.bytes.slice(0, 32)).slice(1, -1);
     assert.ok(!readFileSync(statePath, "utf8").includes(secret));
+  });
+
+  test("set-mint-authority hands tUSDC minting to a faucet key; fund-house then mints with it", async () => {
+    const mint = (await ops.mintAddress()) as Address;
+    const faucet = await keypair();
+    const other = await keypair();
+    const authorityOf = async () => {
+      const m = await fetchMint(env.rpc, mint);
+      return m.data.mintAuthority.__option === "Some" ? m.data.mintAuthority.value : null;
+    };
+    assert.equal(await authorityOf(), authority.signer.address);
+    await assert.rejects(ops.setMintAuthority(authority.signer.address), /already the authority/);
+
+    const moved = await ops.setMintAuthority(faucet.signer.address);
+    assert.ok(moved.tx);
+    assert.equal(await authorityOf(), faucet.signer.address);
+    assert.equal(state().mintAuthority, faucet.signer.address);
+    // Re-running with the same key is a no-op; another key is refused (the authority key no longer mints).
+    assert.equal((await ops.setMintAuthority(faucet.signer.address)).tx, null);
+    await assert.rejects(ops.setMintAuthority(other.signer.address), /refusing/);
+
+    // The faucet key mints to a player; the authority key cannot any more.
+    const player = await keypair();
+    const [playerAta] = await findAssociatedTokenPda({
+      owner: player.signer.address,
+      mint,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    });
+    const create = await getCreateAssociatedTokenIdempotentInstructionAsync({
+      payer: authority.signer,
+      owner: player.signer.address,
+      mint,
+    });
+    await assert.rejects(
+      env.send(
+        [
+          create,
+          getMintToInstruction({
+            mint,
+            token: playerAta,
+            mintAuthority: authority.signer,
+            amount: 1n,
+          }),
+        ],
+        authority.signer,
+      ),
+    );
+    await env.send(
+      [
+        create,
+        getMintToInstruction({
+          mint,
+          token: playerAta,
+          mintAuthority: faucet.signer,
+          amount: 100n * TUSDC,
+        }),
+      ],
+      authority.signer,
+    );
+    assert.equal((await fetchToken(env.rpc, playerAta)).data.amount, 100n * TUSDC);
+
+    // fund-house needs the faucet key now: refused without it, works with it.
+    const before = (await houseBalance()) ?? 0n;
+    await assert.rejects(ops.fundHouse(before + 100n * TUSDC), /BEAGLY_MINTER/);
+    const withMinter = createDevnetInit(
+      {
+        rpcUrl: env.surfnet.rpcUrl,
+        wsUrl: env.surfnet.wsUrl,
+        statePath,
+        rpcIntervalMs: 0,
+        log: (l) => logs.push(l),
+      },
+      {
+        deployer: deployer.signer,
+        authority: authority.signer,
+        relayer: relayer.signer.address,
+        minter: faucet.signer,
+      },
+    );
+    const funded = await withMinter.fundHouse(before + 100n * TUSDC);
+    assert.ok(funded.tx);
+    assert.equal(await houseBalance(), before + 100n * TUSDC);
+    // Config is untouched: the authority is still the config authority and admin.
+    const s = await ops.status();
+    assert.equal(s.config?.authority, authority.signer.address);
+    assert.equal(s.mint?.mintAuthority, faucet.signer.address);
   });
 });
 
