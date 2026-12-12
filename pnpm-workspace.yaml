@@ -1,0 +1,10 @@
+packages:
+  - "backend"
+  - "frontend/*"
+  - "contract"
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true
+  sharp: false
+  unrs-resolver: false

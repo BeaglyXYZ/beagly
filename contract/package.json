@@ -1,0 +1,11 @@
+{
+  "name": "@beagly/contract",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Anchor workspace for the Beagly program (Rust). Tests are Rust + LiteSVM.",
+  "scripts": {
+    "build": "NO_DNA=1 anchor build",
+    "test": "NO_DNA=1 anchor build && cargo test",
+    "idl:sync": "cp target/idl/beagly.json ../packages/beagly-client/idl/beagly.json && pnpm --filter @beagly/client generate"
+  }
+}

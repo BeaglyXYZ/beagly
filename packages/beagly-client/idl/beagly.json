@@ -1,0 +1,40 @@
+{
+  "address": "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm",
+  "metadata": {
+    "name": "beagly",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Beagly: commit-reveal rounds, signed picks and parimutuel pools"
+  },
+  "instructions": [
+    {
+      "name": "initialize",
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [],
+      "args": []
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "CustomError",
+      "msg": "Custom error message"
+    }
+  ],
+  "constants": [
+    {
+      "name": "SEED",
+      "type": "string",
+      "value": "\"anchor\""
+    }
+  ]
+}

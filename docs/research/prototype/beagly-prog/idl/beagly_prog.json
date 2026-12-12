@@ -1,0 +1,1720 @@
+{
+  "address": "2iU7VXk939T8oWdYNpp6d8fXbWvY8qgCsKLx9hHEWqCS",
+  "metadata": {
+    "name": "beagly_prog",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "authority_create_round",
+      "discriminator": [
+        171,
+        121,
+        82,
+        227,
+        160,
+        255,
+        255,
+        90
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "candidate_set"
+        },
+        {
+          "name": "round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "args.round_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreateRoundArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "authority_publish_candidates",
+      "discriminator": [
+        48,
+        161,
+        29,
+        147,
+        232,
+        113,
+        71,
+        240
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "candidate_set",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  110,
+                  100,
+                  105,
+                  100,
+                  97,
+                  116,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "set_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "set_id",
+          "type": "u32"
+        },
+        {
+          "name": "kind",
+          "type": {
+            "defined": {
+              "name": "SetKind"
+            }
+          }
+        },
+        {
+          "name": "merkle_root",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "leaf_count",
+          "type": "u32"
+        },
+        {
+          "name": "depth",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "authority_sweep_round",
+      "docs": [
+        "After every entry is claimed: send fee + rounding dust to treasury, close the vault."
+      ],
+      "discriminator": [
+        248,
+        39,
+        58,
+        23,
+        34,
+        194,
+        5,
+        191
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "treasury_token",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "init_config",
+      "discriminator": [
+        23,
+        235,
+        115,
+        232,
+        168,
+        96,
+        1,
+        231
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program",
+          "docs": [
+            "Blocks init front-running: only the program's upgrade authority may init."
+          ],
+          "address": "2iU7VXk939T8oWdYNpp6d8fXbWvY8qgCsKLx9hHEWqCS"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "round_authority",
+          "type": "pubkey"
+        },
+        {
+          "name": "treasury",
+          "type": "pubkey"
+        },
+        {
+          "name": "fee_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "player_submit_picks",
+      "discriminator": [
+        228,
+        35,
+        26,
+        42,
+        115,
+        225,
+        88,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "rent_payer",
+          "docs": [
+            "Fee/rent sponsor (backend) or the player themself."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "entry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  110,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round"
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "player_token",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "defined": {
+              "name": "PickInput"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "public_cancel_round",
+      "docs": [
+        "Permissionless liveness guarantee: unrevealed after settle_deadline (or draw expired) => refunds."
+      ],
+      "discriminator": [
+        111,
+        36,
+        112,
+        95,
+        128,
+        232,
+        87,
+        142
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "public_claim",
+      "docs": [
+        "Permissionless crank: pays the entry owner's token account, closes entry to rent_payer."
+      ],
+      "discriminator": [
+        57,
+        161,
+        227,
+        54,
+        107,
+        116,
+        1,
+        95
+      ],
+      "accounts": [
+        {
+          "name": "round",
+          "writable": true,
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "entry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  110,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round"
+              },
+              {
+                "kind": "account",
+                "path": "entry.player",
+                "account": "PlayerEntry"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_payer",
+          "writable": true,
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "player_token",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "public_draw_round",
+      "docs": [
+        "Permissionless. Reads the hash of the first produced slot >= seed_slot."
+      ],
+      "discriminator": [
+        231,
+        27,
+        184,
+        210,
+        65,
+        50,
+        255,
+        232
+      ],
+      "accounts": [
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "candidate_set",
+          "writable": true
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "public_reveal_cards",
+      "docs": [
+        "Permissionless after close: only the holder of the preimages (backend) can produce valid ones."
+      ],
+      "discriminator": [
+        219,
+        17,
+        171,
+        97,
+        101,
+        34,
+        161,
+        128
+      ],
+      "accounts": [
+        {
+          "name": "round",
+          "writable": true
+        },
+        {
+          "name": "candidate_set"
+        }
+      ],
+      "args": [
+        {
+          "name": "reveals",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "CardReveal"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "public_reveal_picks",
+      "docs": [
+        "Permissionless: backend cranks it with the salt the client handed over; player can self-reveal."
+      ],
+      "discriminator": [
+        51,
+        185,
+        222,
+        1,
+        235,
+        249,
+        138,
+        198
+      ],
+      "accounts": [
+        {
+          "name": "round",
+          "writable": true,
+          "relations": [
+            "entry"
+          ]
+        },
+        {
+          "name": "entry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  110,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "round"
+              },
+              {
+                "kind": "account",
+                "path": "entry.player",
+                "account": "PlayerEntry"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "mask",
+          "type": "u16"
+        },
+        {
+          "name": "salt",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "CandidateSet",
+      "discriminator": [
+        13,
+        189,
+        109,
+        32,
+        125,
+        202,
+        39,
+        252
+      ]
+    },
+    {
+      "name": "GlobalConfig",
+      "discriminator": [
+        149,
+        8,
+        156,
+        202,
+        160,
+        252,
+        176,
+        217
+      ]
+    },
+    {
+      "name": "PlayerEntry",
+      "discriminator": [
+        158,
+        6,
+        39,
+        104,
+        234,
+        4,
+        153,
+        255
+      ]
+    },
+    {
+      "name": "Round",
+      "discriminator": [
+        87,
+        127,
+        165,
+        51,
+        73,
+        78,
+        116,
+        174
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "CardRevealed",
+      "discriminator": [
+        252,
+        80,
+        147,
+        240,
+        129,
+        145,
+        231,
+        208
+      ]
+    },
+    {
+      "name": "EntryClaimed",
+      "discriminator": [
+        165,
+        123,
+        45,
+        84,
+        251,
+        77,
+        170,
+        193
+      ]
+    },
+    {
+      "name": "PicksRevealed",
+      "discriminator": [
+        13,
+        170,
+        70,
+        161,
+        76,
+        85,
+        107,
+        252
+      ]
+    },
+    {
+      "name": "PicksSubmitted",
+      "discriminator": [
+        203,
+        43,
+        221,
+        115,
+        147,
+        146,
+        160,
+        2
+      ]
+    },
+    {
+      "name": "RoundCancelled",
+      "discriminator": [
+        238,
+        141,
+        105,
+        175,
+        182,
+        158,
+        15,
+        7
+      ]
+    },
+    {
+      "name": "RoundCreated",
+      "discriminator": [
+        16,
+        19,
+        68,
+        117,
+        87,
+        198,
+        7,
+        124
+      ]
+    },
+    {
+      "name": "RoundDrawn",
+      "discriminator": [
+        147,
+        89,
+        5,
+        223,
+        177,
+        229,
+        18,
+        87
+      ]
+    },
+    {
+      "name": "RoundSettled",
+      "discriminator": [
+        249,
+        225,
+        66,
+        54,
+        157,
+        200,
+        234,
+        222
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Signer is not authorized for this action"
+    },
+    {
+      "code": 6001,
+      "name": "Paused",
+      "msg": "Program is paused"
+    },
+    {
+      "code": 6002,
+      "name": "FeeTooHigh",
+      "msg": "Fee too high"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidCandidateSet",
+      "msg": "Invalid candidate set parameters"
+    },
+    {
+      "code": 6004,
+      "name": "InvalidRoundParams",
+      "msg": "Invalid round parameters"
+    },
+    {
+      "code": 6005,
+      "name": "WrongRoundStatus",
+      "msg": "Round is not in the expected status"
+    },
+    {
+      "code": 6006,
+      "name": "SeedSlotNotReached",
+      "msg": "Seed slot has not been produced yet"
+    },
+    {
+      "code": 6007,
+      "name": "SeedSlotExpired",
+      "msg": "Seed slot is no longer in SlotHashes; cancel the round"
+    },
+    {
+      "code": 6008,
+      "name": "BadSlotHashes",
+      "msg": "SlotHashes sysvar data malformed"
+    },
+    {
+      "code": 6009,
+      "name": "BucketExhausted",
+      "msg": "No unused candidate left in bucket"
+    },
+    {
+      "code": 6010,
+      "name": "PicksClosed",
+      "msg": "Picks are not open"
+    },
+    {
+      "code": 6011,
+      "name": "InvalidPicksMask",
+      "msg": "Picks mask has bits beyond card_count"
+    },
+    {
+      "code": 6012,
+      "name": "PickTypeMismatch",
+      "msg": "Pick type does not match round (sealed vs plain)"
+    },
+    {
+      "code": 6013,
+      "name": "PracticeNoPicks",
+      "msg": "Practice rounds take no on-chain picks"
+    },
+    {
+      "code": 6014,
+      "name": "MissingTokenAccounts",
+      "msg": "Token accounts required for a staked round"
+    },
+    {
+      "code": 6015,
+      "name": "PickRevealWindowClosed",
+      "msg": "Pick reveal window is not open"
+    },
+    {
+      "code": 6016,
+      "name": "PicksAlreadyRevealed",
+      "msg": "Picks already revealed"
+    },
+    {
+      "code": 6017,
+      "name": "PicksHashMismatch",
+      "msg": "Picks hash mismatch"
+    },
+    {
+      "code": 6018,
+      "name": "RoundNotClosed",
+      "msg": "Round has not closed yet"
+    },
+    {
+      "code": 6019,
+      "name": "PickRevealPending",
+      "msg": "Sealed picks still pending reveal"
+    },
+    {
+      "code": 6020,
+      "name": "InvalidCardIndex",
+      "msg": "Card index out of range"
+    },
+    {
+      "code": 6021,
+      "name": "CardAlreadyRevealed",
+      "msg": "Card already revealed"
+    },
+    {
+      "code": 6022,
+      "name": "InvalidOutcome",
+      "msg": "Outcome must be 0 (RUG) or 1 (RUN)"
+    },
+    {
+      "code": 6023,
+      "name": "InvalidProofLength",
+      "msg": "Merkle proof length must equal set depth"
+    },
+    {
+      "code": 6024,
+      "name": "CommitmentMismatch",
+      "msg": "Commitment mismatch: revealed card does not match committed root"
+    },
+    {
+      "code": 6025,
+      "name": "CannotCancelYet",
+      "msg": "Round cannot be cancelled yet"
+    },
+    {
+      "code": 6026,
+      "name": "NotClaimable",
+      "msg": "Round not claimable"
+    },
+    {
+      "code": 6027,
+      "name": "MathOverflow",
+      "msg": "Math overflow"
+    }
+  ],
+  "types": [
+    {
+      "name": "CandidateSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "set_id",
+            "type": "u32"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "SetKind"
+              }
+            }
+          },
+          {
+            "name": "merkle_root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "leaf_count",
+            "type": "u32"
+          },
+          {
+            "name": "depth",
+            "type": "u8"
+          },
+          {
+            "name": "allow_reuse",
+            "type": "bool"
+          },
+          {
+            "name": "published_at",
+            "type": "i64"
+          },
+          {
+            "name": "retired_list_hash",
+            "docs": [
+              "sha256 of the full candidate list JSON, published after the set is retired."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "used_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "used_bitmap",
+            "type": {
+              "array": [
+                "u8",
+                512
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CardReveal",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "card_index",
+            "type": "u8"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "meta_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "salt",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "proof",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CardRevealed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "card_index",
+            "type": "u8"
+          },
+          {
+            "name": "leaf_index",
+            "type": "u32"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "meta_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateRoundArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "RoundKind"
+              }
+            }
+          },
+          {
+            "name": "card_count",
+            "type": "u8"
+          },
+          {
+            "name": "sealed_picks",
+            "type": "bool"
+          },
+          {
+            "name": "stake_per_card",
+            "type": "u64"
+          },
+          {
+            "name": "open_ts",
+            "type": "i64"
+          },
+          {
+            "name": "close_ts",
+            "type": "i64"
+          },
+          {
+            "name": "pick_reveal_secs",
+            "type": "i64"
+          },
+          {
+            "name": "settle_secs",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EntryClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "correct",
+            "type": "u8"
+          },
+          {
+            "name": "payout",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GlobalConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "round_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "ProgramStatus"
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PickInput",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Plain",
+            "fields": [
+              {
+                "name": "mask",
+                "type": "u16"
+              }
+            ]
+          },
+          {
+            "name": "Sealed",
+            "fields": [
+              {
+                "name": "hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "PicksRevealed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "picks_mask",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PicksSubmitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "sealed",
+            "type": "bool"
+          },
+          {
+            "name": "picks_mask",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PlayerEntry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round",
+            "type": "pubkey"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "rent_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "picks_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "picks_mask",
+            "docs": [
+              "bit i = 1 means the player picked RUN for card i."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "revealed",
+            "type": "bool"
+          },
+          {
+            "name": "stake_total",
+            "type": "u64"
+          },
+          {
+            "name": "submitted_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProgramStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Paused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Round",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "candidate_set",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "RoundKind"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "RoundStatus"
+              }
+            }
+          },
+          {
+            "name": "card_count",
+            "type": "u8"
+          },
+          {
+            "name": "sealed_picks",
+            "type": "bool"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "stake_per_card",
+            "type": "u64"
+          },
+          {
+            "name": "open_ts",
+            "type": "i64"
+          },
+          {
+            "name": "close_ts",
+            "type": "i64"
+          },
+          {
+            "name": "pick_reveal_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "settle_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "seed_slot",
+            "type": "u64"
+          },
+          {
+            "name": "drawn_slot",
+            "type": "u64"
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "card_indices",
+            "type": {
+              "array": [
+                "u32",
+                10
+              ]
+            }
+          },
+          {
+            "name": "revealed_mask",
+            "type": "u16"
+          },
+          {
+            "name": "outcomes_mask",
+            "docs": [
+              "bit i = 1 means card i is RUN."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "run_counts",
+            "type": {
+              "array": [
+                "u32",
+                10
+              ]
+            }
+          },
+          {
+            "name": "entry_count",
+            "type": "u32"
+          },
+          {
+            "name": "revealed_entry_count",
+            "type": "u32"
+          },
+          {
+            "name": "claimed_count",
+            "type": "u32"
+          },
+          {
+            "name": "total_staked",
+            "type": "u64"
+          },
+          {
+            "name": "fee_amount",
+            "type": "u64"
+          },
+          {
+            "name": "total_paid",
+            "type": "u64"
+          },
+          {
+            "name": "fee_withdrawn",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "RoundKind"
+              }
+            }
+          },
+          {
+            "name": "seed_slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundDrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "card_indices",
+            "type": {
+              "array": [
+                "u32",
+                10
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Practice"
+          },
+          {
+            "name": "Ranked"
+          },
+          {
+            "name": "Arena"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round_id",
+            "type": "u64"
+          },
+          {
+            "name": "outcomes_mask",
+            "type": "u16"
+          },
+          {
+            "name": "fee_amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "AwaitingDraw"
+          },
+          {
+            "name": "Open"
+          },
+          {
+            "name": "Settled"
+          },
+          {
+            "name": "Cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SetKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Practice"
+          },
+          {
+            "name": "Arena"
+          }
+        ]
+      }
+    }
+  ]
+}

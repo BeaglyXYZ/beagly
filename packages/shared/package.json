@@ -1,0 +1,22 @@
+{
+  "name": "@beagly/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hashing, Merkle, card types and constants shared by backend and frontend. Must match the program byte for byte.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test 'src/**/*.test.ts'"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.0",
+    "@solana/kit": "^8.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "^5.9.3"
+  }
+}

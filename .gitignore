@@ -1,0 +1,43 @@
+# ---------- dependencies ----------
+node_modules/
+
+# ---------- build output ----------
+dist/
+build/
+.next/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+contract/target/
+contract/.anchor/
+contract/test-ledger/
+.surfpool/
+
+# ---------- secrets & environment ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+# Solana keypairs (program/deployer keys never go in git)
+**/*-keypair.json
+contract/target/deploy/*.json
+id.json
+
+# ---------- logs / coverage ----------
+*.log
+coverage/
+
+# ---------- editors & os ----------
+.DS_Store
+.idea/
+*.swp
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.vercel
+
+# ---------- internal planning (Indonesian), kept out of the public repo ----------
+/brief.md
+/human-api-panduan.md

@@ -1,0 +1,24 @@
+[toolchain]
+# Anchor CLI 1.0.2 on purpose; see contract/CLAUDE.md "Toolchain" before adding anchor_version.
+package_manager = "pnpm"
+
+[features]
+resolution = true
+skip-lint = false
+
+# Program ID is a placeholder from `anchor init`. Axel replaces it with the real devnet
+# program keypair (kept outside the repo) and runs `anchor keys sync`.
+[programs.localnet]
+beagly = "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm"
+
+[programs.devnet]
+beagly = "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/beagly-deployer.json"
+
+[scripts]
+test = "cargo test"
+
+[hooks]

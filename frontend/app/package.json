@@ -1,0 +1,32 @@
+{
+  "name": "@beagly/app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "clean": "rm -rf .next"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@beagly/client": "workspace:*",
+    "@beagly/shared": "workspace:*",
+    "@solana/kit": "^8.6.0",
+    "@solana/react": "^8.6.0",
+    "@solana/kit-plugin-wallet": "^0.23.0",
+    "@solana/kit-plugin-rpc": "^0.23.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "babel-plugin-react-compiler": "1.0.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}
