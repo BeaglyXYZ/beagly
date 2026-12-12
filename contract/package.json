@@ -2,10 +2,23 @@
   "name": "@beagly/contract",
   "version": "0.0.0",
   "private": true,
-  "description": "Anchor workspace for the Beagly program (Rust). Tests are Rust + LiteSVM.",
+  "type": "module",
+  "description": "Anchor workspace for the Beagly program (Rust). Unit tests are Rust + LiteSVM; end-to-end tests run the built program on an embedded Surfpool surfnet.",
   "scripts": {
     "build": "NO_DNA=1 anchor build",
     "test": "NO_DNA=1 anchor build && cargo test",
-    "idl:sync": "cp target/idl/beagly.json ../packages/beagly-client/idl/beagly.json && pnpm --filter @beagly/client generate"
+    "idl:sync": "cp target/idl/beagly.json ../packages/beagly-client/idl/beagly.json && pnpm --filter @beagly/client generate",
+    "test:e2e": "NO_DNA=1 anchor build && node --test --test-concurrency=1 'tests-e2e/*.e2e.test.ts'",
+    "typecheck": "tsc --noEmit -p tests-e2e"
+  },
+  "devDependencies": {
+    "@beagly/client": "workspace:*",
+    "@beagly/shared": "workspace:*",
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.18.0",
+    "@solana/kit": "^8.6.0",
+    "@solana/surfpool": "1.10.0",
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
   }
 }
