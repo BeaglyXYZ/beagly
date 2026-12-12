@@ -4,7 +4,15 @@ import { test } from "node:test";
 import { addressBytes, cardMetaHash, leafHash, rootFromProof } from "@beagly/shared";
 import { type Address, getAddressDecoder } from "@solana/kit";
 import { R7_V1 } from "./rules.ts";
-import { buildLeaves, type Candidate, leafSalt, selectCards } from "./sets.ts";
+import {
+  buildLeaves,
+  type Candidate,
+  leafSalt,
+  planSets,
+  selectCards,
+  venueGap,
+  venueMix,
+} from "./sets.ts";
 
 const KEY = "11".repeat(32);
 const addr = (s: string) =>
@@ -111,4 +119,70 @@ test("built leaves use @beagly/shared hashing and every proof reaches the root",
     ).toString("hex"),
     b.root,
   );
+});
+
+// Population shaped like the real one: big venue mostly RUG, small venues mostly RUN.
+const skewed = () => {
+  const out: Candidate[] = [];
+  const venues: [string, number, number][] = [
+    ["pumpswap", 300, 260],
+    ["raydium", 90, 170],
+    ["meteora-damm-v2", 25, 95],
+    ["meteora-dbc", 15, 40],
+  ];
+  for (const [venue, rug, run] of venues)
+    for (const week of ["2026-09-07", "2026-10-05", "2026-11-02"]) {
+      for (let i = 0; i < Math.round(rug / 3); i++) out.push(pool(i, "RUG", venue, week));
+      for (let i = 0; i < Math.round(run / 3); i++) out.push(pool(i, "RUN", venue, week));
+    }
+  return out;
+};
+
+test("planSets splits every (label, venue) stratum in proportion to the set sizes", () => {
+  const all = skewed();
+  const parts = planSets(all, [300, 200, 500], "p");
+  assert.equal(new Set(parts.flat().map((c) => c.pool_address)).size, parts.flat().length);
+  assert.equal(parts.flat().length, all.length);
+  for (const label of ["RUG", "RUN"] as const)
+    for (const venue of ["pumpswap", "raydium", "meteora-damm-v2", "meteora-dbc"]) {
+      const total = all.filter((c) => c.label === label && c.venue === venue).length;
+      parts.forEach((p, i) => {
+        const got = p.filter((c) => c.label === label && c.venue === venue).length;
+        assert.ok(Math.abs(got - total * [0.3, 0.2, 0.5][i]!) <= 1, `${label} ${venue} set ${i}`);
+      });
+    }
+  assert.deepEqual(parts, planSets(all, [300, 200, 500], "p"));
+});
+
+test("sets keep each venue's RUG share close, planned or built one after another", () => {
+  const all = skewed();
+  const sizes = [180, 120, 480];
+  const parts = planSets(all, sizes, "p");
+  const planned = parts.map((p, i) =>
+    selectCards(p, { size: sizes[i]!, rugShare: 0.5, seed: `s${i}` }),
+  );
+  for (const [i, s] of planned.entries()) {
+    assert.equal(s.length, sizes[i]);
+    assert.equal(s.filter((c) => c.label === "RUG").length, sizes[i]! / 2);
+  }
+  assert.ok(venueGap(planned, 20).gap < 0.15, JSON.stringify(venueGap(planned, 20)));
+  // The old way: each set takes from what the previous ones left.
+  let left = all;
+  const seq: Candidate[][] = [];
+  for (const [i, n] of sizes.entries()) {
+    const s = selectCards(left, { size: n, rugShare: 0.5, seed: `s${i}` });
+    seq.push(s);
+    const used = new Set(s.map((c) => c.pool_address));
+    left = left.filter((c) => !used.has(c.pool_address));
+  }
+  // Per-venue quotas follow the remaining supply, so even sequential builds stay balanced.
+  assert.ok(venueGap(seq, 20).gap < 0.15, JSON.stringify(venueGap(seq, 20)));
+});
+
+test("per-venue quotas follow each label's supply", () => {
+  const s = selectCards(skewed(), { size: 400, rugShare: 0.5, seed: "q" });
+  const mix = Object.fromEntries(venueMix(s).map((m) => [m.venue, m]));
+  // RUG supply: pumpswap 300 of 430 → 140 of 200 RUG picks; RUN: damm-v2 96 of 564 → 34 of 200.
+  assert.ok(Math.abs(mix.pumpswap!.rug - 140) <= 1);
+  assert.ok(Math.abs(mix["meteora-damm-v2"]!.n - mix["meteora-damm-v2"]!.rug - 34) <= 1);
 });

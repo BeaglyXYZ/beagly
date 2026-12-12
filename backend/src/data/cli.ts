@@ -13,7 +13,7 @@ import { horizonReport } from "./horizons.ts";
 import { enrichLiquidity, loadLiquidity } from "./liquidity.ts";
 import { migrate } from "./migrate.ts";
 import { screen } from "./ohlcv.ts";
-import { createCardSet, type SetKind } from "./sets.ts";
+import { createCardSet, createPlannedSets, type SetKind } from "./sets.ts";
 import { loadRows, signalReport } from "./signal.ts";
 import { stats } from "./stats.ts";
 import { enrichTrades } from "./trades.ts";
@@ -68,8 +68,28 @@ const commands: Record<string, Command> = {
     });
   },
   // --kind practice|quick|royale --size 200 [--rug-share 0.5] [--rule R6v1] [--seed s]. No API calls.
+  // Or --plan practice:600,royale:400,quick:1200: several sets from one per-venue split (preferred).
   sets: async ({ sql, flags }) => {
     if (!env.SALT_MASTER_KEY) throw new Error("SALT_MASTER_KEY is required to build card sets");
+    if (flags.plan) {
+      const sets = flags.plan.split(",").map((p) => {
+        const [kind, size] = p.split(":");
+        if (!["practice", "quick", "royale"].includes(kind ?? ""))
+          throw new Error(`unknown kind ${kind}`);
+        return { kind: kind as SetKind, size: Number(size) };
+      });
+      await createPlannedSets(
+        { sql, log: (m) => console.log(m) },
+        {
+          sets,
+          rugShare: Number(flags["rug-share"] ?? 0.5),
+          seed: flags.seed ?? "plan-v1",
+          ...(flags.rule ? { ruleVersion: flags.rule } : {}),
+          saltKeyHex: env.SALT_MASTER_KEY,
+        },
+      );
+      return;
+    }
     const kind = (flags.kind ?? "practice") as SetKind;
     if (!["practice", "quick", "royale"].includes(kind)) throw new Error(`unknown kind ${kind}`);
     await createCardSet(
