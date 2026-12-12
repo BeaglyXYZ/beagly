@@ -1,0 +1,45 @@
+{
+  "data": {
+    "id": "solana_2w1YqwXPUwau3fWzkRyGvzaSimNrWz939XjNj8Dmoubf",
+    "type": "token",
+    "attributes": {
+      "address": "2w1YqwXPUwau3fWzkRyGvzaSimNrWz939XjNj8Dmoubf",
+      "name": "Rockstar Games",
+      "symbol": "Rockstar",
+      "decimals": 6,
+      "image_url": "https://assets.geckoterminal.com/4vludpyfgfq24xwxwnpxja9qmtn3",
+      "image": {
+        "thumb": "https://assets.geckoterminal.com/r59cg2v7yyngifm5tr2tjqn6jbj5",
+        "small": "https://assets.geckoterminal.com/kf4l5rbnaevlfixz00et380ablea",
+        "large": "https://assets.geckoterminal.com/4vludpyfgfq24xwxwnpxja9qmtn3"
+      },
+      "banner_image_url": null,
+      "coingecko_coin_id": null,
+      "websites": [],
+      "discord_url": null,
+      "farcaster_url": null,
+      "zora_url": null,
+      "telegram_handle": null,
+      "twitter_handle": "RockstarGames",
+      "description": null,
+      "gt_score": 20.77922077922078,
+      "gt_score_details": {
+        "pool": 28.571,
+        "transaction": 0.0,
+        "creation": 100.0,
+        "info": 40.0,
+        "holders": 31.25
+      },
+      "gt_verified": false,
+      "categories": [],
+      "gt_category_ids": [],
+      "holders": { "count": null, "distribution_percentage": null, "last_updated": null },
+      "mint_authority": "no",
+      "freeze_authority": "no",
+      "is_honeypot": "unknown",
+      "is_nsfw": false,
+      "developer_address": "8EMVfs5pdrV7DAJP4xSZ1gMMbRHexM4J3ZassMpCmSJZ",
+      "developer_holding_percentage": "0.0"
+    }
+  }
+}
