@@ -164,8 +164,21 @@ signs it with the session key and leaves the relayer signature empty.
   503 `relayer_low_sol` below `RELAYER_MIN_SOL` (default 0.05). A predict is refused (503 `no_proof`)
   when its leaf is missing from `card_set_leaves`, so we never land a prediction we cannot settle.
   Counters are in memory (one process).
+- **Settle sweeper** (`sweeper.ts`): `quick_predict`, `quick_request_deal` and `quick_draw` need no
+  relayer, and `quick_claim_timeout` pays an unsettled prediction as right after 300 s. So every
+  5 s (`SWEEPER_INTERVAL_MS`) the API process reads all `QuickDeal` accounts (`getProgramAccounts`,
+  size + discriminator filter) and settles each predicted, unsettled card through the relayer's
+  own settle path (same proof, same DB writes), relayed or not; the first scan runs at boot, so
+  cards left by a 502 or a dead process are caught. It shares the relayer's per-card lock (no
+  double settle in this process), checks `settledMask` before each send and backs off per card up
+  to 30 s. On with the relayer; `SWEEPER=0` turns it off. `GET /v1/health/sweeper`: last scan,
+  outstanding count, oldest pending age; 503 when the last good scan is older than 60 s. Axel's
+  standalone `contract/scripts/devnet-settle-sweeper.ts` (#85) is the same scan, run from outside.
 - Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room worker (D4).
-- Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering);
+- Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering, sweeper
+  backoff and health); `test/integration/sweeper.test.ts` (Surfpool: a wrong guess sent around the
+  relayer is paid by timeout without the sweeper and refused `AlreadySettled` with it; race with a
+  relayed predict; boot sweep);
   `test/integration/relayer.test.ts` on an embedded Surfpool surfnet running
   `contract/target/deploy/beagly.so` (skipped without it; on a box without Anchor dump the devnet
   program: ProgramData bytes after offset 45); `pnpm --filter @beagly/backend load:relayer`

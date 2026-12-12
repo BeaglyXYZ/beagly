@@ -85,6 +85,19 @@ interface Leaf {
   proof: Uint8Array[];
 }
 
+export interface Settled {
+  settleSignature: Signature;
+  leafIndex: number;
+  correct: boolean;
+  credited: bigint;
+}
+
+const withSide = (d: QuickDeal, i: number, side: number) => {
+  const sides = new Uint8Array(d.sides);
+  sides[i] = side;
+  return sides;
+};
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
 const json = (v: unknown) =>
@@ -453,60 +466,120 @@ export function createRelayer(deps: RelayerDeps) {
       throw new RelayError(409, "in_flight", "This prediction is already on its way.");
     try {
       const signature = await cosign(decoded.transaction, "quick_predict");
-      const settleIx = await getQuickSettleInstructionAsync({
-        playerAccount,
-        quickDeal: dealAddr,
-        cardSet,
-        mint: c.mint,
-        poolToken: c.poolToken,
-        houseToken: c.houseToken,
-        cardIndex,
-        outcome: leaf.outcome,
-        metaHash: leaf.metaHash,
-        salt: leaf.salt,
-        proof: leaf.proof,
-      });
-      let settleSignature: Signature;
+      let settled: Settled | null;
       try {
-        settleSignature = await retry("quick_settle", async () => {
-          const cur = await quickDeal(dealAddr);
-          if (cur && (cur.settledMask >> cardIndex) & 1)
-            throw new RelayError(409, "already_predicted", "Settled by someone else.");
-          return sendOwn([settleIx], "quick_settle");
-        });
+        settled = await settleLocked(
+          dealAddr,
+          cardIndex,
+          { ...d, sides: withSide(d, cardIndex, side) },
+          setId,
+          p.owner,
+          leaf,
+        );
       } catch (e) {
         log(`relay quick_settle failed for ${dealAddr}#${cardIndex}: ${(e as Error).message}`);
+        settled = null;
+      }
+      if (!settled)
         throw new RelayError(
           502,
           "settle_failed",
           `Your prediction landed (${signature}) but its reveal did not. It pays out by timeout if the reveal never comes.`,
         );
-      }
-      const settled = await quickDeal(dealAddr);
-      const correct = side === leaf.outcome;
-      const credited = correct ? (settled?.payouts[cardIndex] ?? d.stake) : 0n;
-      const ts = now();
-      await recordDeal(p.owner, playerAccount, dealAddr, setId, settled ?? d, {});
-      await deps.game.begin(async (sql) => {
-        await sql`
-          INSERT INTO predictions (mode, wallet, set_id, leaf_index, side, outcome, stake, payout,
-            deal_address, tx, settled_at)
-          VALUES ('quick', ${p.owner}, ${setId}, ${leafIndex}, ${side}, ${leaf.outcome},
-            ${d.stake.toString()}, ${credited.toString()}, ${dealAddr}, ${settleSignature}, ${ts})
-          ON CONFLICT (wallet, set_id, leaf_index) DO NOTHING`;
-        await sql`
-          INSERT INTO revealed_leaves (set_id, leaf_index, revealed_at, tx)
-          VALUES (${setId}, ${leafIndex}, ${ts}, ${settleSignature})
-          ON CONFLICT (set_id, leaf_index) DO NOTHING`;
-      });
       return {
         signature,
-        settleSignature,
+        settleSignature: settled.settleSignature,
         setId,
         leafIndex,
-        correct,
-        credited: credited.toString(),
+        correct: settled.correct,
+        credited: settled.credited.toString(),
       };
+    } finally {
+      locks.unlock(lockKey);
+    }
+  }
+
+  /**
+   * Sends `quick_settle` for one predicted card with the proof from `card_set_leaves`, then writes
+   * `deals`, `predictions` and `revealed_leaves`. The caller holds the card's lock. Returns null
+   * when the card was settled by someone else first (no fee spent after that is seen).
+   */
+  async function settleLocked(
+    dealAddr: Address,
+    cardIndex: number,
+    d: QuickDeal,
+    setId: number,
+    owner: Address,
+    known?: Leaf,
+  ): Promise<Settled | null> {
+    const leafIndex = d.cards[cardIndex] as number;
+    const leaf = known ?? (await readLeaf(setId, leafIndex));
+    const c = await config();
+    const settleIx = await getQuickSettleInstructionAsync({
+      playerAccount: d.playerAccount,
+      quickDeal: dealAddr,
+      cardSet: d.cardSet,
+      mint: c.mint,
+      poolToken: c.poolToken,
+      houseToken: c.houseToken,
+      cardIndex,
+      outcome: leaf.outcome,
+      metaHash: leaf.metaHash,
+      salt: leaf.salt,
+      proof: leaf.proof,
+    });
+    const settleSignature = await retry("quick_settle", async () => {
+      const cur = await quickDeal(dealAddr);
+      if (!cur || (cur.settledMask >> cardIndex) & 1) return null;
+      return sendOwn([settleIx], "quick_settle");
+    });
+    if (!settleSignature) return null;
+    const after = await quickDeal(dealAddr);
+    const side = d.sides[cardIndex] as number;
+    const correct = side === leaf.outcome;
+    const credited = correct
+      ? (after?.payouts[cardIndex] ?? (d.payouts[cardIndex] || d.stake))
+      : 0n;
+    const ts = now();
+    await recordDeal(owner, d.playerAccount, dealAddr, setId, after ?? d, {});
+    await deps.game.begin(async (sql) => {
+      await sql`
+        INSERT INTO predictions (mode, wallet, set_id, leaf_index, side, outcome, stake, payout,
+          deal_address, tx, settled_at)
+        VALUES ('quick', ${owner}, ${setId}, ${leafIndex}, ${side}, ${leaf.outcome},
+          ${d.stake.toString()}, ${credited.toString()}, ${dealAddr}, ${settleSignature}, ${ts})
+        ON CONFLICT (wallet, set_id, leaf_index) DO NOTHING`;
+      await sql`
+        INSERT INTO revealed_leaves (set_id, leaf_index, revealed_at, tx)
+        VALUES (${setId}, ${leafIndex}, ${ts}, ${settleSignature})
+        ON CONFLICT (set_id, leaf_index) DO NOTHING`;
+    });
+    return { settleSignature, leafIndex, correct, credited };
+  }
+
+  /**
+   * Settles a card predicted by anyone (relayed or sent straight to the program). Skips quietly
+   * (null) when the relayer is already settling it, it is settled, or it is not on our Quick set.
+   */
+  async function settle(dealAddr: Address, cardIndex: number): Promise<Settled | null> {
+    const lockKey = `predict:${dealAddr}:${cardIndex}`;
+    if (!locks.lock(lockKey)) return null;
+    try {
+      const d = await quickDeal(dealAddr);
+      if (
+        !d ||
+        d.status !== DealStatus.Dealt ||
+        cardIndex >= d.count ||
+        !((d.predictedMask >> cardIndex) & 1) ||
+        (d.settledMask >> cardIndex) & 1
+      )
+        return null;
+      const setId = (await quickSets()).get(d.cardSet);
+      if (setId === undefined)
+        throw new RelayError(403, "not_quick_set", `${d.cardSet} is not a published Quick set.`);
+      const p = await fetchMaybePlayerAccount(rpc, d.playerAccount, { commitment: "confirmed" });
+      if (!p.exists) throw new RelayError(403, "not_your_account", "No player account.");
+      return await settleLocked(dealAddr, cardIndex, d, setId, p.data.owner);
     } finally {
       locks.unlock(lockKey);
     }
@@ -514,7 +587,7 @@ export function createRelayer(deps: RelayerDeps) {
 
   const info = (): RelayInfo => ({ relayer });
 
-  return { info, deal, predict };
+  return { info, deal, predict, settle };
 }
 
 export type Relayer = ReturnType<typeof createRelayer>;
