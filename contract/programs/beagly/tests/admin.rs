@@ -178,12 +178,7 @@ fn non_admin_rejected_on_admin_config_instructions() {
     let mallory = env.new_wallet();
     let s = mallory.pubkey();
     for i in [
-        env.admin_ix(
-            &s,
-            bix::UpdateConfig {
-                params: default_params(),
-            },
-        ),
+        env.update_config_ix(&s, default_params()),
         env.admin_ix(
             &s,
             bix::SetPause {
@@ -196,16 +191,37 @@ fn non_admin_rejected_on_admin_config_instructions() {
 }
 
 #[test]
-fn admin_updates_params_and_pause() {
+fn authority_updates_params() {
+    let mut env = Env::new();
+    let auth = env.authority.insecure_clone();
+    let mut p = default_params();
+    p.house_edge_bps = 200;
+    let i = env.update_config_ix(&auth.pubkey(), p);
+    ok(env.send(&[i], &auth, &[]));
+    assert_eq!(env.config().params.house_edge_bps, 200);
+}
+
+/// Quick parameters bound what the house can lose (max liability, reveal timeout, daily limit,
+/// edge), so an admin that is not the Config authority cannot change them.
+#[test]
+fn admin_that_is_not_the_authority_cannot_update_config() {
     let mut env = Env::new();
     let admin = env.new_wallet();
     env.add_admin(&admin.pubkey());
+    let before = env.config().params;
     let mut p = default_params();
-    p.house_edge_bps = 200;
-    let i = env.admin_ix(&admin.pubkey(), bix::UpdateConfig { params: p });
-    ok(env.send(&[i], &admin, &[]));
-    assert_eq!(env.config().params.house_edge_bps, 200);
+    p.max_liability_bps = MAX_LIABILITY_BPS;
+    p.quick_reveal_timeout_secs = MIN_REVEAL_TIMEOUT_SECS;
+    let i = env.update_config_ix(&admin.pubkey(), p);
+    assert_beagly_err(env.send(&[i], &admin, &[]), BeaglyError::Unauthorized);
+    assert_eq!(env.config().params, before);
+}
 
+#[test]
+fn admin_sets_pause() {
+    let mut env = Env::new();
+    let admin = env.new_wallet();
+    env.add_admin(&admin.pubkey());
     let i = env.admin_ix(
         &admin.pubkey(),
         bix::SetPause {

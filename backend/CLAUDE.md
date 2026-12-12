@@ -164,8 +164,21 @@ signs it with the session key and leaves the relayer signature empty.
   503 `relayer_low_sol` below `RELAYER_MIN_SOL` (default 0.05). A predict is refused (503 `no_proof`)
   when its leaf is missing from `card_set_leaves`, so we never land a prediction we cannot settle.
   Counters are in memory (one process).
+- **Settle sweeper** (`sweeper.ts`): `quick_predict`, `quick_request_deal` and `quick_draw` need no
+  relayer, and `quick_claim_timeout` pays an unsettled prediction as right after 300 s. So every
+  5 s (`SWEEPER_INTERVAL_MS`) the API process reads all `QuickDeal` accounts (`getProgramAccounts`,
+  size + discriminator filter) and settles each predicted, unsettled card through the relayer's
+  own settle path (same proof, same DB writes), relayed or not; the first scan runs at boot, so
+  cards left by a 502 or a dead process are caught. It shares the relayer's per-card lock (no
+  double settle in this process), checks `settledMask` before each send and backs off per card up
+  to 30 s. On with the relayer; `SWEEPER=0` turns it off. `GET /v1/health/sweeper`: last scan,
+  outstanding count, oldest pending age; 503 when the last good scan is older than 60 s. Axel's
+  standalone `contract/scripts/devnet-settle-sweeper.ts` (#85) is the same scan, run from outside.
 - Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room service below.
-- Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering);
+- Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering, sweeper
+  backoff and health); `test/integration/sweeper.test.ts` (Surfpool: a wrong guess sent around the
+  relayer is paid by timeout without the sweeper and refused `AlreadySettled` with it; race with a
+  relayed predict; boot sweep);
   `test/integration/relayer.test.ts` on an embedded Surfpool surfnet running
   `contract/target/deploy/beagly.so` (skipped without it; on a box without Anchor dump the devnet
   program: ProgramData bytes after offset 45); `pnpm --filter @beagly/backend load:relayer`
@@ -401,11 +414,22 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
   by the player, fee payer = player, no other instruction: no token moves, only the devnet fee.
   A memo timestamps the pick on Solana before the reveal; a v2.4 signed message would not. Legacy
   format because the spec has clients deserialize web3.js `Transaction`. The blockhash comes from
-  `SOLANA_RPC_URL`, shared for 10 s.
+  `SOLANA_RPC_URL`, shared for 10 s. **Picks close at 23:58 UTC** (`PICK_CUTOFF_MS`): a tx built at
+  23:59 stays valid ~60-90 s and could be signed after the reveal with the answer known. Anything
+  that scores memos must still check the block time is before 00:00 UTC of the next day.
 - **Card of the day**: the challenge starts the UTC day after the set's devnet `published_at`; day k
-  plays `order[k % leafCount]`, `order` = leaf indices sorted by `sha256("beagly:daily:v1" ‖ root ‖ u32 LE i)`.
+  plays `order[k]`, `order` = leaf indices sorted by `sha256("beagly:daily:v1" ‖ root ‖ u32 LE i)`.
+  **No wrap-around**: after `leafCount` days (set 4: 100) the set is exhausted and the Blink says so;
+  replaying day k's card on day k + leafCount would replay an answer that is already public. Publish
+  a new Practice set before then.
   Root and publish time are onchain, so the operator cannot pick the card after the fact. Limit: the
   operator builds the set, so leaf order could be ground before publishing; Practice has no stake.
+- **Hardening**: POST bodies over 4 KiB get 413; uncached PNG renders (~0.2 s of blocking WASM each)
+  are limited to 30 per minute (503 + `Retry-After`), cached ones are free; the SVG carries
+  `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`. Set `PUBLIC_API_URL` in
+  every deploy: without it links come from the `Host` header and JSON responses are only
+  `private`-cacheable. `CardSet` reads share one in-flight call and serve the last good value for
+  10 min when a refresh fails (devnet 429). Load test: `pnpm --filter @beagly/backend load:daily`.
 - **No leaks**: nothing before the reveal reads `DailySource.reveal`; the card passes
   `assertNoLeak` again; tests scan every pre-reveal response (JSON, SVG, PNG bytes, decoded tx) for
   identity, proof, launch date and today's values, and check the output is the same whatever the answer.

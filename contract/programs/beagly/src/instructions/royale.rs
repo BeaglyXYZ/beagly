@@ -33,7 +33,9 @@ pub struct SetRoyaleSettings<'info> {
 }
 
 /// Admin: sets pick time, reveal time, rounds, allowed entries, max players, fee and the
-/// registration window. Rooms already created keep the rules they copied.
+/// registration window. Rooms already created keep the rules they copied, the fee is capped at
+/// `MAX_FEE_BPS` and goes to the house, and the house never pays into a room, so an admin cannot
+/// move house funds or change the terms of a room a player already joined.
 pub fn set_royale_settings_handler(
     ctx: Context<SetRoyaleSettings>,
     params: RoyaleParams,

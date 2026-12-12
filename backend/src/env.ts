@@ -55,6 +55,12 @@ const schema = z.object({
   RELAY_MAX_OPEN_DEALS: z.coerce.number().int().positive().default(2),
   RELAY_MAX_SKIPPED_PER_HOUR: z.coerce.number().int().positive().default(10),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
+  // Settle sweeper (runs with the relayer): 1 = on (default), 0 = off.
+  SWEEPER: z
+    .enum(["0", "1"])
+    .default("1")
+    .transform((v) => v === "1"),
+  SWEEPER_INTERVAL_MS: z.coerce.number().int().min(1000).max(30_000).default(5000),
   FAUCET_SECRET_KEY: keypairBytes,
   FAUCET_AMOUNT: z.coerce.number().positive().max(1000).default(100),
   FAUCET_COOLDOWN_HOURS: z.coerce.number().positive().default(24),

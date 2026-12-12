@@ -36,9 +36,9 @@ let cardSet: Address;
 
 before(async () => {
   env = await startEnv();
-  const { admin } = await bootstrap(env, 1_000n * USDC);
+  await bootstrap(env, 1_000n * USDC);
   set = testSetWithRugs(1, 100, 60, 7);
-  cardSet = await publish(env, admin, set, CardSetKind.Quick, STAKE);
+  cardSet = await publish(env, env.authority, set, CardSetKind.Quick, STAKE);
 });
 after(() => env.stop());
 

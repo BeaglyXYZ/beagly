@@ -9,7 +9,7 @@ tUSDC devnet (mock). Waktu dan aturan Battle Royale diatur admin.
 | | Quick | Battle Royale |
 | --- | --- | --- |
 | Lawan | Pool likuiditas kita (house) | Pemain lain di room |
-| Settle | Langsung setelah swipe (satu transaksi) | Per putaran, sampai tersisa pemenang |
+| Settle | Langsung setelah swipe (transaksi reveal terpisah dari relayer) | Per putaran, sampai tersisa pemenang |
 | Hadiah dari | Vault house | Stake pemain yang kalah |
 | Room | Tidak ada | Publik, atau privat dengan kode; minimal 2 pemain |
 
@@ -153,9 +153,11 @@ Usulannya non-custodial: uang pemain masuk ke vault milik program, bukan ke wall
 1. **Deal** dikirim saat feed dimuat atau hampir habis. Program mengundi K indeks kartu (misal 5) untuk pemain dari
    SlotHashes, lalu menandai kartu itu terpakai. Backend menyajikan data kartu untuk indeks tersebut.
 2. **Swipe.** Browser menandatangani instruksi `predict(card, side, stake)` dengan session key dan mengirimnya ke relayer.
-   Relayer menambahkan `reveal(card, outcome, proof)` dan ikut menandatangani sebagai fee payer. Satu transaksi atomik
-   menjalankan prediksi, verifikasi Merkle proof, settle, dan pembayaran. Hasilnya tampil sekitar 0,5–1 detik setelah
-   swipe; animasi reveal menutupi jeda itu.
+   Relayer menandatangani sebagai fee payer dan mengirim prediksi itu. Sesudah prediksi masuk, relayer (atau sweeper)
+   mengirim `reveal(card, outcome, proof)` di **transaksi terpisah** yang memverifikasi Merkle proof, settle, dan
+   membayar. Dua transaksi, bukan satu: klien yang memegang reveal sebelum menebak sudah tahu jawabannya. Program
+   memang menerima keduanya dalam satu transaksi (dipakai tes LiteSVM), tapi itu bukan alur app. Hasilnya tampil
+   sekitar 0,5–1 detik setelah swipe; animasi reveal menutupi jeda itu.
 3. **Relayer tidak bisa curang dengan menahan prediksi yang menang.** Pemain bisa mengirim `predict` sendiri tanpa reveal.
    Kalau tidak ada reveal dalam T menit, pemain boleh `claim_timeout`: stake kembali ditambah kompensasi (misal
    dibayar seolah menang). Dengan begitu menahan reveal justru merugikan house.
@@ -205,8 +207,8 @@ Hal yang diperjelas saat program dibuat. Kode: `contract/programs/beagly`, catat
   siapa pun memanggil `quick_draw` / `royale_draw`, yang memakai hash slot pertama `>= seed_slot` di SlotHashes,
   `draw_id` dari `CardSet.draw_nonce`, dan Merkle root. Kartu dipilih dengan probing maju pada bitmap `used`. Jadi
   pemain maupun relayer tidak bisa memilih kartu, dan undian bisa dihitung ulang dari data publik.
-- **Quick, stake tetap per kartu.** `CardSet.stake` diisi admin saat publish dan bisa diubah dengan
-  `set_card_set_stake`. Nilainya disalin ke `QuickDeal.stake` saat deal diminta, jadi perubahan hanya berlaku untuk deal
+- **Quick, stake tetap per kartu.** `CardSet.stake` diisi Config authority saat publish dan bisa diubah dengan
+  `set_card_set_stake` (juga hanya authority). Nilainya disalin ke `QuickDeal.stake` saat deal diminta, jadi perubahan hanya berlaku untuk deal
   berikutnya. `quick_predict(card_index, side)` tidak menerima jumlah. `quick_min_stake` dihapus dari `Config`.
 - **Quick, deal bertahap dan skip.** `quick_request_deal(count)` mengundi 1–5 kartu, jadi app bisa deal sambil pemain
   scroll. Deal kedaluwarsa setelah `quick_deal_ttl_secs` (60 detik–24 jam, diatur admin). Kartu yang tidak diprediksi

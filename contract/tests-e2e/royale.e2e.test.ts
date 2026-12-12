@@ -47,7 +47,7 @@ before(async () => {
   env = await startEnv();
   ({ admin } = await bootstrap(env));
   set = testSetWithRugs(3, 100, 60, 7);
-  cardSet = await publish(env, admin, set, CardSetKind.Royale);
+  cardSet = await publish(env, env.authority, set, CardSetKind.Royale);
   await env.send(
     [
       await getSetRoyaleSettingsInstructionAsync({

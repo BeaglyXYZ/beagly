@@ -73,10 +73,9 @@ fn published_set_has_layout_version_zero_reserved_and_fixed_bitmap_offset() {
 }
 
 #[test]
-fn admin_publishes_each_kind() {
+fn authority_publishes_each_kind() {
     let mut env = Env::new();
-    let admin = env.new_wallet();
-    env.add_admin(&admin.pubkey());
+    let admin = env.authority.insecure_clone();
     for (id, kind) in [
         (1u32, CardSetKind::Practice),
         (2, CardSetKind::Quick),
@@ -144,6 +143,26 @@ fn non_admin_cannot_publish() {
     assert_beagly_err(env.send(&[i], &mallory, &[]), BeaglyError::Unauthorized);
 }
 
+/// Whoever publishes a Quick set knows its answers and picks `p_rug_bps`, which the program
+/// cannot check against the leaves; an admin that is not the Config authority could otherwise
+/// publish a set that pays ~19x on the side it knows. Only the authority publishes.
+#[test]
+fn admin_that_is_not_the_authority_cannot_publish() {
+    let mut env = Env::new();
+    let admin = env.new_wallet();
+    env.add_admin(&admin.pubkey());
+    for (id, kind) in [
+        (1u32, CardSetKind::Practice),
+        (2, CardSetKind::Quick),
+        (3, CardSetKind::Royale),
+    ] {
+        let set = TestSet::with_rugs(id, 10, 5, 4);
+        let i = env.publish_ix(&admin.pubkey(), &set, kind, 5_000);
+        assert_beagly_err(env.send(&[i], &admin, &[]), BeaglyError::Unauthorized);
+        assert!(!env.exists(&card_set_pda(id)));
+    }
+}
+
 #[test]
 fn publish_rejects_bad_parameters() {
     let mut env = Env::new();
@@ -202,12 +221,11 @@ fn publish_rejects_bad_parameters() {
 }
 
 #[test]
-fn admin_changes_quick_stake() {
+fn authority_changes_quick_stake() {
     let mut env = Env::new();
     let quick = TestSet::with_rugs(1, 10, 5, 4);
     env.publish(&quick, CardSetKind::Quick);
-    let admin = env.new_wallet();
-    env.add_admin(&admin.pubkey());
+    let admin = env.authority.insecure_clone();
     let i = env.set_stake_ix(&admin.pubkey(), 1, 3 * USDC);
     let m = ok(env.send(&[i], &admin, &[]));
     assert_eq!(env.card_set(1).stake, 3 * USDC);
@@ -228,5 +246,16 @@ fn set_stake_rejects_non_admin_zero_and_other_kinds() {
     assert_beagly_err(env.send(&[i], &auth, &[]), BeaglyError::InvalidParams);
     let i = env.set_stake_ix(&auth.pubkey(), 2, USDC);
     assert_beagly_err(env.send(&[i], &auth, &[]), BeaglyError::WrongCardSetKind);
+    assert_eq!(env.card_set(1).stake, QUICK_STAKE);
+}
+
+#[test]
+fn admin_that_is_not_the_authority_cannot_change_a_stake() {
+    let mut env = Env::new();
+    env.publish(&TestSet::with_rugs(1, 10, 5, 4), CardSetKind::Quick);
+    let admin = env.new_wallet();
+    env.add_admin(&admin.pubkey());
+    let i = env.set_stake_ix(&admin.pubkey(), 1, 50 * USDC);
+    assert_beagly_err(env.send(&[i], &admin, &[]), BeaglyError::Unauthorized);
     assert_eq!(env.card_set(1).stake, QUICK_STAKE);
 }

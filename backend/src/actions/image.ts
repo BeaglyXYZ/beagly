@@ -146,16 +146,19 @@ function init() {
 }
 
 /**
- * Rendering takes ~0.2 s of synchronous WASM, which blocks the event loop. A day has a handful of
- * distinct images (layout x reveal), so each SVG is rendered once and kept, newest 32.
+ * Rendering takes ~0.2 s of synchronous WASM, which blocks the event loop of the whole server. A
+ * day has a handful of distinct images (layout x reveal), so each SVG is rendered once and kept,
+ * newest 32. Past days and reveals make hundreds of distinct images, so an uncached render only
+ * happens when `canRender()` allows it (the caller's rate limit); otherwise this returns null.
  */
 const pngCache = new Map<string, Promise<Uint8Array>>();
 const PNG_CACHE_MAX = 32;
 
-export function svgToPng(svg: string): Promise<Uint8Array> {
+export function svgToPng(svg: string, canRender?: () => boolean): Promise<Uint8Array> | null {
   const key = createHash("sha256").update(svg).digest("hex");
   const hit = pngCache.get(key);
   if (hit) return hit;
+  if (canRender && !canRender()) return null;
   const png = render(svg);
   pngCache.set(key, png);
   png.catch(() => pngCache.delete(key));
