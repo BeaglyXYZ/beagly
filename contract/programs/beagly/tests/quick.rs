@@ -1,0 +1,123 @@
+mod common;
+
+use beagly::{constants::*, state::*, BeaglyError, QuickPredicted, QuickSettled};
+use common::*;
+use solana_keypair::Keypair;
+use solana_signer::Signer;
+
+/// House 1,000 tUSDC (1% cap = 10), a 100-card 60:40 Quick set, one player with 100 deposited.
+fn setup() -> (Env, TestSet, Player) {
+    let mut env = Env::new();
+    env.fund_house(1_000 * USDC);
+    let set = TestSet::with_rugs(1, 100, 60, 7);
+    env.publish(&set, CardSetKind::Quick);
+    let p = env.player(200 * USDC, 100 * USDC, 100 * USDC);
+    (env, set, p)
+}
+
+fn outcome_of(env: &Env, set: &TestSet, deal: &anchor_lang::prelude::Pubkey, i: u8) -> u8 {
+    set.outcomes[env.quick_deal_state(deal).cards[i as usize] as usize]
+}
+
+fn total_tokens(env: &Env) -> u64 {
+    env.token_balance(&pool_token_pda()) + env.token_balance(&house_token_pda())
+}
+
+#[test]
+fn multiplier_is_one_minus_edge_over_side_share() {
+    // m_RUG = 0.97 / 0.6, m_RUN = 0.97 / 0.4 (docs/design/game-modes.md §1).
+    assert_eq!(
+        quick_payout(10 * USDC, SIDE_RUG, 6_000, 300).unwrap(),
+        16_166_666
+    );
+    assert_eq!(
+        quick_payout(10 * USDC, SIDE_RUN, 6_000, 300).unwrap(),
+        24_250_000
+    );
+    assert_eq!(
+        quick_payout(10 * USDC, SIDE_RUN, 5_000, 0).unwrap(),
+        20 * USDC
+    );
+    assert!(
+        quick_payout(u64::MAX, SIDE_RUN, 500, 0).is_err(),
+        "overflow is an error"
+    );
+}
+
+#[test]
+fn right_prediction_settles_in_one_tx_signed_by_session_with_relayer_paying() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let tokens = total_tokens(&env);
+    let truth = outcome_of(&env, &set, &deal, 0);
+    let stake = 4 * USDC;
+    let payout = quick_payout(stake, truth, set.p_rug_bps(), 300).unwrap();
+    let session_sol = env.svm.get_balance(&p.session.pubkey()).unwrap_or(0);
+    let m = ok(env.predict_and_settle(&p, &deal, &set, 0, truth, stake));
+    println!(
+        "CU quick_predict + quick_settle (depth 7): {}",
+        m.compute_units_consumed
+    );
+    let a = env.player_account(&p);
+    assert_eq!(a.balance, 100 * USDC - stake + payout);
+    assert_eq!(a.session_spent, stake);
+    assert_eq!(
+        env.svm.get_balance(&p.session.pubkey()).unwrap_or(0),
+        session_sol,
+        "session key pays nothing"
+    );
+    let h = env.house();
+    assert_eq!(h.reserved, 0);
+    assert_eq!(h.total_paid, payout - stake);
+    assert_eq!((h.predictions, h.player_wins, h.player_losses), (1, 1, 0));
+    assert_eq!(
+        env.token_balance(&house_token_pda()),
+        1_000 * USDC - (payout - stake)
+    );
+    assert_eq!(total_tokens(&env), tokens, "tokens are conserved");
+    let ev: Vec<QuickSettled> = events(&m.logs);
+    assert_eq!(ev.len(), 1);
+    assert_eq!(
+        (ev[0].outcome, ev[0].side, ev[0].credited, ev[0].timeout),
+        (truth, truth, payout, false)
+    );
+}
+
+#[test]
+fn wrong_prediction_moves_the_stake_to_the_house() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let truth = outcome_of(&env, &set, &deal, 2);
+    ok(env.predict_and_settle(&p, &deal, &set, 2, truth ^ 1, 3 * USDC));
+    assert_eq!(env.player_account(&p).balance, 97 * USDC);
+    assert_eq!(env.token_balance(&house_token_pda()), 1_003 * USDC);
+    assert_eq!(env.token_balance(&pool_token_pda()), 97 * USDC);
+    let h = env.house();
+    assert_eq!((h.total_won, h.player_losses, h.reserved), (3 * USDC, 1, 0));
+}
+
+/// Depth 14 (16,384 cards): the relayer's predict + settle transaction must stay under the
+/// 1,232-byte packet limit and the compute limit.
+#[test]
+fn quick_predict_and_settle_at_depth_14_fits_one_transaction() {
+    let mut env = Env::new();
+    env.fund_house(1_000 * USDC);
+    let set = TestSet::with_rugs(1, 16_384, 9_830, 14);
+    env.publish(&set, CardSetKind::Quick);
+    let p = env.player(200 * USDC, 100 * USDC, 100 * USDC);
+    let deal = env.deal(&p, 1);
+    let d = env.quick_deal_state(&deal);
+    let ixs = [
+        env.predict_ix(&p.session.pubkey(), &p, &deal, 1, 0, SIDE_RUG, USDC),
+        env.settle_ix(&p, &deal, 1, 0, &set.reveal(d.cards[0])),
+    ];
+    let size = tx_size(&ixs, &env.relayer.pubkey(), 2);
+    println!("quick predict+settle tx size at depth 14: {size} bytes");
+    assert!(size <= 1232, "{size} bytes");
+    let m = ok(env.predict_and_settle(&p, &deal, &set, 0, SIDE_RUG, USDC));
+    println!(
+        "CU quick_predict + quick_settle (depth 14): {}",
+        m.compute_units_consumed
+    );
+    assert!(m.compute_units_consumed < 200_000);
+}
