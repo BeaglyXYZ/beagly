@@ -362,6 +362,59 @@ fn claim_timeout_pays_as_right_when_no_reveal_arrives() {
     assert_beagly_err(env.send(&[t], &anyone, &[]), BeaglyError::AlreadySettled);
 }
 
+#[test]
+fn pause_blocks_new_predictions_but_not_settlement() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let relayer = env.relayer.insecure_clone();
+    let i = env.predict_ix(&p.session.pubkey(), &p, &deal, 1, 0, SIDE_RUG, USDC);
+    ok(env.send(&[i], &relayer, &[&p.session]));
+    env.set_pause(PAUSE_QUICK);
+    let i = env.predict_ix(&p.session.pubkey(), &p, &deal, 1, 1, SIDE_RUG, USDC);
+    assert_beagly_err(env.send(&[i], &relayer, &[&p.session]), BeaglyError::Paused);
+    let i = env.settle_ix(
+        &p,
+        &deal,
+        1,
+        0,
+        &set.reveal(env.quick_deal_state(&deal).cards[0]),
+    );
+    ok(env.send(&[i], &relayer, &[]));
+}
+
+#[test]
+fn close_deal_after_settlement_returns_rent_to_relayer() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let relayer = env.relayer.insecure_clone();
+    let i = env.predict_ix(&p.session.pubkey(), &p, &deal, 1, 0, SIDE_RUG, USDC);
+    ok(env.send(&[i], &relayer, &[&p.session]));
+    let close = env.close_deal_ix(&p.session.pubkey(), &p, &deal);
+    assert_beagly_err(
+        env.send(&[close.clone()], &relayer, &[&p.session]),
+        BeaglyError::DealNotClosable,
+    );
+    let i = env.settle_ix(
+        &p,
+        &deal,
+        1,
+        0,
+        &set.reveal(env.quick_deal_state(&deal).cards[0]),
+    );
+    ok(env.send(&[i], &relayer, &[]));
+    let mallory = Keypair::new();
+    env.svm.airdrop(&mallory.pubkey(), 1_000_000_000).unwrap();
+    let bad = env.close_deal_ix(&mallory.pubkey(), &p, &deal);
+    assert_beagly_err(env.send(&[bad], &mallory, &[]), BeaglyError::Unauthorized);
+    let before = env.svm.get_balance(&relayer.pubkey()).unwrap();
+    // Unpredicted cards are simply abandoned (they stay used).
+    ok(env.send(&[close], &relayer, &[&p.session]));
+    assert!(!env.exists(&deal));
+    assert!(env.svm.get_balance(&relayer.pubkey()).unwrap() + 10_000 > before);
+    assert_eq!(env.player_account(&p).open_deals, 0);
+    assert_eq!(env.card_set(1).used_count, 5);
+}
+
 /// Depth 14 (16,384 cards): the relayer's predict + settle transaction must stay under the
 /// 1,232-byte packet limit and the compute limit.
 #[test]
