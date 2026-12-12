@@ -11,7 +11,7 @@ Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps trac
 
 > **Status (12 Dec 2026).** This README separates what is merged from what is in progress. Merged:
 > the CoinGecko data pipeline, the public RUG/RUN rule and the studies behind it, the Detective
-> (hints without an LLM), and the Anchor program, live on devnet. In progress: the card and reveal
+> (hints without an LLM), and the Anchor program, live on devnet with three published card sets. In progress: the card and reveal
 > API, the relayer, rooms, and the game UI (the app is a placeholder screen today). See
 > [Status](#status).
 
@@ -89,17 +89,17 @@ All data is onchain (GeckoTerminal) data on the `solana` network:
 | `GET /onchain/networks/solana/pools/{pool}/liquidity_events` | LP removals (PumpSwap and Meteora DAMM v2) between T0 and T0+30d | [`liquidity.ts`](backend/src/data/liquidity.ts) |
 | `GET /ping` | The backend's `/v1/health/coingecko` liveness route | [`index.ts`](backend/src/index.ts) |
 
-**Calls recorded** in `dataset.api_calls` (local database, read at 12 Dec 2026 14:30 UTC, while a
-collection run was still adding cards; the numbers only grow):
+**Calls recorded** in `dataset.api_calls` (local database, read at 12 Dec 2026 15:55 UTC, after
+the second collection run finished; 2,800 qualifying tokens):
 
 | Endpoint | Calls |
 | --- | --- |
+| `pools/{pool}/trades/range` | 12,247 |
 | `pools/{pool}/ohlcv/hour` | 10,018 |
-| `pools/{pool}/trades/range` | 8,046 |
+| `pools/{pool}/liquidity_events` | 1,966 |
 | `pools/megafilter` | 1,531 |
-| `pools/{pool}/liquidity_events` | 752 |
 | `tokens/{token}/info` | 552 |
-| **Total** | **20,899** (20,894 credits; 5 timeouts with HTTP 408) |
+| **Total** | **26,314** (26,309 credits; 5 timeouts with HTTP 408) |
 
 By design, playing makes **no** CoinGecko calls: cards are built ahead of time and committed
 onchain, and the card API serves them from the database.
@@ -149,18 +149,22 @@ the reveal and is never the answer. Changing any threshold means a new version.
 not an established coin (no CoinGecko coin id). Decks are 50:50 RUG:RUN, so no "always swipe one
 side" strategy wins.
 
-**Why 7 days, and is the card readable?** Measured on 1,013 qualifying tokens (one card per token)
+**Why 7 days, and is the card readable?** Decided on 1,013 qualifying tokens and re-checked on
+2,800 (one card per token)
 with logistic regression and a depth-3 decision tree, 5-fold cross-validation repeated 5 times:
 
 | Horizon | RUG share | AUC (logistic) | Accuracy | Always the majority side |
 | --- | --- | --- | --- | --- |
-| 7 days (R6v1) | 36.0% | 0.764 | 74.8% | 64.0% |
-| 30 days (R7v1) | 65.3% | 0.651 | 65.5% | 65.3% |
+| 7 days (R6v1), 1,013 tokens | 36.0% | 0.764 | 74.8% | 64.0% |
+| 30 days (R7v1), 1,013 tokens | 65.3% | 0.651 | 65.5% | 65.3% |
+| 7 days (R6v1), 2,800 tokens | 41.1% | 0.758 | 72.5% | 58.9% |
+| 30 days (R7v1), 2,189 tokens old enough | 68.1% | 0.663 | 68.0% | 68.1% |
 
 At 7 days the first day's data carries a real signal; at 30 days a model does no better than always
 answering RUG. The 7-day signal holds for tokens still trading in their last hour (AUC 0.743,
 n = 934), across venues (PumpSwap 0.772, Raydium 0.762, Meteora DAMM v2 0.678) and on a time split
-(train before 28 Sep 2026, test after: AUC 0.706 to 0.770). R6v1's thresholds were written before
+(train before 28 Sep 2026, test after: AUC 0.706 to 0.770; on 2,800 tokens, train before 12 Oct,
+test after: 0.747). R6v1's thresholds were written before
 the study and were not tuned on it. Strongest single clues: almost no volume in the last 6 hours of
 day one, few active hours, a price already down more than 93%, volume piled into the first 6
 hours, a high sell share. Sources: [`docs/research/horizon-study.md`](docs/research/horizon-study.md),
@@ -244,8 +248,17 @@ Transactions: [deploy](https://explorer.solana.com/tx/hvjji6KDhMXtXKVsMsRY3oN736
 [config init](https://explorer.solana.com/tx/2vBmvkxdo6dQJ6YAckcaJGyWXMZ8FTpgyQQcHGtShvLYgNgJi628qXtMLNHmTsQLrhD61N8VkjT77eZZQbwuuxEy?cluster=devnet).
 Devnet parameters: Quick house edge 300 bps, max liability 100 bps of the free vault, daily limit
 500 tUSDC; Battle Royale 15 s to pick, 15 s to reveal, 10 rounds, 2–16 players, fee 200 bps,
-entries 1 / 5 / 10 tUSDC. **No card set is published yet** (the program owns only Config,
-RoyaleSettings and HouseVault today); the first R6v1 sets are next.
+entries 1 / 5 / 10 tUSDC.
+
+**Card sets on devnet** (all rule R6v1, 50 RUG : 50 RUN, one token per card across all sets, built
+with `data:sets --plan` so no venue gives the answer away). Each root was recomputed from every leaf
+with `@beagly/shared` before publishing, and the onchain root matches the database:
+
+| Set | Account | Cards | Merkle root | Publish tx |
+| --- | --- | --- | --- | --- |
+| 1 Practice | [`DDR33YoKpTrAR4jyqnKPMstbo1jfpmBjoBrv9UP1s5yS`](https://explorer.solana.com/address/DDR33YoKpTrAR4jyqnKPMstbo1jfpmBjoBrv9UP1s5yS?cluster=devnet) | 600 | `a6253c7057c690844a73816f48fc761cffcbbe0d467902b89add85926ad1f83d` | [tx](https://explorer.solana.com/tx/4NeHJ1NM1wtUV2Xh4cJRSXx2hyqjrUcttT5X7hGMjxYbTdMt5vwkYgShViMChk5SLo4ksGG5oJkGwu9kbd9WhaBD?cluster=devnet) |
+| 2 Battle Royale | [`FNPHCdBmsAciJuFPnwxLBJsgFA4GW9UDyRfYRjhL8VCV`](https://explorer.solana.com/address/FNPHCdBmsAciJuFPnwxLBJsgFA4GW9UDyRfYRjhL8VCV?cluster=devnet) | 400 | `feed455abe04bcc9948d5fccbc70d05bcbedfe86349c839f3e562622f2d7b986` | [tx](https://explorer.solana.com/tx/nug7cuoVCP18RhaGsG3dNPR5YNBbBLPGWMLjSvQtse2XYGKtRwqhK2qk6tvxL5HhiehTJZRvvHZjMn5Goe4LoFT?cluster=devnet) |
+| 3 Quick (stake 1 tUSDC) | [`CHmES9dsJr868ZGnBjKzCndG8E5YXrLfSkePSYKVyqUk`](https://explorer.solana.com/address/CHmES9dsJr868ZGnBjKzCndG8E5YXrLfSkePSYKVyqUk?cluster=devnet) | 1,200 | `0c2b7d78667d5aa29b88a173c3ea2e86180915e034f000367bb7b23e3c73e64e` | [tx](https://explorer.solana.com/tx/2ck3nRmpZpZsUW3qjpm3F8EA96jGkv6ad155gNFPMtwF75jVpMmRu3oCve83Rm2oK3yztsoUnrzaSuCMusCz1g7z?cluster=devnet) |
 
 Check it yourself without any key:
 
@@ -361,11 +374,11 @@ Postgres and a few live CoinGecko calls.
 | Detective, no LLM | Merged (library and dev CLI; not yet served by an API) |
 | Anchor program: card sets, Practice reveal, deposit + session key, Quick, Battle Royale, admin | Merged, deployed on devnet |
 | Devnet init: tUSDC mint, Config, Royale settings, funded house vault | Done |
-| Published card sets on devnet | In progress |
+| Published card sets on devnet (Practice 600, Royale 400, Quick 1,200) | Done |
 | Card and reveal API, relayer, rooms service, admin API | In progress |
 | Game UI (feed, swipe, reveal, Quick, rooms, "Verified on Solana" panel), landing page | In progress (placeholder screens today) |
-| Live recorder (real 24 h snapshots of new tokens with holders and security) | In progress |
-| Daily Challenge Blink | In progress |
+| Live recorder (real 24 h snapshots of new tokens with holders and security) | Merged (`live:run` worker); not deployed yet, so no live card exists yet |
+| Daily Challenge Blink | Routes merged (Actions spec, Memo pick, reveal, card image); wiring to the published Practice set and unfurl on X in progress |
 | Hosted deployment | In progress |
 
 All code in this repository was written during the hackathon (first commit 12 Dec 2026).
