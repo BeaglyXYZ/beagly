@@ -305,11 +305,35 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
   `https://dial.to/?action=solana-action:<url-encoded>` (the `action` param from the spec helpers; devnet is declared by `X-Blockchain-Ids`). For the app domain to unfurl,
   `frontend/app` serves `/daily` with `og:image` = `<api>/api/actions/daily/image.png?layout=wide`
   and its own `/actions.json` rule `/daily` → `https://<api>/api/actions/daily`.
-- **Not provable locally**: an X unfurl needs a public https deploy and the domain in the Dialect
-  Blinks registry. After deploy: open the Action URL in `https://dial.to/?action=solana-action:...`
-  (or the Blinks inspector), check icon, buttons, the signed memo on Explorer (devnet), then the
-  chained "pick recorded" state; register the domain, post the link on X with the Dialect
-  extension or a Blink-aware wallet.
+- **Blink clients, checked 13 Dec 2026 (before relying on any of them, check again):**
+
+  | Client | State | Seen how |
+  | --- | --- | --- |
+  | `dial.to` (Dialect's renderer) | down: Vercel 503 `DEPLOYMENT_PAUSED`; `/register` 403 | Chrome + r.jina.ai |
+  | `dialect.to`, `actions.dialect.to`, `docs.dialect.to`, `actions-registry.dial.to` | 503 or no answer | curl |
+  | Dialect Blinks Chrome extension | removed from the Chrome Web Store on 9 Apr 2026 | chrome-stats listing (secondary) |
+  | Dialect code | `github.com/dialectlabs` shows one public repo, no blinks repo; `@dialectlabs/blinks` last published 0.22.5 on 11 Apr 2025 | `gh api`, `npm view` |
+  | Phantom | **discontinued**: "Phantom has discontinued support for Blinks ... no plans to resume" | docs.phantom.com/developer-powertools/solana-actions-and-blinks |
+  | Solflare, Backpack | 2026 articles say they render Blinks; **not proven** (no official doc seen) | web search only |
+  | solana.com docs | `/docs/advanced/actions` now redirects to the tools index, which lists Solana Pay but not Actions | Chrome |
+  | Blinks registry (needed for X unfurl) | run by Dialect; unreachable with the rest of Dialect | curl |
+
+  So an X unfurl is not available today. What still works, because the Action API is a superset
+  of a **Solana Pay transaction request** (GET returns `label` + `icon`, POST `{account}` returns
+  `{transaction, message}`; spec `solana-foundation/solana-pay` `typescript/packages/solana-pay/docs/src/SPEC.md`):
+  - one `solana:` link per side, e.g.
+    `solana:https%3A%2F%2F<api>%2Fapi%2Factions%2Fdaily%3Fside%3Drug%26day%3D<YYYY-MM-DD>`, as a QR
+    code or a tap on mobile, for any wallet that supports Solana Pay transaction requests
+    (verified: the GET has `label` "Pick RUG or RUN" and `icon`; a wallet scan is **not proven yet**);
+  - our own page (`frontend/app` `/daily`, or a test page) that reads the GET, shows the card and
+    buttons, POSTs `{account}` and has the connected wallet sign the memo tx;
+  - any Blink client that appears later: the API already follows Actions spec v2.3.
+- **Testing before a day opens:** the clock is injectable (`ActionsDeps.now`). A preview server with
+  `now = Date.now() + shift` (to `2026-12-13T00:10Z`) behind a `cloudflared` quick tunnel served the
+  day-1 card, PNG, `actions.json`, spec headers and a 270-byte memo tx on 13 Dec 2026, hours before
+  the day opened. Do not leave such a tunnel up: it shows the next card early.
+- After deploy: check icon, buttons, the signed memo on Explorer (devnet), then the chained "pick
+  recorded" state, in whichever client is used.
 
 ## Rules
 
