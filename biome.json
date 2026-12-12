@@ -9,6 +9,7 @@
     "includes": [
       "**",
       "!**/dist",
+      "!.claude",
       "!**/.next",
       "!**/out",
       "!**/.turbo",
