@@ -175,3 +175,56 @@ fn pause_blocks_quick_deals() {
     let i = env.quick_deal_ix(&p.session.pubkey(), &relayer.pubkey(), &p.account(), 1);
     assert_beagly_err(env.send(&[i], &relayer, &[&p.session]), BeaglyError::Paused);
 }
+
+#[test]
+fn deal_of_one_to_five_cards_draws_only_that_many() {
+    let (mut env, set, p) = setup(100);
+    for (k, count) in [1u8, 3, 5].into_iter().enumerate() {
+        let used_before = env.card_set(1).used_count;
+        let deal = env.deal_n(&p, 1, count);
+        let d = env.quick_deal_state(&deal);
+        assert_eq!(d.count, count);
+        assert!(d.cards[count as usize..].iter().all(|c| *c == 0));
+        assert_eq!(env.card_set(1).used_count, used_before + count as u32);
+        // Card indices past `count` are not part of the deal.
+        let relayer = env.relayer.insecure_clone();
+        let i = env.predict_ix(&p.session.pubkey(), &p, &deal, 1, count, SIDE_RUG);
+        if (count as usize) < MAX_DEAL_SIZE {
+            assert_beagly_err(
+                env.send(&[i], &relayer, &[&p.session]),
+                BeaglyError::InvalidCardIndex,
+            );
+        }
+        let truth = set.outcomes[d.cards[count as usize - 1] as usize];
+        ok(env.predict_and_settle(&p, &deal, &set, count - 1, truth));
+        assert_eq!(env.player_account(&p).deal_seq, k as u64 + 1);
+    }
+}
+
+#[test]
+fn deal_count_must_be_one_to_five_and_fit_the_set() {
+    let (mut env, _set, p) = setup(7);
+    let relayer = env.relayer.insecure_clone();
+    for count in [0u8, MAX_DEAL_SIZE as u8 + 1] {
+        let i = env.quick_deal_n_ix(
+            &p.session.pubkey(),
+            &relayer.pubkey(),
+            &p.account(),
+            1,
+            count,
+        );
+        assert_beagly_err(
+            env.send(&[i], &relayer, &[&p.session]),
+            BeaglyError::InvalidParams,
+        );
+    }
+    env.deal_n(&p, 1, 5);
+    // 2 cards left: a deal of 3 does not fit, a deal of 2 does.
+    let i = env.quick_deal_n_ix(&p.session.pubkey(), &relayer.pubkey(), &p.account(), 1, 3);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&p.session]),
+        BeaglyError::CardsExhausted,
+    );
+    env.deal_n(&p, 1, 2);
+    assert_eq!(env.card_set(1).remaining(), 0);
+}
