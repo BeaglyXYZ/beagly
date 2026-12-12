@@ -11,6 +11,7 @@ import { migrate } from "./migrate.ts";
 import { screen } from "./ohlcv.ts";
 import { createCardSet, type SetKind } from "./sets.ts";
 import { loadRows, signalReport } from "./signal.ts";
+import { stats } from "./stats.ts";
 import { enrichTrades } from "./trades.ts";
 
 export type Flags = Record<string, string>;
@@ -87,6 +88,13 @@ const commands: Record<string, Command> = {
           JSON.stringify(r.json, null, 1),
         );
     }
+  },
+  // [--rule R7v1]: calls per task and qualifying cards per venue/label. No API calls.
+  stats: async ({ sql, flags }) => {
+    const s = await stats(sql, flags.rule ?? "R7v1");
+    console.table(s.calls);
+    console.table(s.screened);
+    console.table(s.byVenue);
   },
   // No API calls: recompute every card and outcome from stored data.
   build: async ({ sql }) => {

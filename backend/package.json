@@ -19,7 +19,8 @@
     "data:liquidity": "node --env-file-if-exists=.env src/data/cli.ts liquidity",
     "data:collect": "node --env-file-if-exists=.env src/data/cli.ts collect",
     "data:sets": "node --env-file-if-exists=.env src/data/cli.ts sets",
-    "data:signal": "node --env-file-if-exists=.env src/data/cli.ts signal"
+    "data:signal": "node --env-file-if-exists=.env src/data/cli.ts signal",
+    "data:stats": "node --env-file-if-exists=.env src/data/cli.ts stats"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",
