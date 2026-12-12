@@ -16,7 +16,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import {
+  AccountRole,
   type Address,
+  address,
   appendTransactionMessageInstructions,
   createKeyPairSignerFromBytes,
   createSolanaRpc,
@@ -36,7 +38,6 @@ import {
 } from "@solana/kit";
 import {
   getDeployWithMaxDataLenInstruction,
-  getExtendProgramInstruction,
   getInitializeBufferInstruction,
   getUpgradeInstruction,
   getWriteInstruction,
@@ -46,6 +47,8 @@ import { getCreateAccountInstruction } from "@solana-program/system";
 
 const BUFFER_HEADER = 37; // enum tag u32 + Option<Pubkey>
 const PROGRAMDATA_HEADER = 45; // enum tag u32 + slot u64 + Option<Pubkey>
+const LOADER_V3 = address("BPFLoaderUpgradeab1e11111111111111111111111");
+const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
 const PROGRAM_SIZE = 36; // enum tag u32 + programdata address
 const CHUNK = 900; // bytes per Write; keeps the transaction under 1,232 bytes
 // Public devnet RPC rate-limits (429); raise BEAGLY_PARALLEL on a private RPC.
@@ -100,6 +103,35 @@ async function sendWithRetry(payer: KeyPairSigner, ixs: Instruction[], tries = 1
       await new Promise((r) => setTimeout(r, Math.min(500 * 2 ** i, 15_000)));
     }
   }
+}
+
+/**
+ * ExtendProgramChecked (loader-v3 instruction 9): the plain ExtendProgram (6) is refused once the
+ * cluster activates its replacement, and @solana-program/loader-v3 0.8.0 has no builder for it.
+ * Accounts: program data (w), program (w), upgrade authority (s), System Program, payer (s, w).
+ * The loader pays the extra rent from `payer` through a System Program CPI.
+ */
+function extendProgramChecked(
+  programData: Address,
+  program: Address,
+  authority: KeyPairSigner,
+  additionalBytes: number,
+): Instruction {
+  const data = new Uint8Array(8);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, 9, true);
+  view.setUint32(4, additionalBytes, true);
+  return {
+    programAddress: LOADER_V3,
+    accounts: [
+      { address: programData, role: AccountRole.WRITABLE },
+      { address: program, role: AccountRole.WRITABLE },
+      { address: authority.address, role: AccountRole.READONLY_SIGNER, signer: authority },
+      { address: SYSTEM_PROGRAM, role: AccountRole.READONLY },
+      { address: authority.address, role: AccountRole.WRITABLE_SIGNER, signer: authority },
+    ],
+    data,
+  } as Instruction;
 }
 
 async function rent(space: number) {
@@ -273,12 +305,7 @@ async function main() {
   if (so.length > capacity) {
     const additionalBytes = Math.max(so.length - capacity, MIN_EXTEND);
     await sendWithRetry(deployer, [
-      getExtendProgramInstruction({
-        programDataAccount: programData,
-        programAccount: program,
-        payer: deployer,
-        additionalBytes,
-      }),
+      extendProgramChecked(programData, program, deployer, additionalBytes),
     ]);
     console.log(`extended program data by ${additionalBytes} bytes`);
   }
