@@ -82,4 +82,8 @@ pub enum BeaglyError {
     AlreadyJoined,
     #[msg("Room is full")]
     RoomFull,
+    #[msg("A room needs at least 2 players to start")]
+    NotEnoughPlayers,
+    #[msg("Round is not ready for this step yet")]
+    RoundNotReady,
 }

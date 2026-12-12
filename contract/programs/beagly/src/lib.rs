@@ -193,4 +193,9 @@ pub mod beagly {
     pub fn join_room(ctx: Context<JoinRoom>) -> Result<()> {
         join_room_handler(ctx)
     }
+
+    /// Permissionless: starts a room with at least 2 players and queues round 1's draw.
+    pub fn start_room(ctx: Context<StartRoom>) -> Result<()> {
+        start_room_handler(ctx)
+    }
 }

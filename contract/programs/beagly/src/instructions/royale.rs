@@ -271,3 +271,55 @@ pub fn join_room_handler(ctx: Context<JoinRoom>) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- start_room ----
+
+#[event]
+pub struct RoundAwaitingDraw {
+    pub room_id: u64,
+    pub round: u8,
+    pub draw_id: u64,
+    pub seed_slot: u64,
+}
+
+#[derive(Accounts)]
+pub struct StartRoom<'info> {
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump, has_one = card_set)]
+    pub room: Box<Account<'info, Room>>,
+    #[account(mut)]
+    pub card_set: Box<Account<'info, CardSet>>,
+}
+
+/// Queues the next round's draw: the card comes from the hash of the next slot.
+fn queue_draw(room: &mut Room, set: &mut CardSet, now: i64) -> Result<()> {
+    room.status = RoomStatus::AwaitingDraw;
+    room.draw_id = set.next_draw_id()?;
+    room.seed_slot = Clock::get()?
+        .slot
+        .checked_add(1)
+        .ok_or(BeaglyError::MathOverflow)?;
+    room.deadline = now
+        .checked_add(room.stuck_timeout_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    emit!(RoundAwaitingDraw {
+        room_id: room.room_id,
+        round: room.round,
+        draw_id: room.draw_id,
+        seed_slot: room.seed_slot,
+    });
+    Ok(())
+}
+
+/// Permissionless, from the start time, with at least 2 players.
+pub fn start_room_handler(ctx: Context<StartRoom>) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let room = &mut ctx.accounts.room;
+    require!(
+        room.status == RoomStatus::Open,
+        BeaglyError::WrongRoomStatus
+    );
+    require!(now >= room.start_ts, BeaglyError::RoundNotReady);
+    require!(room.player_count >= 2, BeaglyError::NotEnoughPlayers);
+    room.alive = room.all_players();
+    queue_draw(room, &mut ctx.accounts.card_set, now)
+}
