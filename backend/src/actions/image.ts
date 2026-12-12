@@ -74,7 +74,7 @@ function chart(points: ChartPoint[], x: number, y: number, w: number, h: number)
     `<line x1="${x + pad}" y1="${base}" x2="${x + w - pad}" y2="${base}" stroke="${C.dim}" stroke-width="2" stroke-dasharray="8 8"/>` +
     `<path d="${path}" fill="none" stroke="${C.accent}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>` +
     text(x + pad, y + h - 12, "hour 0", 18, { fill: C.dim }) +
-    text(x + w - pad, y + h - 12, "hour 24", 18, { fill: C.dim, anchor: "end" })
+    text(x + w - pad, y + h - 12, `hour ${maxH}`, 18, { fill: C.dim, anchor: "end" })
   );
 }
 

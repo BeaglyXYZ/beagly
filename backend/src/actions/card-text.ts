@@ -1,6 +1,6 @@
 // Card-safe facts in words, for the Blink description and the card image. Every value is a
 // T0+24h feature from the card; an unknown value reads "unknown", never 0 (rule 5).
-import type { CardFeatures } from "../data/features.ts";
+import { CARD_WINDOW_MAX_CANDLES, type CardFeatures } from "../data/features.ts";
 import { RULES } from "../data/rules.ts";
 
 export interface Fact {
@@ -33,6 +33,17 @@ export function usd(x: number | null | undefined): string {
 const count = (x: number | null | undefined) =>
   x === null || x === undefined ? UNKNOWN : num(x, 0);
 
+/**
+ * Hours with trades out of the hourly candles the card window can hold. The window starts at the
+ * hour T0 falls in, so it can hold 25 candles, not 24 (a card showed "25 of 24"). The stored
+ * chart cannot give the denominator: GeckoTerminal skips hours without a swap, so its length is
+ * the traded hours again. Unknown stays "unknown".
+ */
+export function activeHoursText(active: number | null | undefined): string {
+  if (active === null || active === undefined || !Number.isFinite(active)) return UNKNOWN;
+  return `${count(active)} of ${Math.max(CARD_WINDOW_MAX_CANDLES, active)}`;
+}
+
 /** The facts shown on the card, in display order. */
 export function cardFacts(f: CardFeatures): Fact[] {
   const t = f.trades;
@@ -40,7 +51,7 @@ export function cardFacts(f: CardFeatures): Fact[] {
     { label: "Price over day 1", value: pct(f.price.price_change_pct) },
     { label: "From day-1 high", value: pct(f.price.drawdown_from_high_pct) },
     { label: "Volume day 1", value: usd(f.volume.volume_usd) },
-    { label: "Hours with trades", value: `${count(f.volume.active_hours)} of 24` },
+    { label: "Hours with trades", value: activeHoursText(f.volume.active_hours) },
     { label: "Volume in first 6h", value: share(f.volume.first6h_volume_share) },
     { label: "Volume in last 6h", value: share(f.volume.last6h_volume_share) },
     { label: "Trades that sold", value: share(t?.sell_share) },
