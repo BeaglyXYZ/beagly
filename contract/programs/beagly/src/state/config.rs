@@ -10,8 +10,6 @@ pub struct ConfigParams {
     pub house_edge_bps: u16,
     /// Max house liability of one Quick prediction, in bps of the free vault (100 = 1%).
     pub max_liability_bps: u16,
-    /// Smallest Quick stake, in token base units.
-    pub quick_min_stake: u64,
     /// Most a player may stake in Quick per UTC day, in token base units.
     pub quick_daily_limit: u64,
     /// Seconds after a Quick prediction before `quick_claim_timeout` is allowed.
@@ -28,11 +26,7 @@ impl ConfigParams {
             self.max_liability_bps > 0 && self.max_liability_bps <= MAX_LIABILITY_BPS,
             BeaglyError::InvalidParams
         );
-        require!(self.quick_min_stake > 0, BeaglyError::InvalidParams);
-        require!(
-            self.quick_daily_limit >= self.quick_min_stake,
-            BeaglyError::InvalidParams
-        );
+        require!(self.quick_daily_limit > 0, BeaglyError::InvalidParams);
         require!(
             (MIN_REVEAL_TIMEOUT_SECS..=MAX_REVEAL_TIMEOUT_SECS)
                 .contains(&self.quick_reveal_timeout_secs),

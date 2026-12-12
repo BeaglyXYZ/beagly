@@ -160,6 +160,7 @@ pub fn quick_request_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> 
     d.card_set = set.key();
     d.seq = p.deal_seq;
     d.draw_id = set.next_draw_id()?;
+    d.stake = set.stake;
     d.seed_slot = clock.slot.checked_add(1).ok_or(BeaglyError::MathOverflow)?;
     d.status = DealStatus::AwaitingDraw;
     d.rent_payer = ctx.accounts.payer.key();
@@ -255,12 +256,7 @@ pub struct QuickPredict<'info> {
     pub card_set: Box<Account<'info, CardSet>>,
 }
 
-pub fn quick_predict_handler(
-    ctx: Context<QuickPredict>,
-    card_index: u8,
-    side: u8,
-    stake: u64,
-) -> Result<()> {
+pub fn quick_predict_handler(ctx: Context<QuickPredict>, card_index: u8, side: u8) -> Result<()> {
     let config = &ctx.accounts.config;
     config.require_not_paused(PAUSE_QUICK)?;
     let params = config.params;
@@ -274,7 +270,7 @@ pub fn quick_predict_handler(
         BeaglyError::AlreadyPredicted
     );
     require!(side <= SIDE_RUG, BeaglyError::InvalidOutcome);
-    require!(stake >= params.quick_min_stake, BeaglyError::StakeTooSmall);
+    let stake = d.stake;
 
     let p = &mut ctx.accounts.player_account;
     p.authorize_prediction(&ctx.accounts.signer.key(), stake, now)?;
@@ -315,7 +311,6 @@ pub fn quick_predict_handler(
         .ok_or(BeaglyError::MathOverflow)?;
 
     d.sides[i] = side;
-    d.stakes[i] = stake;
     d.payouts[i] = payout;
     d.predicted_at[i] = now;
     d.predicted_mask |= 1 << i;
@@ -379,7 +374,7 @@ fn pending_index(d: &QuickDeal, card_index: u8) -> Result<usize> {
 /// Releases the reservation, books the result and moves tokens between pool and house.
 fn resolve(a: &mut QuickResolve, i: usize, right: bool, timeout: bool) -> Result<u64> {
     let d = &mut a.quick_deal;
-    let (stake, payout) = (d.stakes[i], d.payouts[i]);
+    let (stake, payout) = (d.stake, d.payouts[i]);
     let profit = payout.saturating_sub(stake);
     d.settled_mask |= 1 << i;
     let h = &mut a.house;
@@ -474,7 +469,7 @@ pub fn quick_settle_handler(
         leaf_index,
         outcome,
         side,
-        stake: a.quick_deal.stakes[i],
+        stake: a.quick_deal.stake,
         credited,
         meta_hash,
         timeout: false,
@@ -504,7 +499,7 @@ pub fn quick_claim_timeout_handler(ctx: Context<QuickResolve>, card_index: u8) -
         leaf_index: a.quick_deal.cards[i],
         outcome: u8::MAX,
         side: a.quick_deal.sides[i],
-        stake: a.quick_deal.stakes[i],
+        stake: a.quick_deal.stake,
         credited,
         meta_hash: [0u8; 32],
         timeout: true,

@@ -34,7 +34,6 @@ pub fn default_params() -> ConfigParams {
     ConfigParams {
         house_edge_bps: 300,
         max_liability_bps: 100,
-        quick_min_stake: USDC / 10,
         quick_daily_limit: 500 * USDC,
         quick_reveal_timeout_secs: 300,
     }
@@ -851,7 +850,6 @@ impl Env {
         set_id: u32,
         card_index: u8,
         side: u8,
-        stake: u64,
     ) -> Instruction {
         ix(
             beagly::accounts::QuickPredict {
@@ -863,11 +861,7 @@ impl Env {
                 quick_deal: *deal,
                 card_set: card_set_pda(set_id),
             },
-            beagly::instruction::QuickPredict {
-                card_index,
-                side,
-                stake,
-            },
+            beagly::instruction::QuickPredict { card_index, side },
         )
     }
 
@@ -943,20 +937,11 @@ impl Env {
         set: &TestSet,
         card_index: u8,
         side: u8,
-        stake: u64,
     ) -> TxResult {
         let d = self.quick_deal_state(deal);
         let r = set.reveal(d.cards[card_index as usize]);
         let ixs = [
-            self.predict_ix(
-                &p.session.pubkey(),
-                p,
-                deal,
-                set.set_id,
-                card_index,
-                side,
-                stake,
-            ),
+            self.predict_ix(&p.session.pubkey(), p, deal, set.set_id, card_index, side),
             self.settle_ix(p, deal, set.set_id, card_index, &r),
         ];
         let relayer = self.relayer.insecure_clone();

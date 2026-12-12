@@ -26,6 +26,8 @@ pub struct QuickDeal {
     pub seq: u64,
     /// Card-set draw id mixed into the seed.
     pub draw_id: u64,
+    /// The set's fixed stake when the deal was requested; every prediction on it stakes this.
+    pub stake: u64,
     /// The draw uses the hash of the first produced slot >= this one.
     pub seed_slot: u64,
     pub status: DealStatus,
@@ -33,7 +35,6 @@ pub struct QuickDeal {
     pub cards: [u32; DEAL_SIZE],
     /// Predicted side per card (0 = RUN, 1 = RUG), valid where `predicted_mask` is set.
     pub sides: [u8; DEAL_SIZE],
-    pub stakes: [u64; DEAL_SIZE],
     /// Gross amount credited if the prediction is right (stake included).
     pub payouts: [u64; DEAL_SIZE],
     pub predicted_at: [i64; DEAL_SIZE],
