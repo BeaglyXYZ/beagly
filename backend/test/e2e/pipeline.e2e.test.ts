@@ -10,7 +10,7 @@ import { assertNoLeak, sha256Hex } from "../../src/data/features.ts";
 import { enrichLiquidity, loadLiquidity } from "../../src/data/liquidity.ts";
 import { dropSchema, migrate } from "../../src/data/migrate.ts";
 import { screen } from "../../src/data/ohlcv.ts";
-import { R6_V1, R7_V1 } from "../../src/data/rules.ts";
+import { DEFAULT_RULE, R6_V1, R7_V1 } from "../../src/data/rules.ts";
 import { createCardSet, leafSalt } from "../../src/data/sets.ts";
 import { enrichTrades } from "../../src/data/trades.ts";
 import { env } from "../../src/env.ts";
@@ -110,7 +110,10 @@ test(`pipeline: ${N} pools from discovery to a card set with a valid Merkle root
   }
 
   // 5. A card set over exactly these cards, at their natural ratio.
-  const nRug = outs.filter((o) => o.rule_version === "R7v1" && o.label === "RUG").length;
+  // Sets use DEFAULT_RULE (R6v1, 7 days).
+  const nRug = outs.filter(
+    (o) => o.rule_version === DEFAULT_RULE.version && o.label === "RUG",
+  ).length;
   const set = await createCardSet(ctx, {
     kind: "practice",
     size: N,
@@ -130,7 +133,7 @@ test(`pipeline: ${N} pools from discovery to a card set with a valid Merkle root
       addressBytes(l.base_token as Address),
       addressBytes(l.pool_address as Address),
       Buffer.from(l.snapshot_sha256 as string, "hex"),
-      R7_V1.code,
+      DEFAULT_RULE.code,
     );
     const salt = leafSalt(env.SALT_MASTER_KEY as string, set.setId, l.leaf_index as number);
     const leaf = leafHash(set.setId, l.leaf_index as number, l.outcome as 0 | 1, meta, salt);

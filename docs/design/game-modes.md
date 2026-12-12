@@ -21,7 +21,7 @@ wallet (§3).
 ### Rumus pembayaran
 
 Notasi:
-- `p_RUG`, `p_RUN`: porsi RUG dan RUN di set kartu Quick. Contoh deck 60:40, jadi `p_RUG = 0,6` dan `p_RUN = 0,4`.
+- `p_RUG`, `p_RUN`: porsi RUG dan RUN di set kartu Quick. Deck default 50:50 (keputusan 12 Des, `research/horizon-study.md`), jadi `p_RUG = p_RUN = 0,5` dan multiplier kedua sisi sama. Contoh lain di bawah memakai 60:40 untuk menunjukkan rumusnya.
   Nilainya dipublikasikan bersama Merkle root set itu.
 - `h`: house edge. Contoh 3%.
 

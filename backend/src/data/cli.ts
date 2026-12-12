@@ -6,6 +6,7 @@ import { collect } from "./collect.ts";
 import { type Ctx, createCtx } from "./context.ts";
 import { openDb, type Sql } from "./db.ts";
 import { discover } from "./discover.ts";
+import { horizonReport } from "./horizons.ts";
 import { enrichLiquidity, loadLiquidity } from "./liquidity.ts";
 import { migrate } from "./migrate.ts";
 import { screen } from "./ohlcv.ts";
@@ -59,7 +60,7 @@ const commands: Record<string, Command> = {
       ...(flags.seed ? { seed: flags.seed } : {}),
     });
   },
-  // --kind practice|quick|royale --size 200 [--rug-share 0.6] [--rule R7v1] [--seed s]. No API calls.
+  // --kind practice|quick|royale --size 200 [--rug-share 0.5] [--rule R6v1] [--seed s]. No API calls.
   sets: async ({ sql, flags }) => {
     if (!env.SALT_MASTER_KEY) throw new Error("SALT_MASTER_KEY is required to build card sets");
     const kind = (flags.kind ?? "practice") as SetKind;
@@ -69,7 +70,7 @@ const commands: Record<string, Command> = {
       {
         kind,
         size: Number(flags.size ?? 100),
-        rugShare: Number(flags["rug-share"] ?? 0.6),
+        rugShare: Number(flags["rug-share"] ?? 0.5),
         seed: flags.seed ?? `${kind}-v1`,
         ...(flags.rule ? { ruleVersion: flags.rule } : {}),
         saltKeyHex: env.SALT_MASTER_KEY,
@@ -89,9 +90,13 @@ const commands: Record<string, Command> = {
         );
     }
   },
-  // [--rule R7v1]: calls per task and qualifying cards per venue/label. No API calls.
+  // Horizon study (3–30 days, threshold variants) on qualifying cards. No API calls.
+  horizons: async ({ sql }) => {
+    console.log(await horizonReport(sql));
+  },
+  // [--rule R6v1]: calls per task and qualifying cards per venue/label. No API calls.
   stats: async ({ sql, flags }) => {
-    const s = await stats(sql, flags.rule ?? "R7v1");
+    const s = await stats(sql, flags.rule ?? "R6v1");
     console.table(s.calls);
     console.table(s.screened);
     console.table(s.byVenue);

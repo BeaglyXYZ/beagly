@@ -35,7 +35,7 @@
 1. **Data: jalan D.**
    - **Feed historis sekarang (A):** satu call OHLCV per jam per token sudah cukup untuk kartu, reveal, dan outcome. 95% pool bisa direkonstruksi.
    - **Rekaman sendiri di belakang (B):** WebSocket `OnchainNewToken`, lalu di umur 24 jam diambil holder, security, dan trade. Settle di 7 hari untuk mode Live. Settle 7 hari paling cepat 19 Des; settle 30 hari paling cepat 11 Jan 2027.
-2. **Aturan RUG/RUN.** R7 v1 untuk horizon 30 hari, R6 untuk 7 hari. Aturan dipublikasikan di README dan disimpan bersama `rule_version`.
+2. **Aturan RUG/RUN.** Set kartu memakai R6v1 (7 hari); R7v1 (30 hari) tetap dihitung untuk bagian "yang terjadi setelahnya" di reveal. Aturan dipublikasikan di README dan disimpan bersama `rule_version`.
 3. **Sampling.**
    - Venue: PumpSwap, Raydium, Meteora DAMM v2, LaunchLab, DBC.
    - Syarat: volume 24 jam pertama minimal $10k dan aktif minimal 12 jam.
@@ -64,7 +64,7 @@
 
 | # | Pertanyaan | Usulan | Pemilik |
 | --- | --- | --- | --- |
-| 1 | Horizon utama 30 hari (75% RUG, perlu deck bertingkat) atau 7 hari (42% RUG, seimbang tanpa sampling) | 30 hari untuk feed historis, 7 hari untuk mode Live | Dimas + Axel |
+| 1 | Horizon utama 30 hari atau 7 hari | **Diputuskan 12 Des: 7 hari (R6v1), deck 50:50.** Sinyal 7 hari AUC 0,76 vs 30 hari 0,65 (setara tebak RUG). RUN = selamat minggu pertama, bukan "aman". Lihat `research/horizon-study.md` | Axel |
 | 2 | Penyimpanan data, label RUG/RUN sebagai "derived data" | **Diputuskan 12 Des:** patuh terms (refresh ≤ 24 jam, enkripsi, skrip purge), lihat `docs/team/coingecko-policy.md`. Pesan ke CoinGecko tetap dikirim (A10) | Axel |
 | 3 | Mode game | **Diputuskan 12 Des:** game prediksi RUG/RUN dengan Practice, Quick (lawan vault house), dan Battle Royale (room, sistem gugur, diatur admin), hadiah tUSDC devnet. Lihat `docs/design/game-modes.md` | Axel |
 | 4 | Token Arena | Tidak relevan lagi (Arena memakai poin) | — |

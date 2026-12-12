@@ -138,3 +138,10 @@ test("mergeSeries sums volume and takes the price of the busier pool per hour", 
     [7200, 3, 3, 3, 3, 7],
   ]);
 });
+
+test("card sets default to the 7-day rule and a 50:50 deck", async () => {
+  const { DEFAULT_RULE, DEFAULT_RUG_SHARE } = await import("./rules.ts");
+  assert.equal(DEFAULT_RULE.version, "R6v1");
+  assert.equal(DEFAULT_RULE.horizonDays, 7);
+  assert.equal(DEFAULT_RUG_SHARE, 0.5);
+});

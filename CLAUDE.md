@@ -2,8 +2,10 @@
 
 A swipe game that trains new Solana traders to spot rugs on real tokens, at no cost. A card shows
 a real, disguised Solana token as it looked when its pool was 24 hours old (T0+24h). The player
-swipes RUG or RUN. The reveal plays what actually happened up to T0+30d and names the clue they
-missed. The answer for every card is locked on Solana before the card is shown, and anyone can
+swipes RUG or RUN. The answer is what happened by T0+7d (rule R6v1, `docs/research/horizon-study.md`);
+the reveal plays the chart to T0+7d, shows what came after (to T0+30d) as a separate, non-answer
+part, and names the clue they missed. RUN means "survived the first week", never "safe".
+ The answer for every card is locked on Solana before the card is shown, and anyone can
 check it.
 
 Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).

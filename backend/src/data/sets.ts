@@ -9,7 +9,7 @@ import { addressBytes, cardMetaHash, leafHash } from "@beagly/shared";
 import type { Address } from "@solana/kit";
 import type { Ctx } from "./context.ts";
 import { buildTree, MAX_LEAVES, verifyTree } from "./merkle.ts";
-import { R7_V1, RULES, type Rule } from "./rules.ts";
+import { DEFAULT_RUG_SHARE, DEFAULT_RULE, RULES, type Rule } from "./rules.ts";
 
 export type SetKind = "practice" | "quick" | "royale";
 
@@ -166,9 +166,9 @@ export interface SetOptions {
 }
 
 export async function createCardSet(ctx: Pick<Ctx, "sql" | "log">, o: SetOptions) {
-  const rule = RULES.find((r) => r.version === (o.ruleVersion ?? R7_V1.version));
+  const rule = RULES.find((r) => r.version === (o.ruleVersion ?? DEFAULT_RULE.version));
   if (!rule) throw new Error(`unknown rule ${o.ruleVersion}`);
-  const rugShare = o.rugShare ?? 0.6;
+  const rugShare = o.rugShare ?? DEFAULT_RUG_SHARE;
   const only = o.only ? ctx.sql`AND c.pool_address IN ${ctx.sql(o.only)}` : ctx.sql``;
   const cands = (await ctx.sql`
     SELECT c.pool_address, c.base_token, c.venue, to_char(c.launch_week, 'YYYY-MM-DD') AS launch_week,
