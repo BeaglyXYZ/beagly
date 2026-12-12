@@ -504,12 +504,12 @@ export function createRelayer(deps: RelayerDeps) {
   });
   async function deposit(wire: string, ip: string) {
     if (!ipLimiter.take(ip)) throw tooMany();
-    return sponsoredDeposit(wire, ip);
+    return sponsoredDeposit.deposit(wire, ip);
   }
 
   const info = (): RelayInfo => ({ relayer });
 
-  return { info, deal, predict, settle, deposit };
+  return { info, deal, predict, settle, deposit, reconcileDeposits: sponsoredDeposit.reconcile };
 }
 
 export type Relayer = ReturnType<typeof createRelayer>;

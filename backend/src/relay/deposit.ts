@@ -8,6 +8,7 @@ import {
   getPlayerAccountSize,
   getSetSessionInstructionAsync,
   getSetSessionInstructionDataDecoder,
+  MAX_SESSION_SECS,
   SET_SESSION_DISCRIMINATOR,
 } from "@beagly/client";
 import type { RelayDepositResponse } from "@beagly/shared";
@@ -59,6 +60,10 @@ export interface DepositArgs {
 }
 
 const DAY = 86_400;
+/** A session must outlive the trip to the chain, or the program refuses it after the fee is paid. */
+export const MIN_SESSION_SECS = 60;
+/** After this, a pending / unknown tx cannot land any more (its blockhash has expired). */
+const SETTLE_AFTER_SECS = 180;
 const FEE_MARGIN = 20_000n;
 
 const unexpected = (message: string) => new RelayError(403, "unexpected_instruction", message);
@@ -117,7 +122,11 @@ export const expectedDepositWithSession = async (a: DepositArgs): Promise<Instru
   }),
 ];
 
-type Landed = "confirmed" | "failed" | "unknown";
+/**
+ * `rejected`: never landed, so the relayer paid nothing (simulation refused it, or it expired);
+ * the only status that does not count. `failed`: landed with an error, the relayer paid the fee.
+ */
+type Status = "confirmed" | "failed" | "unknown" | "rejected";
 
 export interface DepositDeps {
   rpc: Rpc<SolanaRpcApi>;
@@ -147,6 +156,55 @@ export function createDepositRelay(deps: DepositDeps) {
     return rentCache;
   };
 
+  const isTimeout = (e: unknown) => !(e instanceof RelayError) || e.status === 502;
+
+  /** What the chain says about a signature: null when it never landed (or is not seen yet). */
+  async function onchain(signature: string): Promise<Status | null> {
+    const s = (
+      await rpc
+        .getSignatureStatuses([signature as Signature], { searchTransactionHistory: true })
+        .send()
+        .catch(() => null)
+    )?.value[0];
+    if (!s) return null;
+    return s.err ? "failed" : "confirmed";
+  }
+
+  async function settle(signature: string, status: Status, wallet: string, playerAccount: string) {
+    await game`UPDATE sponsored_deposits SET status = ${status} WHERE signature = ${signature}`;
+    if (status === "confirmed")
+      await game`
+        INSERT INTO players (wallet, player_account) VALUES (${wallet}, ${playerAccount})
+        ON CONFLICT (wallet) DO UPDATE SET last_seen_at = now()`;
+  }
+
+  /**
+   * Rows left `pending` (process died) or `unknown` (confirm timed out) are settled once their
+   * blockhash can no longer land: `confirmed` writes the players row, `failed` keeps counting,
+   * `rejected` frees the wallet's creation and the rent reserve.
+   */
+  async function reconcile(): Promise<number> {
+    const rows = await game`
+      SELECT signature, wallet, player_account FROM sponsored_deposits
+      WHERE status IN ('pending', 'unknown') AND created_at < ${deps.now() - SETTLE_AFTER_SECS}
+      ORDER BY id LIMIT 50`;
+    for (const r of rows) {
+      const status = (await onchain(r.signature)) ?? "rejected";
+      await settle(r.signature, status, r.wallet, r.player_account);
+      deps.log(`relay deposit: reconciled ${r.signature} as ${status}`);
+    }
+    return rows.length;
+  }
+
+  let lastReconcile = 0;
+  async function reconcileSoon() {
+    if (Date.now() - lastReconcile < 30_000) return;
+    lastReconcile = Date.now();
+    await reconcile().catch((e: unknown) =>
+      deps.log(`relay deposit: reconcile failed: ${(e as Error).message}`),
+    );
+  }
+
   async function reserve(
     row: { wallet: Address; ip: string; playerAccount: Address; amount: bigint },
     creates: boolean,
@@ -159,12 +217,13 @@ export function createDepositRelay(deps: DepositDeps) {
       await sql`SELECT pg_advisory_xact_lock(hashtext('beagly:relay-deposit'))`;
       const [n] = await sql`
         SELECT
-          count(*) FILTER (WHERE wallet = ${row.wallet} AND creates_account)::int AS created,
+          count(*) FILTER (WHERE wallet = ${row.wallet} AND creates_account
+            AND status IN ('pending', 'confirmed', 'unknown'))::int AS created,
           count(*) FILTER (WHERE wallet = ${row.wallet} AND created_at > ${at - DAY})::int AS wallet,
           count(*) FILTER (WHERE ip = ${row.ip} AND created_at > ${at - DAY})::int AS ip,
           count(*) FILTER (WHERE creates_account AND created_at > ${at - DAY})::int AS day,
           count(*) FILTER (WHERE creates_account AND status IN ('pending', 'unknown'))::int AS open
-        FROM sponsored_deposits WHERE status <> 'failed'`;
+        FROM sponsored_deposits WHERE status <> 'rejected'`;
       if (creates && Number(n?.created) > 0)
         throw new RelayError(
           409,
@@ -202,6 +261,14 @@ export function createDepositRelay(deps: DepositDeps) {
 
   async function run(decoded: DecodedRelayTx, ip: string): Promise<RelayDepositResponse> {
     const d = readDepositTx(decoded.instructions, relayer);
+    const at = BigInt(deps.now());
+    if (d.expiry < at + BigInt(MIN_SESSION_SECS) || d.expiry > at + MAX_SESSION_SECS)
+      throw new RelayError(
+        403,
+        "bad_session",
+        `The session key must expire between ${MIN_SESSION_SECS} s and 7 days from now.`,
+      );
+    await reconcileSoon();
     const c = await deps.config();
     const [ownerToken] = await findAssociatedTokenPda({
       owner: d.owner,
@@ -239,24 +306,21 @@ export function createDepositRelay(deps: DepositDeps) {
       >[0],
     );
     await reserve({ wallet: d.owner, ip, playerAccount, amount: d.amount }, creates, signature);
-    let landed: Landed = "unknown";
+    let status: Status = "unknown";
     try {
       await deps.cosign(decoded.transaction, "deposit");
-      landed = "confirmed";
+      status = "confirmed";
     } catch (e) {
-      if (e instanceof RelayError && e.status !== 502) landed = "failed";
+      status = (await onchain(signature)) ?? (isTimeout(e) ? "unknown" : "rejected");
       throw e;
     } finally {
-      await game`UPDATE sponsored_deposits SET status = ${landed} WHERE signature = ${signature}`;
+      await settle(signature, status, d.owner, playerAccount);
     }
-    await game`
-      INSERT INTO players (wallet, player_account) VALUES (${d.owner}, ${playerAccount})
-      ON CONFLICT (wallet) DO UPDATE SET last_seen_at = now()`;
     deps.log(`relay deposit: ${d.owner} ${creates ? "created" : "topped up"} ${signature}`);
     return { signature, playerAccount, createdAccount: creates };
   }
 
-  return async function deposit(wire: string, ip: string): Promise<RelayDepositResponse> {
+  async function deposit(wire: string, ip: string): Promise<RelayDepositResponse> {
     const decoded = await deps.decode(wire);
     const first = decoded.instructions[0];
     const owner = first ? account(first, 0) : null;
@@ -266,5 +330,7 @@ export function createDepositRelay(deps: DepositDeps) {
     const p = run(decoded, ip).finally(() => inflight.delete(owner));
     inflight.set(owner, p);
     return p;
-  };
+  }
+
+  return { deposit, reconcile };
 }
