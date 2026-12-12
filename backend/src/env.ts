@@ -15,6 +15,7 @@ const schema = z.object({
   DATABASE_URL: z.string().optional(),
   DATASET_SCHEMA: z.string().default("dataset"),
   GAME_SCHEMA: z.string().default("game"),
+  PRACTICE_SET_ID: z.coerce.number().int().min(0).default(1),
   // Hard cap on CoinGecko calls recorded in <schema>.api_calls; the pipeline stops before it.
   DATA_MAX_CALLS: z.coerce.number().int().positive().default(20000),
   // 32-byte hex, HMAC key for per-leaf salts.

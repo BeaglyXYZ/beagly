@@ -62,10 +62,32 @@ export interface CardFeaturesV1 {
   chart: ChartPoint[];
 }
 
-/** Where a number on the card came from ("tap a number"). */
-export interface Source {
+/** CoinGecko attribution carried by every response with CoinGecko data (`ATTRIBUTION`). */
+export interface Attribution {
+  onchain: { text: string; href: string };
+  api: { text: string; href: string };
+}
+
+/**
+ * Where a number on an unrevealed card came from: the endpoint template and the window in words
+ * relative to launch. No address, query or time (backend `publicSources`).
+ */
+export interface PublicSource {
+  /** Card part the call fed: "price,volume,chart" | "trades" | "liquidity". */
+  part: string;
+  /** e.g. "/onchain/networks/solana/pools/{pool}/ohlcv/hour" */
   endpoint: string;
-  fetchedAt: number;
+  window: string;
+  provider: "GeckoTerminal (CoinGecko API)";
+}
+
+/** Where a number came from, exactly ("tap a number"). Only inside a `Reveal`. */
+export interface Source {
+  part: string;
+  /** Exact request path with the pool address and window. */
+  endpoint: string;
+  /** Unix seconds; null when not recorded. */
+  fetchedAt: number | null;
 }
 
 export interface DisguisedCard {
@@ -74,7 +96,7 @@ export interface DisguisedCard {
   /** Display name such as "Token #4821": stable per (set, leaf), says nothing about the token. */
   alias: string;
   features: CardFeaturesV1;
-  sources: Record<string, Source>;
+  sources: PublicSource[];
 }
 
 /** A Detective hint (backend `src/detective`, no LLM): statistics from revealed cards only. */
@@ -92,6 +114,7 @@ export interface HintsResponse {
   detectiveVersion: string;
   ruleVersion: string;
   hints: Hint[];
+  attribution: Attribution;
 }
 
 /** Everything that may be shown once a prediction is final. */
@@ -120,6 +143,8 @@ export interface Reveal {
   ruleInputs: { priceRatio: number | null; dailyVolumesUsd: number[] };
   /** Clues that pointed the right way, and the ones that misled. */
   clues: { missed: Hint[]; misleading: Hint[] };
+  /** The exact requests behind the card, now that the token is no longer disguised. */
+  sources: Source[];
   /** Recompute leaf → root with @beagly/shared and compare with the CardSet account. */
   proof: {
     snapshotSha256: string;
@@ -150,18 +175,22 @@ export interface CardSetInfo {
 // ---- routes (request → response) -------------------------------------------------------------
 //
 // GET  /v1/sets                                   → { sets: CardSetInfo[] }      (sets 1–3, never 4)
-// GET  /v1/practice/next?set=1&exclude=1,2,3       → DisguisedCard                 (random unseen leaf)
-// GET  /v1/cards/:setId/:leafIndex/hints           → HintsResponse                 (no outcome)
-// POST /v1/practice/predict { setId, leafIndex, side } → { correct: boolean; reveal: Reveal }
+// GET  /v1/practice/next?set=1&exclude=1,2,3       → PracticeNextResponse          (random unseen leaf)
+//        `set` defaults to the Practice set; 404 `no_cards` when every leaf is excluded.
+// GET  /v1/cards/:setId/:leafIndex/hints[?deal=|room=] → HintsResponse             (no outcome)
+//        Practice: any leaf. Quick: `deal` must hold the leaf, unpredicted. Royale: `room` must
+//        be playing that leaf. 403 `not_in_play` otherwise.
+// POST /v1/practice/predict { setId, leafIndex, side } → PredictResponse
 //        Practice is offchain: the pick is not stored; the reveal comes back at once.
-// GET  /v1/reveal/:setId/:leafIndex                → Reveal
-//        Quick and Royale only after the settle / round reveal is onchain; 403 before.
-// GET  /v1/quick/deal/:dealAddress                 → { cards: DisguisedCard[] }    (drawn, unpredicted)
+// GET  /v1/reveal/:setId/:leafIndex                → RevealResponse
+//        Quick and Royale only after the settle / round reveal is onchain; 403 `not_revealed` before.
+// GET  /v1/quick/deal/:dealAddress                 → DealResponse                  (drawn, unpredicted)
+//        404 unknown deal or not a Quick set; 409 `not_drawn`; 410 `deal_expired`.
 // POST /v1/relay/quick { tx }                       → { signature }  relayer co-signs predict+settle
 // POST /v1/faucet { wallet }                        → { signature; amount; nextClaimAt }
 // GET  /v1/faucet/status?wallet=                   → { nextClaimAt: number | null }
 // GET  /v1/rooms                                   → { rooms: RoomSummary[] }
-// GET  /v1/rooms/:address/round                    → { round; phase; endsAt; card: DisguisedCard | null }
+// GET  /v1/rooms/:address/round                    → RoundResponse  (card only while picking / revealing)
 // GET  /v1/leaderboard?mode=practice|quick|royale  → { rows: { wallet: string; score: number }[] }
 //
 // Errors: HTTP 4xx/5xx with `{ error: { code: string; message: string } }` (message is plain
@@ -180,4 +209,40 @@ export interface RoomSummary {
 
 export interface ApiError {
   error: { code: string; message: string };
+}
+
+export interface PracticeNextResponse {
+  card: DisguisedCard;
+  attribution: Attribution;
+}
+
+export interface PredictResponse {
+  correct: boolean;
+  reveal: Reveal;
+  attribution: Attribution;
+}
+
+export interface RevealResponse {
+  reveal: Reveal;
+  attribution: Attribution;
+}
+
+export interface DealResponse {
+  cards: DisguisedCard[];
+  /** Unix seconds after which the undrawn cards count as skipped. */
+  expiresAt: number;
+  attribution: Attribution;
+}
+
+/** lobby → drawing → picking (until pickDeadline) → revealing (until revealDeadline) → … */
+export type RoundPhase = "lobby" | "drawing" | "picking" | "revealing" | "finished" | "cancelled";
+
+export interface RoundResponse {
+  /** Rounds settled so far; the round in play is `round + 1`. */
+  round: number;
+  phase: RoundPhase;
+  /** Unix seconds the phase ends (lobby: start time); null when it has no end. */
+  endsAt: number | null;
+  card: DisguisedCard | null;
+  attribution: Attribution;
 }

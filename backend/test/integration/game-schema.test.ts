@@ -125,3 +125,36 @@ test("admin_log is append-only", async () => {
   const [n] = await sql`SELECT count(*)::int AS n FROM admin_log`;
   assert.equal(n?.n, 2);
 });
+
+test("the leaderboard counts Royale prizes from room_players, on the day the room finished", async () => {
+  const W3 = "Wa11etCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+  const W4 = "Wa11etDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD";
+  await sql`INSERT INTO players (wallet, player_account)
+            VALUES (${W3}, ${`${W3}pa`}), (${W4}, ${`${W4}pa`})`;
+  const day = 1765670400;
+  const room = (addr: string, status: string, finishedAt: number | null) => sql`
+    INSERT INTO rooms (room_address, room_id, set_id, private, creator, entry, max_players,
+      rounds_max, pick_time_secs, starts_at, status, finished_at)
+    VALUES (${addr}, ${Math.floor(Math.random() * 1e9)}, 3, false, ${W3}, 5000000, 8, 10, 15,
+      ${day}, ${status}, ${finishedAt})`;
+  await room("roomDone", "finished", day + 600);
+  await room("roomCancelled", "cancelled", null);
+  await sql`INSERT INTO room_players (room_address, wallet, joined_at, eliminated_round, payout)
+            VALUES ('roomDone', ${W3}, ${day}, NULL, 9800000),
+                   ('roomDone', ${W4}, ${day}, 1, NULL),
+                   ('roomCancelled', ${W3}, ${day}, NULL, 5000000)`;
+  await sql`INSERT INTO predictions (mode, wallet, set_id, leaf_index, side, outcome, room_address,
+              round, tx, settled_at)
+            VALUES ('royale', ${W3}, 3, 7, 1, 1, 'roomDone', 1, 'txr1', ${day + 300}),
+                   ('royale', ${W4}, 3, 7, 0, 1, 'roomDone', 1, 'txr2', ${day + 300})`;
+  const rows = await sql`
+    SELECT wallet, predictions, correct, pnl FROM leaderboard
+    WHERE mode = 'royale' ORDER BY wallet`;
+  assert.deepEqual(
+    rows.map((r) => [r.wallet, Number(r.predictions), Number(r.correct), String(r.pnl)]),
+    [
+      [W3, 1, 1, "4800000"],
+      [W4, 1, 0, "-5000000"],
+    ],
+  );
+});
