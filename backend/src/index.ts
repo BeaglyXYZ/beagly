@@ -9,6 +9,7 @@ import { cardApi, rpcChainReader } from "./api/index.ts";
 import { cg } from "./coingecko/client.ts";
 import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
+import { createFaucet, faucetApi } from "./faucet/index.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
 
@@ -68,6 +69,21 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
     ),
   );
 }
+
+if (env.DATABASE_URL && env.FAUCET_SECRET_KEY)
+  app.route(
+    "/",
+    faucetApi(
+      createFaucet({
+        rpc: createRetryingRpc(env.SOLANA_RPC_URL),
+        faucet: await createKeyPairSignerFromBytes(env.FAUCET_SECRET_KEY),
+        game: openDb(env.DATABASE_URL, env.GAME_SCHEMA),
+        amount: BigInt(Math.round(env.FAUCET_AMOUNT * 1e6)),
+        cooldownSecs: Math.round(env.FAUCET_COOLDOWN_HOURS * 3600),
+        ipMaxPerDay: env.FAUCET_IP_MAX_PER_DAY,
+      }),
+    ),
+  );
 
 // Liveness of the upstream, without exposing anything about the key.
 app.get("/v1/health/coingecko", async (c) => {

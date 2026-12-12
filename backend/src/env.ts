@@ -52,6 +52,10 @@ const schema = z.object({
   RELAY_MAX_OPEN_DEALS: z.coerce.number().int().positive().default(2),
   RELAY_MAX_SKIPPED_PER_HOUR: z.coerce.number().int().positive().default(10),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
+  FAUCET_SECRET_KEY: keypairBytes,
+  FAUCET_AMOUNT: z.coerce.number().positive().default(100),
+  FAUCET_COOLDOWN_HOURS: z.coerce.number().positive().default(24),
+  FAUCET_IP_MAX_PER_DAY: z.coerce.number().int().positive().default(5),
 });
 
 export const env = schema.parse(process.env);
