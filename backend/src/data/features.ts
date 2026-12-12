@@ -363,7 +363,9 @@ export function assertNoLeak(card: unknown, ctx: LeakContext): void {
       return;
     }
     if (Array.isArray(x)) {
-      x.forEach((v, i) => walk(v, `${path}[${i}]`));
+      x.forEach((v, i) => {
+        walk(v, `${path}[${i}]`);
+      });
       return;
     }
     if (typeof x === "object") {
