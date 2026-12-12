@@ -7,6 +7,7 @@ import { openDb, type Sql } from "./db.ts";
 import { discover } from "./discover.ts";
 import { migrate } from "./migrate.ts";
 import { screen } from "./ohlcv.ts";
+import { enrichTrades } from "./trades.ts";
 
 export type Flags = Record<string, string>;
 
@@ -43,6 +44,13 @@ const commands: Record<string, Command> = {
   // No API calls: recompute every card and outcome from stored data.
   build: async ({ sql }) => {
     await buildCards({ sql, log: (m) => console.log(m) });
+  },
+  // --limit 100 --max-pages 20: first-24h trades for qualifying cards
+  trades: async ({ flags, ctx }) => {
+    await enrichTrades(await ctx(), {
+      limit: Number(flags.limit ?? 100),
+      maxPages: Number(flags["max-pages"] ?? 20),
+    });
   },
   // --limit 200 [--dex pumpswap]
   screen: async ({ flags, ctx }) => {

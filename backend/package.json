@@ -14,7 +14,8 @@
     "data:migrate": "node --env-file-if-exists=.env src/data/cli.ts migrate",
     "data:discover": "node --env-file-if-exists=.env src/data/cli.ts discover",
     "data:screen": "node --env-file-if-exists=.env src/data/cli.ts screen",
-    "data:build": "node --env-file-if-exists=.env src/data/cli.ts build"
+    "data:build": "node --env-file-if-exists=.env src/data/cli.ts build",
+    "data:trades": "node --env-file-if-exists=.env src/data/cli.ts trades"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",
