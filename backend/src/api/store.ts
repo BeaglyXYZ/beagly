@@ -104,13 +104,13 @@ export function createStore(o: StoreOptions) {
       features: r.features as CardFeaturesV1,
       sources: publicSources(r.sources as StoredSource[]),
     };
-    assertNoIdentity(JSON.stringify(card), [
-      r.pool_address as string,
-      r.base_token as string,
-      r.pool_name as string | null,
-      r.base_symbol as string | null,
-      String(r.t0),
-    ]);
+    assertNoIdentity(card, {
+      pool: r.pool_address as string,
+      mint: r.base_token as string,
+      t0: String(r.t0),
+      symbol: r.base_symbol as string | null,
+      poolName: r.pool_name as string | null,
+    });
     return card;
   }
 
