@@ -57,6 +57,7 @@ pnpm --filter @beagly/backend data:screen --limit 200       # hourly OHLCV, laun
 pnpm --filter @beagly/backend data:build                    # cards + R7v1/R6v1 outcomes, no API calls
 pnpm --filter @beagly/backend data:trades --limit 100       # 4 × 6h slices of trades/range
 pnpm --filter @beagly/backend data:liquidity --limit 100    # LP removes, PumpSwap / DAMM v2
+pnpm --filter @beagly/backend data:sets --plan practice:600,royale:400,quick:1200   # preferred: one per-venue split, refuses a venue gap > 15 points
 pnpm --filter @beagly/backend data:sets --kind practice --size 200 [--rug-share 0.5] [--rule R6v1]
 pnpm --filter @beagly/backend data:signal [--out /tmp/signal.json]
 pnpm --filter @beagly/backend data:horizons            # 3–30 day horizon study, no API calls
