@@ -96,6 +96,41 @@ fn wrong_prediction_moves_the_stake_to_the_house() {
     assert_eq!((h.total_won, h.player_losses, h.reserved), (3 * USDC, 1, 0));
 }
 
+/// Plays every card of a 60:40 set with one side. Return = (1 − h) of stake for either side, so
+/// any mix of sides (a random predictor) has EV = −h.
+#[test]
+fn random_predictor_ev_is_minus_house_edge() {
+    for side in [SIDE_RUG, SIDE_RUN] {
+        let (mut env, set, p) = setup();
+        let stake = USDC;
+        let mut credited = 0u64;
+        for _ in 0..20 {
+            let deal = env.deal(&p, 1);
+            for i in 0..5u8 {
+                let m = ok(env.predict_and_settle(&p, &deal, &set, i, side, stake));
+                credited += events::<QuickSettled>(&m.logs)[0].credited;
+            }
+        }
+        let staked = 100 * stake;
+        // Exactly 0.97 × staked up to rounding down of each payout (< 1 base unit per card).
+        let expected = staked * 97 / 100;
+        assert!(
+            credited <= expected && expected - credited < 100,
+            "side {side}: {credited} vs {expected}"
+        );
+        let a = env.player_account(&p);
+        assert_eq!(a.balance, 100 * USDC - staked + credited);
+        let h = env.house();
+        assert_eq!(h.reserved, 0);
+        assert_eq!(
+            h.total_won as i128 - h.total_paid as i128,
+            (staked - credited) as i128,
+            "house PnL = player loss"
+        );
+        assert_eq!(env.card_set(1).remaining(), 0);
+    }
+}
+
 /// Depth 14 (16,384 cards): the relayer's predict + settle transaction must stay under the
 /// 1,232-byte packet limit and the compute limit.
 #[test]
