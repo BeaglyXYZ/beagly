@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   createSessionKey,
   fetchConfig,
@@ -83,7 +84,14 @@ const sender = createSender({
   minLamports: 0n,
   log,
 });
-const rooms = createRooms({ rpc, relayer, dataset, game, log });
+const rooms = createRooms({
+  rpc,
+  relayer,
+  dataset,
+  game,
+  codeSecret: env.ROOM_CODE_SECRET ?? randomBytes(32),
+  log,
+});
 const app = roomsApi(rooms);
 const newWorker = (withScheduler: boolean) =>
   createRoomWorker({

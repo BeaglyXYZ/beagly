@@ -37,6 +37,8 @@ const schema = z.object({
   DATASET_SCHEMA: z.string().default("dataset"),
   GAME_SCHEMA: z.string().default("game"),
   PRACTICE_SET_ID: z.coerce.number().int().min(0).default(1),
+  DAILY_SET_ID: z.coerce.number().int().min(0).optional(),
+  CHAIN_READS_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(300),
   // Hard cap on CoinGecko calls recorded in <schema>.api_calls; the pipeline stops before it.
   DATA_MAX_CALLS: z.coerce.number().int().positive().default(20000),
   // 32-byte hex, HMAC key for per-leaf salts.
@@ -56,6 +58,12 @@ const schema = z.object({
   RELAY_MAX_OPEN_DEALS: z.coerce.number().int().positive().default(2),
   RELAY_MAX_SKIPPED_PER_HOUR: z.coerce.number().int().positive().default(10),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
+  // Settle sweeper (runs with the relayer): 1 = on (default), 0 = off.
+  SWEEPER: z
+    .enum(["0", "1"])
+    .default("1")
+    .transform((v) => v === "1"),
+  SWEEPER_INTERVAL_MS: z.coerce.number().int().min(1000).max(30_000).default(5000),
   FAUCET_SECRET_KEY: keypairBytes,
   FAUCET_AMOUNT: z.coerce.number().positive().max(1000).default(100),
   FAUCET_COOLDOWN_HOURS: z.coerce.number().positive().default(24),
@@ -63,6 +71,11 @@ const schema = z.object({
   FAUCET_MAX_PER_DAY: z.coerce.number().int().positive().default(300),
   FAUCET_MIN_SOL: z.coerce.number().nonnegative().default(0.1),
   SCHEDULER_SECRET_KEY: keypairBytes,
+  ROOM_CODE_SECRET: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/, "ROOM_CODE_SECRET must be 32 bytes hex")
+    .transform((v) => new Uint8Array(Buffer.from(v, "hex")))
+    .optional(),
   ROOMS_WORKER: z.enum(["on", "off"]).default("on"),
   ROOMS_TICK_MS: z.coerce.number().int().min(200).default(1000),
   ROOMS_SCHEDULE_MINUTES: z.coerce.number().int().positive().default(10),
@@ -74,4 +87,13 @@ const schema = z.object({
   ROOMS_PRIVATE_MAX_OPEN: z.coerce.number().int().positive().default(50),
 });
 
-export const env = schema.parse(process.env);
+export const env = schema
+  .superRefine((e, ctx) => {
+    if (process.env.NODE_ENV === "production" && !e.PUBLIC_API_URL)
+      ctx.addIssue({
+        code: "custom",
+        path: ["PUBLIC_API_URL"],
+        message: "PUBLIC_API_URL is required when NODE_ENV=production",
+      });
+  })
+  .parse(process.env);

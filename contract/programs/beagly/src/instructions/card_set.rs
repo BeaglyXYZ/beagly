@@ -1,4 +1,6 @@
-//! Card set commitment (admin). The root is published before any card is dealt.
+//! Card set commitment (Config authority). The root is published before any card is dealt.
+//! Only the authority may publish or change a stake: whoever publishes a Quick set knows its
+//! answers and sets `p_rug_bps`, which the program cannot check against the leaves.
 use anchor_lang::prelude::*;
 
 use crate::constants::*;
@@ -32,10 +34,11 @@ pub struct PublishCardSetArgs {
 #[derive(Accounts)]
 #[instruction(args: PublishCardSetArgs)]
 pub struct PublishCardSet<'info> {
+    /// Must be `Config.authority`; any other admin is refused.
     #[account(mut)]
     pub admin: Signer<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump,
-        constraint = config.is_admin(&admin.key()) @ BeaglyError::Unauthorized)]
+        constraint = config.authority == admin.key() @ BeaglyError::Unauthorized)]
     pub config: Box<Account<'info, Config>>,
     #[account(init, payer = admin,
         space = 8 + CardSet::BASE_SPACE + CardSet::bitmap_len(args.kind, args.leaf_count),
@@ -105,9 +108,10 @@ pub struct CardSetStakeUpdated {
 
 #[derive(Accounts)]
 pub struct SetCardSetStake<'info> {
+    /// Must be `Config.authority`; any other admin is refused.
     pub admin: Signer<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump,
-        constraint = config.is_admin(&admin.key()) @ BeaglyError::Unauthorized)]
+        constraint = config.authority == admin.key() @ BeaglyError::Unauthorized)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [CARD_SET_SEED, card_set.set_id.to_le_bytes().as_ref()], bump = card_set.bump,
         constraint = card_set.kind == CardSetKind::Quick @ BeaglyError::WrongCardSetKind)]

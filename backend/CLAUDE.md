@@ -125,7 +125,8 @@ dataset and game schemas; devnet reads through `rpcChainReader`). Types: `packag
 | `GET /v1/rooms/:room/round` | `Room` on a Royale set; the card only while `Picking` (phase `picking`, then `revealing` after `pickDeadline`) |
 | `GET /v1/cards/:setId/:leaf/hints` | Practice: any leaf. Quick: `?deal=` holding the leaf unpredicted. Royale: `?room=` playing the leaf |
 
-- **Sets served**: published sets only, never the Daily Challenge set (the newest published Practice set, the one `dbDailySource` plays). Every route answers 404 for it.
+- **Sets served**: published sets only, never the Daily Challenge set (`DAILY_SET_ID`, the one `dbDailySource` plays; the server refuses to start without it when `DATABASE_URL` is set, or when it equals `PRACTICE_SET_ID`). Every route answers 404 for it.
+- **Limits**: `CHAIN_READS_PER_IP_PER_MINUTE` (default 300) on the routes that read devnet (`quick/deal`, `rooms/round`, hints with `?deal=` / `?room=`), 429 `rate_limited`. A `QuickDeal` / `Room` is decoded only when the account is owned by the program, carries the account discriminator and has the full size; anything else is 404. Every `/v1` body is capped at 16 KB (`src/http.ts`), 413 `payload_too_large`.
 - **Before the reveal** a card is `cards.features` (leak-checked at build), `publicSources(cards.sources)`, and an alias `Token #NNNN` from `sha256(set|leaf)`. Each card is checked again before it is cached: the pool, mint, pool name, symbol or T0 in its JSON throws.
 - **The reveal** adds identity and links (rule 4), the chart from the launch hour to T0+7d (`chartToAnswer`) and T0+7d to T0+30d (`chartAfter`), indexed to the outcome's `p0` = 100 (live cards: `live_outcomes.series`), the rule inputs, the exact sources, the Detective clues, and the leaf + proof + root + `CardSet` PDA + publish tx.
 - **Caches**: sets 60 s; card and reveal bodies per leaf for the process life (the data is frozen once a set is built); Detective history: the Practice set once, `revealed_leaves` every 30 s; room reads 1 s.
@@ -164,8 +165,21 @@ signs it with the session key and leaves the relayer signature empty.
   503 `relayer_low_sol` below `RELAYER_MIN_SOL` (default 0.05). A predict is refused (503 `no_proof`)
   when its leaf is missing from `card_set_leaves`, so we never land a prediction we cannot settle.
   Counters are in memory (one process).
+- **Settle sweeper** (`sweeper.ts`): `quick_predict`, `quick_request_deal` and `quick_draw` need no
+  relayer, and `quick_claim_timeout` pays an unsettled prediction as right after 300 s. So every
+  5 s (`SWEEPER_INTERVAL_MS`) the API process reads all `QuickDeal` accounts (`getProgramAccounts`,
+  size + discriminator filter) and settles each predicted, unsettled card through the relayer's
+  own settle path (same proof, same DB writes), relayed or not; the first scan runs at boot, so
+  cards left by a 502 or a dead process are caught. It shares the relayer's per-card lock (no
+  double settle in this process), checks `settledMask` before each send and backs off per card up
+  to 30 s. On with the relayer; `SWEEPER=0` turns it off. `GET /v1/health/sweeper`: last scan,
+  outstanding count, oldest pending age; 503 when the last good scan is older than 60 s. Axel's
+  standalone `contract/scripts/devnet-settle-sweeper.ts` (#85) is the same scan, run from outside.
 - Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room service below.
-- Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering);
+- Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering, sweeper
+  backoff and health); `test/integration/sweeper.test.ts` (Surfpool: a wrong guess sent around the
+  relayer is paid by timeout without the sweeper and refused `AlreadySettled` with it; race with a
+  relayed predict; boot sweep);
   `test/integration/relayer.test.ts` on an embedded Surfpool surfnet running
   `contract/target/deploy/beagly.so` (skipped without it; on a box without Anchor dump the devnet
   program: ProgramData bytes after offset 45); `pnpm --filter @beagly/backend load:relayer`
@@ -199,26 +213,35 @@ fee and the ATA rent itself.
 
 ## Battle Royale rooms (`src/rooms/`, issue #24)
 
-Mounted with the relayer (same `RELAYER_SECRET_KEY`, which pays every room fee). The round worker
+Mounted with the relayer (same `RELAYER_SECRET_KEY`, which pays every room fee); needs
+`ROOM_CODE_SECRET` (32 bytes hex). The round worker
 runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packages/shared/src/api.ts`.
 
 | Route | Accepts | Then |
 | --- | --- | --- |
 | `GET /v1/rooms` | | public rooms not ended, from `game.rooms` |
 | `GET /v1/rooms/code/:code` | 6-char code (30 per IP per minute) | the private room's `RoomState` |
-| `GET /v1/rooms/:address` · `/events` | | `RoomState` from devnet (cached 1 s); SSE sends it on connect and on every change, `ping` every 15 s, ends with the room (≤ 8 streams per IP, 1,000 total, 2 h) |
-| `POST /v1/rooms/private { tx }` | `create_private_room` (id ≥ 2^63, payer = relayer, a published Royale set, start ≤ 60 min) + `join_room` of the same player, cosigner = relayer | the server makes the code; only `sha256(code)` is stored |
+| `GET /v1/rooms/:address` · `/events` | | `RoomState` from devnet (cached 1 s); SSE sends it on connect and on every change, `ping` every 15 s, ends with the room or when its account is gone (≤ 8 streams per IP, 1,000 total, 2 h) |
+| `POST /v1/rooms/private { tx }` | `create_private_room` (id ≥ 2^63, payer = relayer, a published Royale set, start ≤ 60 min) + `join_room` of the same player, cosigner = relayer | the server makes the code; only `HMAC(ROOM_CODE_SECRET, code)` is stored |
 | `POST /v1/rooms/:address/join { tx, code? }` | `join_room`; private: right code and cosigner = relayer; public: no cosigner | `players`, `room_players` |
-| `POST /v1/rooms/:address/pick { tx, side, salt }` | `royale_commit` whose commitment = `royaleCommitment(drawId, playerAccount, side, salt)` | stores side + salt in `room_picks`, lands the commit; the worker reveals it |
+| `POST /v1/rooms/:address/pick { tx, side, salt }` | `royale_commit` whose commitment = `royaleCommitment(drawId, playerAccount, side, salt)` | stores side + salt in `room_picks`, lands the commit (the row is dropped if it does not land); the worker reveals it |
 
 - **Validation** is the relayer's (`decodeRelayTx` + `matchInstructions`): every instruction rebuilt
   with Codama and byte-equal, signer = owner or session key of the account (checked before the
   per-player limit), sigVerify simulation. Against rent drain: one waiting private room per player,
-  `ROOMS_PRIVATE_MAX_OPEN` (50) in total, creator must join (entry from balance).
+  `ROOMS_PRIVATE_MAX_OPEN` (50) in total (checked under the creator's lock), creator must join
+  (entry from balance), an id already in `game.rooms` (even a closed room) is refused.
+- **Room ids**: public < 2^63 (random 63-bit), private >= 2^63; the program enforces the split
+  (`RoomIdOutOfRange`, mapped to 403 `bad_room_id`).
+- **Lost tx**: a sent tx is called lost only after the confirm timeout and once its blockhash has
+  expired (`isBlockhashValid`, hard stop 5 min later), so rows deleted on failure never orphan a
+  tx that lands late.
 - **Worker** (`worker.ts`, tick `ROOMS_TICK_MS`): for every room in `game.rooms` with `closed_at`
   null it reads the `Room` and the Clock sysvar and takes one step from `step.ts` (pure, mirrors the
   program): start or cancel at the start time; draw after the seed slot; reveal the picks it holds once
-  the pick window closes or every alive player committed; settle with the proof from
+  the pick window closes or every alive player committed, and only picks whose hash equals the
+  onchain `commits[i]` (a failed batch falls back to one reveal per player, so one bad pick cannot
+  block the others); settle with the proof from
   `card_set_leaves`; cancel when stuck; claim for every player; `close_room` (rent to its payer).
   Rooms not in `game.rooms` (e.g. `devnet:smoke`) are left alone.
 - **Settle and the reveal gate**: the settle tx is signed first and its signature written to
@@ -229,11 +252,11 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   chain state + DB, so a restart resumes; every tx is logged as `rooms <room> <step>: <signature>`.
 - **Schedule**: with `SCHEDULER_SECRET_KEY` (an admin in `Config.admins`, not the relayer), one upcoming
   public room per entry in `ROOMS_SCHEDULE_ENTRIES` (tUSDC, default 1) every `ROOMS_SCHEDULE_MINUTES`
-  (10), within `RoyaleSettings` (allowed entries, lead) and at least 5 minutes ahead; room id =
-  `start_ts × 4 + entry index`. The scheduler pays the rent and gets it back on close. Not an admin =
+  (10), within `RoyaleSettings` (allowed entries, lead) and at least 5 minutes ahead, random id. If
+  `schedule_room` fails, the row stays only if the account is our public room. The scheduler pays the rent and gets it back on close. Not an admin =
   scheduling off (logged).
 - Tests: `src/rooms/{step,schedule}.test.ts`; `test/integration/rooms.test.ts` (Surfpool: schedule,
-  private code, attacks, a full room with a worker restart, reveal gate, refunds, SSE);
+  private code, attacks incl. the failed-pick reveal block, a full room with a worker restart, reveal gate, refunds, SSE);
   `pnpm --filter @beagly/backend load:rooms`; devnet proof `test/devnet/rooms.devnet.ts [--public | --drain]`
   (3 throwaway players, the relayer pays, cashes out at the end; dataset read-only via
   `DATASET_DATABASE_URL`, game rows in a throwaway schema).
@@ -409,23 +432,34 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
   by the player, fee payer = player, no other instruction: no token moves, only the devnet fee.
   A memo timestamps the pick on Solana before the reveal; a v2.4 signed message would not. Legacy
   format because the spec has clients deserialize web3.js `Transaction`. The blockhash comes from
-  `SOLANA_RPC_URL`, shared for 10 s.
+  `SOLANA_RPC_URL`, shared for 10 s. **Picks close at 23:58 UTC** (`PICK_CUTOFF_MS`): a tx built at
+  23:59 stays valid ~60-90 s and could be signed after the reveal with the answer known. Anything
+  that scores memos must still check the block time is before 00:00 UTC of the next day.
 - **Card of the day**: the challenge starts the UTC day after the set's devnet `published_at`; day k
-  plays `order[k % leafCount]`, `order` = leaf indices sorted by `sha256("beagly:daily:v1" ‖ root ‖ u32 LE i)`.
+  plays `order[k]`, `order` = leaf indices sorted by `sha256("beagly:daily:v1" ‖ root ‖ u32 LE i)`.
+  **No wrap-around**: after `leafCount` days (set 4: 100) the set is exhausted and the Blink says so;
+  replaying day k's card on day k + leafCount would replay an answer that is already public. Publish
+  a new Practice set before then.
   Root and publish time are onchain, so the operator cannot pick the card after the fact. Limit: the
   operator builds the set, so leaf order could be ground before publishing; Practice has no stake.
+- **Hardening**: POST bodies over 4 KiB get 413; uncached PNG renders (~0.2 s of blocking WASM each)
+  are limited to 30 per minute (503 + `Retry-After`), cached ones are free; the SVG carries
+  `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`. Set `PUBLIC_API_URL` in
+  every deploy: without it links come from the `Host` header and JSON responses are only
+  `private`-cacheable. `CardSet` reads share one in-flight call and serve the last good value for
+  10 min when a refresh fails (devnet 429). Load test: `pnpm --filter @beagly/backend load:daily`.
 - **No leaks**: nothing before the reveal reads `DailySource.reveal`; the card passes
   `assertNoLeak` again; tests scan every pre-reveal response (JSON, SVG, PNG bytes, decoded tx) for
   identity, proof, launch date and today's values, and check the output is the same whatever the answer.
-- **Own set**: the Daily Challenge plays set 4 (Practice kind, 100 cards), the newest Practice set. The Practice API serves set 1 and must never serve or reveal set 4 leaves, or today's answer could be read before the day closes.
+- **Own set**: the Daily Challenge plays `DAILY_SET_ID` (set 4 on the droplet, Practice kind, 100 cards); the server refuses to start when it is not a published Practice set. The Practice API serves set 1 and must never serve or reveal set 4 leaves, or today's answer could be read before the day closes.
 - **Data source**: with `DATABASE_URL` set, `src/index.ts` passes `dbDailySource`
-  (`src/actions/db-source.ts`, read-only connection): the newest Practice set with a
+  (`src/actions/db-source.ts`, read-only connection): the Practice set `DAILY_SET_ID` with a
   `published_tx`, `card` = the leak-checked `cards.features` only, `reveal` = leaf + proof +
   `pools` symbol (we do not store the token's full name, so name = symbol). Without it,
   `noDailySource` ("no challenge today"). `rpcCardSetReader` checks root, leaf count and kind
   against the `CardSet` PDA. The challenge opens the UTC day after the set's devnet publish time
   (set 1: 13 Dec 2026). Test: `test/integration/daily-source.test.ts` (real dataset + devnet).
-  Set `PUBLIC_API_URL` to the public https origin when deployed.
+  Set `PUBLIC_API_URL` to the public https origin when deployed; with `NODE_ENV=production` the server refuses to start without it.
 - **Share links**: Blink URL `solana-action:https://<api>/api/actions/daily`; interstitial
   `https://dial.to/?action=solana-action:<url-encoded>` (the `action` param from the spec helpers; devnet is declared by `X-Blockchain-Ids`). For the app domain to unfurl,
   `frontend/app` serves `/daily` with `og:image` = `<api>/api/actions/daily/image.png?layout=wide`

@@ -133,10 +133,15 @@ export function roomsApi(rooms: Rooms, o: RoomsApiOptions = {}) {
         await s.writeSSE({ event: "room", data: first });
         while (!closed && Date.now() < until) {
           await s.sleep(pollMs);
+          let gone = false;
           const next = await rooms
             .state(addr)
             .then((v) => JSON.stringify(v))
-            .catch(() => null);
+            .catch((e: unknown) => {
+              gone = e instanceof RelayError && e.code === "no_room";
+              return null;
+            });
+          if (gone) break;
           if (next && next !== last) {
             last = next;
             await s.writeSSE({ event: "room", data: next });

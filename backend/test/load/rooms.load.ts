@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   CardSetKind,
   fetchRoom,
@@ -74,7 +75,7 @@ try {
   const pub = await env.send(
     [
       await getPublishCardSetInstructionAsync({
-        admin,
+        admin: env.authority,
         cardSet,
         setId: set.setId,
         kind: CardSetKind.Royale,
@@ -108,6 +109,7 @@ try {
     relayer: env.relayer,
     dataset: ds,
     game: gs,
+    codeSecret: randomBytes(32),
     limits: { confirmTimeoutMs: 30_000, perIpPerMinute: 10_000 },
     log: () => {},
   });

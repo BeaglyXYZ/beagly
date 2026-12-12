@@ -31,7 +31,9 @@ function chart(seed: number, endIndex: number): ChartPoint[] {
   });
 }
 
-function features(i: number): CardFeatures {
+/** Card features repeat every 6 leaves, so each fact case appears in every set size. */
+function features(leaf: number): CardFeatures {
+  const i = leaf % 6;
   return {
     v: 1,
     venue: i % 2 ? "pumpswap" : "meteora-damm-v2",
@@ -81,7 +83,7 @@ export interface Fixture {
 }
 
 /** A Practice set of `n` cards, published at `publishedAt` (unix s), set id 7. */
-export function makeFixture(publishedAt: number, n = 6, setId = 7): Fixture {
+export function makeFixture(publishedAt: number, n = 16, setId = 7): Fixture {
   const secrets: Secret[] = Array.from({ length: n }, (_, i) => ({
     name: `Fixturedog Coin ${i}`,
     symbol: `FXD${i}`,

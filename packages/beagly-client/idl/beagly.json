@@ -884,6 +884,9 @@
       "accounts": [
         {
           "name": "admin",
+          "docs": [
+            "Must be `Config.authority`; any other admin is refused."
+          ],
           "writable": true,
           "signer": true
         },
@@ -2355,7 +2358,7 @@
     {
       "name": "set_card_set_stake",
       "docs": [
-        "Admin: changes a Quick set's fixed stake for deals requested from now on."
+        "Config authority: changes a Quick set's fixed stake for deals requested from now on."
       ],
       "discriminator": [
         118,
@@ -2370,6 +2373,9 @@
       "accounts": [
         {
           "name": "admin",
+          "docs": [
+            "Must be `Config.authority`; any other admin is refused."
+          ],
           "signer": true
         },
         {
@@ -2770,6 +2776,9 @@
       "accounts": [
         {
           "name": "admin",
+          "docs": [
+            "Must be `Config.authority`; any other admin is refused."
+          ],
           "signer": true
         },
         {
@@ -3679,6 +3688,11 @@
       "code": 6051,
       "name": "RoomNotClosable",
       "msg": "Room has not ended or not every player has claimed"
+    },
+    {
+      "code": 6052,
+      "name": "RoomIdOutOfRange",
+      "msg": "Room id is outside the range for this kind of room"
     }
   ],
   "types": [

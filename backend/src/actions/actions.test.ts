@@ -11,6 +11,7 @@ import {
 import { Hono } from "hono";
 import { activeHoursText, cardFacts, usd } from "./card-text.ts";
 import { makeFixture } from "./fixture.ts";
+import { cachedCardSetReader } from "./onchain.ts";
 import { actionsApp } from "./routes.ts";
 import {
   challengeStart,
@@ -36,8 +37,19 @@ const BLOCKHASH = {
 const API = "https://api.beagly.test";
 const APP = "https://app.beagly.test";
 
-function setup(o: { onchain?: OnchainReader; blockhashFails?: boolean; now?: number } = {}) {
-  const fx = makeFixture(PUBLISHED);
+function setup(
+  o: {
+    onchain?: OnchainReader;
+    blockhashFails?: boolean;
+    now?: number;
+    /** Leaves in the fixture set. */
+    n?: number;
+    /** null: no PUBLIC_API_URL, links use the request origin. */
+    publicUrl?: string | null;
+    rendersPerMinute?: number;
+  } = {},
+) {
+  const fx = makeFixture(PUBLISHED, o.n);
   const app = actionsApp({
     source: fx.source,
     onchain: o.onchain,
@@ -45,9 +57,10 @@ function setup(o: { onchain?: OnchainReader; blockhashFails?: boolean; now?: num
       if (o.blockhashFails) throw new Error("rpc down");
       return BLOCKHASH;
     },
-    publicUrl: API,
+    ...(o.publicUrl === null ? {} : { publicUrl: o.publicUrl ?? API }),
     appUrl: APP,
     now: () => o.now ?? NOW,
+    ...(o.rendersPerMinute === undefined ? {} : { rendersPerMinute: o.rendersPerMinute }),
   });
   const req = (path: string, init?: RequestInit) => app.request(`http://localhost${path}`, init);
   const post = (path: string, body: unknown) =>
@@ -190,7 +203,7 @@ describe("GET /api/actions/daily", () => {
     // Find a day that plays leaf 2 (price change unknown) and one that plays leaf 4 (no trades).
     const start = Date.parse(`${challengeStart(fx.set)}T12:00:00Z`);
     const dayFor = (leaf: number) => {
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < fx.set.leafCount; k++) {
         const day = dayOf(start + k * DAY_MS);
         if (dailyPick(fx.set, day)?.leafIndex === leaf) return start + k * DAY_MS;
       }
@@ -637,7 +650,7 @@ describe("deterministic daily card", () => {
       assert.deepEqual(dailyPick(a.set, day), dailyPick(b.set, day));
   });
 
-  test("starts the UTC day after publication and plays every card once per cycle", () => {
+  test("starts the UTC day after publication and plays every card exactly once", () => {
     const { set } = makeFixture(PUBLISHED);
     assert.equal(challengeStart(set), "2026-12-11");
     assert.equal(dailyPick(set, "2026-12-10"), null);
@@ -648,10 +661,10 @@ describe("deterministic daily card", () => {
       (_, k) => dailyPick(set, dayOf(start + k * DAY_MS))?.leafIndex,
     );
     assert.deepEqual(
-      [...cycle].sort(),
+      [...cycle].sort((a, b) => (a as number) - (b as number)),
       Array.from({ length: set.leafCount }, (_, i) => i),
     );
-    assert.equal(dailyPick(set, dayOf(start + set.leafCount * DAY_MS))?.leafIndex, cycle[0]);
+    assert.equal(dailyPick(set, dayOf(start + set.leafCount * DAY_MS)), null, "no wrap-around");
   });
 
   test("the order follows the root, not the operator", () => {
@@ -761,5 +774,156 @@ describe("card image", () => {
     assert.ok(svg.includes("&lt;script&gt;&amp;&quot;x&quot;&lt;/script&gt;"));
     assert.ok(!svg.includes("<script>"));
     assert.ok(svg.includes(`${card.secret.label}: `));
+  });
+});
+
+describe("security", () => {
+  test("a set plays each card once: after leafCount days there is no challenge, never a revealed card again", async () => {
+    // 6 cards, challenge started 2026-12-11, today is day 10: every card has been played and
+    // revealed. Wrapping around (order[k % leafCount]) would replay a card whose answer is public.
+    const s = setup({ n: 6 });
+    const start = Date.parse(`${challengeStart(s.fx.set)}T00:00:00Z`);
+    assert.equal(dailyPick(s.fx.set, dayOf(start + 5 * DAY_MS))?.number, 6);
+    assert.equal(dailyPick(s.fx.set, dayOf(start + 6 * DAY_MS)), null);
+    assert.equal(dailyPick(s.fx.set, TODAY), null);
+    const get = (await (await s.req("/api/actions/daily")).json()) as {
+      disabled?: boolean;
+      error?: { message: string };
+    };
+    assert.equal(get.disabled, true);
+    assert.match(get.error?.message ?? "", /every card/i);
+    const post = await s.post(`/api/actions/daily?side=rug&day=${TODAY}`, { account: PLAYER });
+    assert.equal(post.status, 404);
+    // The last day of the set still has its reveal.
+    const last = dayOf(start + 5 * DAY_MS);
+    assert.equal((await s.req(`/api/actions/daily/reveal?day=${last}`)).status, 200);
+  });
+
+  test("no open day plays the same leaf as a closed day", () => {
+    const { set } = makeFixture(PUBLISHED, 6);
+    const start = Date.parse(`${challengeStart(set)}T00:00:00Z`);
+    const seen = new Set<number>();
+    for (let k = 0; k < 40; k++) {
+      const p = dailyPick(set, dayOf(start + k * DAY_MS));
+      if (!p) continue;
+      assert.ok(!seen.has(p.leafIndex), `day ${k} replays leaf ${p.leafIndex}`);
+      seen.add(p.leafIndex);
+    }
+    assert.equal(seen.size, 6);
+  });
+
+  test("picks close 2 minutes before the reveal, so no pick tx can be signed after it", async () => {
+    // A tx built at 23:59:30 carries a blockhash valid for ~60-90 s: signed after 00:00 with the
+    // answer in hand, its memo would still say day D.
+    const late = Date.parse(`${TODAY}T23:58:30Z`);
+    const s = setup({ now: late });
+    const res = await s.post(`/api/actions/daily?side=rug&day=${TODAY}`, { account: PLAYER });
+    assert.equal(res.status, 409);
+    assert.match(((await res.json()) as { message: string }).message, /23:58 UTC/);
+    const get = (await (await s.req("/api/actions/daily")).json()) as { disabled?: boolean };
+    assert.equal(get.disabled, true);
+    const early = setup({ now: Date.parse(`${TODAY}T23:57:59Z`) });
+    const ok = await early.post(`/api/actions/daily?side=rug&day=${TODAY}`, { account: PLAYER });
+    assert.equal(ok.status, 200);
+  });
+
+  test("without PUBLIC_API_URL, responses built from the Host header are never publicly cached", async () => {
+    const s = setup({ publicUrl: null });
+    const host = { headers: { Host: "evil.example" } };
+    for (const path of ["/api/actions/daily", `/api/actions/daily/reveal?day=${YESTERDAY}`]) {
+      const res = await s.app.request(`http://evil.example${path}`, host);
+      assert.equal(res.status, 200, path);
+      const cc = res.headers.get("cache-control") ?? "";
+      assert.doesNotMatch(cc, /public/, `${path}: ${cc}`);
+      assert.match(cc, /private|no-store/);
+    }
+    // With PUBLIC_API_URL the links ignore the Host header and stay cacheable.
+    const fixed = setup();
+    const res = await fixed.app.request("http://evil.example/api/actions/daily", host);
+    const body = (await res.json()) as { icon: string };
+    assert.ok(body.icon.startsWith(API));
+    assert.match(res.headers.get("cache-control") ?? "", /public/);
+  });
+
+  test("POST bodies over 4 KiB are refused before parsing", async () => {
+    const s = setup();
+    const big = JSON.stringify({ account: PLAYER, pad: "x".repeat(64 * 1024) });
+    for (const path of [
+      `/api/actions/daily?side=rug&day=${TODAY}`,
+      `/api/actions/daily/open?day=${TODAY}`,
+      `/api/actions/daily/reveal/link?day=${YESTERDAY}&to=app`,
+    ]) {
+      const res = await s.post(path, big);
+      assert.equal(res.status, 413, path);
+      assertActionHeaders(res);
+      assert.equal(typeof ((await res.json()) as { message: string }).message, "string");
+    }
+  });
+
+  test("uncached PNG renders are rate limited; cached ones are not", async () => {
+    const s = setup({ rendersPerMinute: 1, n: 16 });
+    const a = await s.req(`/api/actions/daily/image.png?day=2026-12-12&layout=wide`);
+    assert.equal(a.status, 200);
+    const b = await s.req(`/api/actions/daily/image.png?day=2026-12-13&layout=wide`);
+    assert.equal(b.status, 503);
+    assert.ok(Number(b.headers.get("retry-after")) > 0);
+    assertActionHeaders(b);
+    const again = await s.req(`/api/actions/daily/image.png?day=2026-12-12&layout=wide`);
+    assert.equal(again.status, 200, "a rendered image is served from the cache");
+  });
+
+  test("a pick for a future day says it has not opened yet; a past day says closed", async () => {
+    const s = setup();
+    const future = await s.post("/api/actions/daily?side=rug&day=2026-12-21", { account: PLAYER });
+    assert.equal(future.status, 409);
+    const fm = ((await future.json()) as { message: string }).message;
+    assert.match(fm, /has not opened yet/);
+    assert.match(fm, /00:00 UTC on 2026-12-21/);
+    assert.doesNotMatch(fm, /closed/);
+    const past = await s.post(`/api/actions/daily?side=rug&day=${YESTERDAY}`, { account: PLAYER });
+    assert.equal(past.status, 409);
+    assert.match(((await past.json()) as { message: string }).message, /has closed/);
+  });
+
+  test("CardSet reads: one RPC call per burst, and a failed refresh serves the last good value", async () => {
+    let t = 0;
+    let calls = 0;
+    let failing = false;
+    const set = {
+      address: "11111111111111111111111111111111",
+      root: "ab".repeat(32),
+      leafCount: 16,
+      publishedAt: PUBLISHED,
+      kind: "Practice" as const,
+    };
+    const reader = cachedCardSetReader(
+      async () => {
+        calls++;
+        await new Promise((r) => setTimeout(r, 5));
+        if (failing) throw new Error("HTTP error (429)");
+        return set;
+      },
+      { ttlMs: 1000, staleMs: 5000, now: () => t },
+    );
+    await Promise.all(Array.from({ length: 50 }, () => reader.cardSet(4)));
+    assert.equal(calls, 1, "concurrent misses share one call");
+    t = 2000;
+    failing = true;
+    const burst = await Promise.all(Array.from({ length: 50 }, () => reader.cardSet(4)));
+    assert.ok(
+      burst.every((v) => v === set),
+      "stale value served during an RPC 429",
+    );
+    assert.equal(calls, 2);
+    t = 10_000;
+    await assert.rejects(reader.cardSet(4), /429/, "too stale: the error surfaces");
+  });
+
+  test("the SVG is served with a CSP that blocks scripts and nosniff", async () => {
+    const s = setup();
+    const res = await s.req(`/api/actions/daily/image.svg?day=${TODAY}`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   });
 });

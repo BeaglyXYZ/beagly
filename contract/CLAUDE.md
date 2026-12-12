@@ -19,6 +19,7 @@ pnpm upgrade:devnet            # SBPFv3 build + upgrade in place, see "Upgrades"
 pnpm upgrade-authority:show    # program id, upgrade authority, data length, last deploy slot
 pnpm devnet:init <subcommand>  # tUSDC mint, Config, house funding, card sets, see "Devnet init"
 pnpm devnet:smoke quick|royale|all [--dry-run]  # one Quick game + one room on devnet, see "Devnet smoke"
+pnpm devnet:sweep [--once|--dry-run] [--interval 20]  # settles every unsettled Quick prediction, see "Settle sweeper"
 ```
 
 From the repo root: `pnpm contract:test`, `pnpm contract:e2e`.
@@ -72,14 +73,25 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
 - **Quick:** the stake is fixed per card set (`CardSet.stake`, snapshotted into each deal).
   `quick_request_deal(count)` deals 1..=5 cards; a deal expires after `quick_deal_ttl_secs` and
   unpredicted cards are skipped for good (no money moves, no timeout). `quick_predict(card, side)`
-  + `quick_settle` (Merkle reveal) run in one transaction signed by the session key with the
-  relayer as fee payer. Payout `stake × (1 − h) / p_side`; profit liability ≤ `max_liability_bps`
+  is signed by the session key (relayer as fee payer); `quick_settle` (Merkle reveal) follows in a
+  separate transaction from the relayer / sweeper, so the client never holds the answer before it
+  predicts. The program also accepts both in one transaction (LiteSVM tests use that), but that
+  is not the app flow. Payout `stake × (1 − h) / p_side`; profit liability ≤ `max_liability_bps`
   of the free vault; `quick_claim_timeout` pays as right if the relayer withholds a reveal.
 - **Battle Royale:** elimination. Picks are sealed (`sha256` commitment) then revealed. All wrong
   in a round = round void. `rounds_max` reached = pot split evenly among survivors (everyone right
   means everyone gets their entry back minus fee; the house never tops up a room). Fewer than 2
   players at start, or stuck past the deadline = anyone can cancel and entries are refunded.
-- Admin instructions check the onchain admin list; only the authority edits that list.
+  Room ids are split at `PRIVATE_ROOM_ID_MIN` = 2^63 (`constants.rs`; exported exactly by
+  `@beagly/client`, not via the IDL because Codama rounds it): `schedule_room` takes ids below it
+  (the backend uses `startTs*4 + index`), `create_private_room` ids at or above it, else
+  `RoomIdOutOfRange`. The Room PDA is seeded by its id, so without the split a player could
+  create a private room on a scheduled room's predictable id first and block it.
+- Admin instructions check the onchain admin list; only the authority edits that list. Anything
+  that bounds what the house can lose is authority-only: `update_config`, `publish_card_set`
+  (the publisher knows a Quick set's answers and sets `p_rug_bps`) and `set_card_set_stake`.
+  Any admin may `set_pause`, `fund_house`, `set_royale_settings` and schedule rooms; pausing only
+  stops new play, never settles, claims or withdrawals.
 - The relayer (backend sponsor key) pays fees and rent so players need no devnet SOL.
 
 ## Rules
@@ -109,7 +121,7 @@ Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-onl
 | Config | `FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK` |
 | Config authority and admin | `D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK` (`~/.config/beagly/authority.json`) |
 | Relayer (Config.relayer) | `5Xdf5re29oJpuvtxXxW7g1kK1TUZkSxWswLcfjkZtqh7`, the backend server's key (#23), set by `set_relayer` tx `ug5XNWF28wYvWGVpK6FJpqXwFprJS5e6stVAwBRBXgLAerzD6PT3rMMkmKk6AX7FAHjhDKttzioJ4VmQUtZAf1a` (13 Dec 2026). The old relayer `J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2` (`~/.config/beagly/relayer.json`) still pays fees for `devnet:smoke`, which only needs Config.relayer for private rooms |
-| Room scheduler (admin) | `8YAtjhrTdaf3GT7UTumJqLw68ua8iDEnaiEwXEb2G4Wk`, the backend room worker's own key (#24), schedules public rooms from `RoyaleSettings`. Added by `add_admin` tx `dZdhc64m34LM6xTnLdk62BC6QefTP7kPJicfYFCiaWTzVDtxncDUqzu4zEC95QsS8LYQigYQxvi2YSStdDWNkgD` (13 Dec 2026), funded 1 SOL for room rent. Separate from the relayer on purpose: an admin can `update_config`, `set_pause`, publish sets and `fund_house`, and the relayer co-signs transactions players build |
+| Room scheduler (admin) | `8YAtjhrTdaf3GT7UTumJqLw68ua8iDEnaiEwXEb2G4Wk`, the backend room worker's own key (#24), schedules public rooms from `RoyaleSettings`. Added by `add_admin` tx `dZdhc64m34LM6xTnLdk62BC6QefTP7kPJicfYFCiaWTzVDtxncDUqzu4zEC95QsS8LYQigYQxvi2YSStdDWNkgD` (13 Dec 2026), funded 1 SOL for room rent. Separate from the relayer on purpose: an admin can `set_pause`, `set_royale_settings`, schedule rooms and `fund_house`, and the relayer co-signs transactions players build |
 | House vault token account | `EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E`, funded 10,000 tUSDC |
 | Quick params | house edge 300 bps, max liability 100 bps, daily limit 500 tUSDC, reveal timeout 300 s, deal TTL 7,200 s |
 | Royale settings | pick 15 s, reveal 15 s, 10 rounds, 2–16 players, fee 200 bps, entries 1 / 5 / 10 tUSDC |
@@ -173,7 +185,7 @@ header of the script). Running the devnet scripts spends SOL: Axel's approval, e
 | Role | Held by | Can | Changed with |
 | --- | --- | --- | --- |
 | Upgrade authority (loader) | deployer key, later a multisig | replace the program code, extend ProgramData, move itself | `solana program set-upgrade-authority` |
-| Config authority (`Config.authority`) | the upgrade authority *at `init_config`* | edit the admin list, set the relayer, withdraw house profit, `transfer_authority` | `transfer_authority` |
+| Config authority (`Config.authority`) | the upgrade authority *at `init_config`* | edit the admin list, set the relayer, `update_config`, publish card sets, `set_card_set_stake`, withdraw house profit, `transfer_authority` | `transfer_authority` |
 
 `init_config` requires the upgrade authority as signer so nobody can front-run initialization;
 after that the two are independent (`config_authority_is_independent_of_the_upgrade_authority`
@@ -221,7 +233,7 @@ the authority key pays the rent of the Royale settings and of each card set.
 | `publish-set <id> [--stake <tUSDC>]` | reads the set from Postgres (`DATABASE_URL`, schema `BEAGLY_DB_SCHEMA`, default `dataset`) in a read-only transaction, recomputes every leaf hash, the root and every stored proof, then `publish_card_set`. Refuses a set whose rule is not R6v1 unless `--any-rule` (a root is permanent for its set id) | the CardSet exists with the same root, size, depth, kind, p_rug and rule (different values = error) |
 | `set-mint-authority <address>` | SPL `SetAuthority(MintTokens)` on tUSDC to `<address>`, signed by whichever key holds it now: the authority key (first hand-over to the faucet key, #57) or `BEAGLY_MINTER` (default `~/.config/beagly/faucet.json` when present; rotating the faucet key, e.g. to a key generated on the backend server). Config is untouched. Afterwards `fund-house` mints with `BEAGLY_MINTER` | the mint authority already is `<address>` (a current authority held by neither key is refused) |
 | `set-relayer <address>` | `set_relayer` signed by the Config authority: Config.relayer = `<address>` (the backend server's own relayer key; its private key never leaves the server). Only private rooms check it onchain | Config.relayer already is `<address>` |
-| `add-admin <address>` | `add_admin` signed by the Config authority (max 8 admins). Give it a key that does nothing else: admins can change Config, pause, publish sets and schedule rooms | `<address>` already in the admin list |
+| `add-admin <address>` | `add_admin` signed by the Config authority (max 8 admins). Give it a key that does nothing else: admins can pause, fund the house, change Royale settings and schedule rooms | `<address>` already in the admin list |
 | `status` | JSON: upgrade authority, key balances, mint, Config, Royale settings, house balance and counters, every CardSet (getProgramAccounts) with its recorded tx | |
 
 Defaults (all changeable later with `update_config`, `set_royale_settings`, `set_card_set_stake`):
@@ -268,6 +280,39 @@ funds) and prints the cost estimate without sending. Progress goes to stderr, th
 run can be cleaned up. Values other activity can move (house vault, authority SOL) are reported but
 do not fail the run. Tested in `tests-e2e/devnet-smoke.e2e.test.ts` (the Waiter is injected: Surfpool
 time travel there, real polling of the Clock sysvar on devnet).
+
+### Settle sweeper
+
+**Why.** `quick_request_deal`, `quick_draw` and `quick_predict` can be sent from a player's own wallet,
+without the relayer, and `quick_claim_timeout` pays a prediction as right once
+`quick_reveal_timeout_secs` (300 s on devnet) pass without a reveal. The backend only settles the
+predictions that come through its API, so a self-played wrong prediction would be paid as right.
+`quick_settle` is permissionless: `scripts/devnet-settle-sweeper.ts` (`pnpm devnet:sweep`) settles
+every predicted, unsettled card long before the timeout.
+
+Every `--interval` seconds (default 20): `getProgramAccounts` for QuickDeal accounts (memcmp on the
+discriminator), cards with the predicted bit set and the settled bit clear, leaf + proof from
+`card_set_leaves` (`DATABASE_URL`, default the local Postgres, `BEAGLY_DB_SCHEMA` default `dataset`,
+read-only connection), leaf hash and root recomputed and compared with the onchain CardSet root, then
+one `quick_settle` per card. A proof that does not reach the root is never sent (an `error` line). A
+card someone else settled first (AlreadySettled, in simulation or onchain) is a `skip` line, so it
+can run next to the backend relayer. Fee payer: `BEAGLY_SWEEPER`, else `BEAGLY_DEPLOYER` (default
+`~/.config/beagly/deployer.json`), 5,000 lamports per settle. Same sending rules as devnet-init. Stdout
+is one JSON line per `settle` (deal, card, set, leaf, outcome, side, signature), `skip`, `error`, and a
+`heartbeat` per pass with the counts. `--dry-run` reads and verifies one pass and sends nothing;
+`--once` sends one pass and exits non-zero on errors.
+
+```sh
+pnpm devnet:sweep --dry-run                     # what would be settled now
+nohup node scripts/devnet-settle-sweeper.ts --interval 20 > sweeper.log 2>&1 &
+```
+
+This is a stopgap run from a developer machine. **The backend must run the same sweep permanently**
+(server-side, with the relayer key and the server's database) for as long as `quick_claim_timeout`
+exists in this form. First run on devnet (13 Dec 2026): 1 predicted card left unsettled for 47 min,
+settled as a loss by `49Zi7arx4PmnTUAvQRyc9vukkkf2MFQWaujdzgzSytyFaNxF78dgLwx9bA8hWMHM3iAfUnPBAS9brGkPTLouoxQn`.
+Tested in `tests-e2e/devnet-settle-sweeper.e2e.test.ts` (self-played Quick with no relayer, settle,
+claim after the timeout refused, race with a second settler, forged proof refused, 15-card pass).
 
 ### Account layout and upgrade rules
 
@@ -316,7 +361,7 @@ Rules for every future program version (the e2e upgrade test is the template for
 ## Tests and measured compute
 
 - LiteSVM (`programs/beagly/tests/`): one file per area, shared harness in `tests/common/mod.rs`
-  (synthetic SlotHashes, Merkle `TestSet`, event decoding). 94 tests at the last run.
+  (synthetic SlotHashes, Merkle `TestSet`, event decoding). 100 tests at the last run.
 - End-to-end (`tests-e2e/`): `@solana/surfpool` 1.10 embedded (offline), the program from
   `target/deploy/beagly.so`, real transactions through `@beagly/client` + `@solana/kit`. The harness
   rewrites the ProgramData upgrade authority to a test key (Surfpool deploys with a placeholder),
@@ -328,7 +373,7 @@ Rules for every future program version (the e2e upgrade test is the template for
   (`withdraw` logs `beagly:upgrade-probe`); `test:e2e` builds it before the normal build. Its
   deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
   program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes),
-  plus 16 in `devnet-init.e2e.test.ts` and 8 in `devnet-smoke.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
+  plus 16 in `devnet-init.e2e.test.ts` 8 in `devnet-smoke.e2e.test.ts` and 4 in `devnet-settle-sweeper.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
   `postgres://beagly:beagly@localhost:54329/beagly`) for their throwaway schemas.
 
 Compute units measured on 12 Dec 2026, after the version / reserved fields (LiteSVM / surfnet):

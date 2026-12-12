@@ -18,6 +18,7 @@ import {
   getStartRoomInstruction,
   type Room,
   RoomStatus,
+  royaleCommitment,
 } from "@beagly/client";
 import type { Address, Instruction, KeyPairSigner, Rpc, SolanaRpcApi } from "@solana/kit";
 import type { Sql } from "../data/db.ts";
@@ -262,7 +263,11 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
     const heldBy = new Map<number, { side: number; salt: string }>();
     for (const h of held) {
       const i = players.indexOf(h.player_account);
-      if (i >= 0) heldBy.set(i, { side: Number(h.side), salt: h.salt });
+      if (i < 0) continue;
+      const side = Number(h.side) as 0 | 1;
+      const sealed = royaleCommitment(r.drawId, h.player_account as Address, side, unhex(h.salt));
+      if (Buffer.compare(Buffer.from(sealed), Buffer.from(r.commits[i] as Uint8Array)) === 0)
+        heldBy.set(i, { side, salt: h.salt });
     }
     const step = nextStep(
       {
@@ -300,19 +305,31 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
           [getRoyaleDrawInstruction({ room: roomAddr, cardSet: r.cardSet })],
           "royale_draw",
         );
-      case "reveal":
-        return send(
-          step.indices.map((index) => {
-            const h = heldBy.get(index) as { side: number; salt: string };
-            return getRoyaleRevealPickInstruction({
-              room: roomAddr,
-              index,
-              side: h.side,
-              salt: unhex(h.salt),
-            });
-          }),
-          `royale_reveal_pick ${step.indices.join(",")}`,
-        );
+      case "reveal": {
+        const reveal = (index: number) => {
+          const h = heldBy.get(index) as { side: number; salt: string };
+          return getRoyaleRevealPickInstruction({
+            room: roomAddr,
+            index,
+            side: h.side,
+            salt: unhex(h.salt),
+          });
+        };
+        try {
+          return await send(
+            step.indices.map(reveal),
+            `royale_reveal_pick ${step.indices.join(",")}`,
+          );
+        } catch (e) {
+          if (step.indices.length === 1) throw e;
+          say(roomAddr, `reveal batch failed (${(e as Error).message}); one by one`);
+        }
+        for (const index of step.indices)
+          await send([reveal(index)], `royale_reveal_pick ${index}`).catch((e: unknown) =>
+            say(roomAddr, `royale_reveal_pick ${index} failed: ${(e as Error).message}`),
+          );
+        return;
+      }
       case "settle":
         return settle(roomAddr, r, setId);
       case "claim":
@@ -421,8 +438,17 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
         await game`UPDATE rooms SET create_tx = ${sig} WHERE room_address = ${roomAddr}`;
         say(roomAddr, `schedule_room entry ${item.entry} at ${item.startTs}: ${sig}`);
       } catch (e) {
-        const exists = (await fetchAllMaybeRoom(rpc, [roomAddr]))[0]?.exists;
-        if (!exists) await game`DELETE FROM rooms WHERE room_address = ${roomAddr}`;
+        const a = (await fetchAllMaybeRoom(rpc, [roomAddr], { commitment: "confirmed" }))[0];
+        const ours =
+          a?.exists &&
+          a.programAddress === programId &&
+          !a.data.private &&
+          a.data.creator === s.address &&
+          a.data.roomId === item.roomId;
+        if (!ours) {
+          await game`DELETE FROM rooms WHERE room_address = ${roomAddr} AND create_tx IS NULL`;
+          if (a?.exists) say(roomAddr, "schedule_room failed: the id is taken by another room");
+        }
         throw e;
       }
     }

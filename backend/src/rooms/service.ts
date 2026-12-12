@@ -1,4 +1,4 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 import {
   BEAGLY_PROGRAM_ADDRESS,
   CREATE_PRIVATE_ROOM_DISCRIMINATOR,
@@ -71,6 +71,7 @@ export interface RoomsDeps {
   relayer: KeyPairSigner;
   dataset: Sql;
   game: Sql;
+  codeSecret: Uint8Array;
   limits?: Partial<RoomLimits>;
   log?: (line: string) => void;
 }
@@ -79,8 +80,8 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
 const HEX32 = /^[0-9a-f]{64}$/;
 
-export const codeHash = (code: string) =>
-  createHash("sha256").update(code.trim().toUpperCase()).digest("hex");
+export const codeHash = (secret: Uint8Array, code: string) =>
+  createHmac("sha256", secret).update(code.trim().toUpperCase()).digest("hex");
 
 export const newRoomCode = () =>
   Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
@@ -136,6 +137,8 @@ export function createRooms(deps: RoomsDeps) {
   const tooMany = () =>
     new RelayError(429, "rate_limited", "Too many requests. Slow down a little.");
   const noRoom = () => new RelayError(404, "no_room", "No such room.");
+  if (deps.codeSecret.length < 32) throw new Error("the room code secret must be 32 bytes or more");
+  const hashCode = (code: string) => codeHash(deps.codeSecret, code);
 
   let setsCache: { at: number; v: Promise<Map<Address, number>> } | null = null;
   const royaleSets = () => {
@@ -268,39 +271,48 @@ export function createRooms(deps: RoomsDeps) {
         "bad_start",
         `A private room must start within ${Math.round(limits.privateMaxLeadSecs / 60)} minutes.`,
       );
-    const [mine] = await deps.game`
-      SELECT count(*)::int AS n FROM rooms
-      WHERE private AND creator = ${p.owner} AND status = 'open' AND closed_at IS NULL`;
-    if (Number(mine?.n ?? 0) > 0)
-      throw new RelayError(429, "too_many_rooms", "You already have a private room waiting.");
-    const [all] = await deps.game`
-      SELECT count(*)::int AS n FROM rooms WHERE private AND status = 'open' AND closed_at IS NULL`;
-    if (Number(all?.n ?? 0) >= limits.privateMaxOpen)
-      throw new RelayError(429, "too_many_rooms", "Too many private rooms are waiting. Try later.");
     const lockKey = `create:${p.owner}`;
     if (!locks.lock(lockKey))
       throw new RelayError(409, "in_flight", "A room request is already on its way.");
     try {
+      const [mine] = await deps.game`
+        SELECT count(*)::int AS n FROM rooms
+        WHERE private AND creator = ${p.owner} AND status = 'open' AND closed_at IS NULL`;
+      if (Number(mine?.n ?? 0) > 0)
+        throw new RelayError(429, "too_many_rooms", "You already have a private room waiting.");
+      const [all] = await deps.game`
+        SELECT count(*)::int AS n FROM rooms WHERE private AND status = 'open' AND closed_at IS NULL`;
+      if (Number(all?.n ?? 0) >= limits.privateMaxOpen)
+        throw new RelayError(
+          429,
+          "too_many_rooms",
+          "Too many private rooms are waiting. Try later.",
+        );
       let code = newRoomCode();
       for (let i = 0; i < 5; i++) {
         const [taken] = await deps.game`
-          SELECT 1 FROM rooms WHERE code_hash = ${codeHash(code)} AND closed_at IS NULL`;
+          SELECT 1 FROM rooms WHERE code_hash = ${hashCode(code)} AND closed_at IS NULL`;
         if (!taken) break;
         code = newRoomCode();
       }
-      if (await room(roomAddr)) throw new RelayError(409, "not_open", "This room id is taken.");
-      await deps.game`
+      const taken = () => new RelayError(409, "not_open", "This room id is taken.");
+      if (await room(roomAddr)) throw taken();
+      const inserted = await deps.game`
         INSERT INTO rooms (room_address, room_id, set_id, private, code_hash, creator, entry,
           max_players, rounds_max, pick_time_secs, starts_at, status)
-        SELECT ${roomAddr}, ${args.roomId.toString()}, ${setId}, true, ${codeHash(code)}, ${p.owner},
+        SELECT ${roomAddr}, ${args.roomId.toString()}, ${setId}, true, ${hashCode(code)}, ${p.owner},
           ${args.entry.toString()}, 16, 1, 1, ${Number(args.startTs)}, 'open'
-        ON CONFLICT DO NOTHING`;
+        ON CONFLICT DO NOTHING
+        RETURNING room_address`;
+      if (inserted.length === 0) throw taken();
       let signature: string;
       try {
         signature = await sender.cosign(decoded.transaction, "create_private_room");
       } catch (e) {
         if (!(await room(roomAddr).catch(() => null)))
           await deps.game`DELETE FROM rooms WHERE room_address = ${roomAddr}`;
+        if (e instanceof RelayError && e.message.includes("RoomIdOutOfRange"))
+          throw new RelayError(403, "bad_room_id", "A private room id must be at least 2^63.");
         throw e;
       }
       const r = await room(roomAddr);
@@ -331,7 +343,7 @@ export function createRooms(deps: RoomsDeps) {
     const row = await managed(roomAddr);
     if (
       row.private &&
-      (!code || !CODE.test(code.trim().toUpperCase()) || codeHash(code) !== row.code_hash)
+      (!code || !CODE.test(code.trim().toUpperCase()) || hashCode(code) !== row.code_hash)
     )
       throw new RelayError(403, "wrong_code", "That room code is not right.");
     const p = await player(playerAccount, signer);
@@ -416,7 +428,16 @@ export function createRooms(deps: RoomsDeps) {
         ON CONFLICT (room_address, draw_id, player_account)
         DO UPDATE SET side = excluded.side, salt = excluded.salt
         WHERE room_picks.commit_tx = 'pending'`;
-      const signature = await sender.cosign(decoded.transaction, "royale_commit");
+      let signature: string;
+      try {
+        signature = await sender.cosign(decoded.transaction, "royale_commit");
+      } catch (e) {
+        await deps.game`
+          DELETE FROM room_picks
+          WHERE room_address = ${roomAddr} AND draw_id = ${r.drawId.toString()}
+            AND player_account = ${playerAccount} AND commit_tx = 'pending'`;
+        throw e;
+      }
       await deps.game`
         UPDATE room_picks SET commit_tx = ${signature}
         WHERE room_address = ${roomAddr} AND draw_id = ${r.drawId.toString()}
@@ -450,7 +471,7 @@ export function createRooms(deps: RoomsDeps) {
     if (!CODE.test(code.trim().toUpperCase())) throw noRoom();
     const [row] = await deps.game`
       SELECT room_address FROM rooms
-      WHERE code_hash = ${codeHash(code)} AND private AND closed_at IS NULL`;
+      WHERE code_hash = ${hashCode(code)} AND private AND closed_at IS NULL`;
     if (!row) throw noRoom();
     return row.room_address as string;
   }

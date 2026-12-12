@@ -33,7 +33,9 @@ pub struct SetRoyaleSettings<'info> {
 }
 
 /// Admin: sets pick time, reveal time, rounds, allowed entries, max players, fee and the
-/// registration window. Rooms already created keep the rules they copied.
+/// registration window. Rooms already created keep the rules they copied, the fee is capped at
+/// `MAX_FEE_BPS` and goes to the house, and the house never pays into a room, so an admin cannot
+/// move house funds or change the terms of a room a player already joined.
 pub fn set_royale_settings_handler(
     ctx: Context<SetRoyaleSettings>,
     params: RoyaleParams,
@@ -138,7 +140,8 @@ pub struct ScheduleRoom<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Admin: a scheduled room (public, or private with a code checked by the backend).
+/// Admin: a scheduled room (public, or private with a code checked by the backend). Its id is
+/// below `PRIVATE_ROOM_ID_MIN`.
 pub fn schedule_room_handler(
     ctx: Context<ScheduleRoom>,
     room_id: u64,
@@ -147,6 +150,7 @@ pub fn schedule_room_handler(
     private: bool,
 ) -> Result<()> {
     ctx.accounts.config.require_not_paused(PAUSE_ROYALE)?;
+    require!(room_id < PRIVATE_ROOM_ID_MIN, BeaglyError::RoomIdOutOfRange);
     let a = ctx.accounts;
     init_room(
         &mut a.room,
@@ -188,7 +192,8 @@ pub struct CreatePrivateRoom<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// A player creates a private room; it still follows `RoyaleSettings`.
+/// A player creates a private room; it still follows `RoyaleSettings`. Its id is at or above
+/// `PRIVATE_ROOM_ID_MIN`, so it can never take the id of a scheduled room.
 pub fn create_private_room_handler(
     ctx: Context<CreatePrivateRoom>,
     room_id: u64,
@@ -196,6 +201,10 @@ pub fn create_private_room_handler(
     start_ts: i64,
 ) -> Result<()> {
     ctx.accounts.config.require_not_paused(PAUSE_ROYALE)?;
+    require!(
+        room_id >= PRIVATE_ROOM_ID_MIN,
+        BeaglyError::RoomIdOutOfRange
+    );
     let now = Clock::get()?.unix_timestamp;
     let a = ctx.accounts;
     a.player_account.check_signer(&a.signer.key(), now)?;

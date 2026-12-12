@@ -49,6 +49,10 @@ fn multiplier_is_one_minus_edge_over_side_share() {
     );
 }
 
+/// Program-level test: `quick_predict` and `quick_settle` are accepted in one transaction. This
+/// is NOT the app flow: a client holding the reveal would know the answer before predicting. The
+/// live flow is two transactions, the predict signed by the session key, then the settle sent by
+/// the relayer / sweeper.
 #[test]
 fn right_prediction_settles_in_one_tx_signed_by_session_with_relayer_paying() {
     let stake = 4 * USDC;
@@ -285,10 +289,7 @@ fn daily_limit_applies_and_resets_next_day() {
     let admin = env.authority.insecure_clone();
     let mut params = default_params();
     params.quick_daily_limit = 5 * USDC;
-    let i = env.admin_ix(
-        &admin.pubkey(),
-        beagly::instruction::UpdateConfig { params },
-    );
+    let i = env.update_config_ix(&admin.pubkey(), params);
     ok(env.send(&[i], &admin, &[]));
     let deal = env.deal(&p, 1);
     ok(env.predict_and_settle(&p, &deal, &set, 0, SIDE_RUG));
@@ -409,6 +410,63 @@ fn pause_blocks_new_predictions_but_not_settlement() {
         &set.reveal(env.quick_deal_state(&deal).cards[0]),
     );
     ok(env.send(&[i], &relayer, &[]));
+}
+
+/// Any admin may pause, and pausing never traps money: with every mode paused by an admin that
+/// is not the authority, settles, timeout claims, player withdrawals and house withdrawals all
+/// still go through.
+#[test]
+fn admin_pause_never_blocks_settles_claims_or_withdrawals() {
+    let (mut env, set, p) = setup();
+    let deal = env.deal(&p, 1);
+    let relayer = env.relayer.insecure_clone();
+    for c in 0..2u8 {
+        let i = env.predict_ix(&p.session.pubkey(), &p, &deal, 1, c, SIDE_RUG);
+        ok(env.send(&[i], &relayer, &[&p.session]));
+    }
+    let admin = env.new_wallet();
+    env.add_admin(&admin.pubkey());
+    let i = env.admin_ix(
+        &admin.pubkey(),
+        beagly::instruction::SetPause { paused: PAUSE_ALL },
+    );
+    ok(env.send(&[i], &admin, &[]));
+    assert_eq!(env.config().paused, PAUSE_ALL);
+
+    // Card 0: the relayer settles with the reveal.
+    let i = env.settle_ix(
+        &p,
+        &deal,
+        1,
+        0,
+        &set.reveal(env.quick_deal_state(&deal).cards[0]),
+    );
+    ok(env.send(&[i], &relayer, &[]));
+    // Card 1: nobody reveals; anyone claims the timeout.
+    env.advance_time(300);
+    let anyone = env.new_wallet();
+    let t = env.timeout_ix(&p, &deal, 1, 1);
+    ok(env.send(&[t], &anyone, &[]));
+    assert_eq!(env.house().reserved_liability, 0);
+
+    // The player withdraws everything with the main wallet.
+    let bal = env.player_account(&p).balance;
+    let dest = env.token_account(&p.owner.pubkey(), 0);
+    let i = env.withdraw_ix(&p.owner.pubkey(), &p.account(), &dest, bal);
+    ok(env.send(&[i], &relayer, &[&p.owner]));
+    assert_eq!(env.token_balance(&dest), bal);
+    assert_eq!(env.player_account(&p).balance, 0);
+
+    // The authority withdraws house funds.
+    let auth = env.authority.insecure_clone();
+    let auth_token = env.token_account(&auth.pubkey(), 0);
+    let i = env.withdraw_house_ix(&auth.pubkey(), &auth_token, USDC);
+    ok(env.send(&[i], &auth, &[]));
+    assert_eq!(env.token_balance(&auth_token), USDC);
+
+    // New play stays blocked.
+    let i = env.quick_deal_ix(&p.session.pubkey(), &relayer.pubkey(), &p.account(), 1);
+    assert_beagly_err(env.send(&[i], &relayer, &[&p.session]), BeaglyError::Paused);
 }
 
 #[test]

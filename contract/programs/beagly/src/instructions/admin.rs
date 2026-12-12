@@ -1,5 +1,5 @@
-//! Config, admin list and pause. Only the authority edits the admin list and the relayer;
-//! any admin may change game parameters and pause flags.
+//! Config, admin list and pause. Only the authority edits the admin list, the relayer and the
+//! Quick parameters (they bound what the house can lose); any admin may set the pause flags.
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
@@ -132,13 +132,27 @@ pub struct AdminOnly<'info> {
     pub config: Box<Account<'info, Config>>,
 }
 
-pub fn update_config_handler(ctx: Context<AdminOnly>, params: ConfigParams) -> Result<()> {
+/// Same accounts as `AdminOnly`, but the signer must be `Config.authority`: these parameters
+/// (house edge, max liability, daily limit, reveal timeout) decide how much the house can lose.
+/// The field keeps the name `admin` so clients built against the IDL do not change.
+#[derive(Accounts)]
+pub struct UpdateConfig<'info> {
+    /// Must be `Config.authority`; any other admin is refused.
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump,
+        constraint = config.authority == admin.key() @ BeaglyError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+}
+
+pub fn update_config_handler(ctx: Context<UpdateConfig>, params: ConfigParams) -> Result<()> {
     params.validate()?;
     ctx.accounts.config.params = params;
     emit!(ConfigUpdated { params });
     Ok(())
 }
 
+/// Any admin. Pausing only stops new play (deals, predictions, Practice reveals, new rooms and
+/// joins); settles, timeout claims, room claims and cancels, and withdrawals never check it.
 pub fn set_pause_handler(ctx: Context<AdminOnly>, paused: u8) -> Result<()> {
     require!(paused & !PAUSE_ALL == 0, BeaglyError::InvalidParams);
     ctx.accounts.config.paused = paused;

@@ -1,9 +1,16 @@
-export const PRIVATE_ROOM_ID_MIN = 1n << 63n;
+import { randomBytes } from "node:crypto";
+import { PRIVATE_ROOM_ID_MIN } from "@beagly/client";
+
+export { PRIVATE_ROOM_ID_MIN };
 
 export const isPrivateRoomId = (id: bigint) => id >= PRIVATE_ROOM_ID_MIN;
 
-export const scheduledRoomId = (startTs: number, entryIndex: number) =>
-  BigInt(startTs) * 4n + BigInt(entryIndex);
+export function randomPublicRoomId(): bigint {
+  for (;;) {
+    const id = randomBytes(8).readBigUInt64BE() & (PRIVATE_ROOM_ID_MIN - 1n);
+    if (id > 0n) return id;
+  }
+}
 
 export interface ScheduleSettings {
   allowedEntries: bigint[];
@@ -34,7 +41,7 @@ export function roomsToSchedule(o: {
     const index = o.settings.allowedEntries.indexOf(entry);
     if (entry <= 0n || index < 0) continue;
     if (o.upcoming.some((u) => u.entry === entry && u.startTs > o.now)) continue;
-    plan.push({ entry, startTs, roomId: scheduledRoomId(startTs, index) });
+    plan.push({ entry, startTs, roomId: randomPublicRoomId() });
   }
   return plan;
 }

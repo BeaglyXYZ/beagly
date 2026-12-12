@@ -3,8 +3,8 @@ import { test } from "node:test";
 import {
   isPrivateRoomId,
   PRIVATE_ROOM_ID_MIN,
+  randomPublicRoomId,
   roomsToSchedule,
-  scheduledRoomId,
 } from "./schedule.ts";
 
 const settings = {
@@ -21,9 +21,11 @@ test("one upcoming public room per scheduled entry, on the next slot of the inte
     settings,
     upcoming: [],
   });
-  assert.deepEqual(plan, [
-    { entry: 1_000_000n, startTs: 1_800, roomId: scheduledRoomId(1_800, 0) },
-  ]);
+  assert.deepEqual(
+    plan.map(({ entry, startTs }) => ({ entry, startTs })),
+    [{ entry: 1_000_000n, startTs: 1_800 }],
+  );
+  assert.equal(isPrivateRoomId(plan[0]?.roomId as bigint), false);
 });
 
 test("nothing is scheduled while an upcoming room for that entry is open", () => {
@@ -78,10 +80,13 @@ test("entries the settings do not allow are never scheduled", () => {
   assert.deepEqual(plan, []);
 });
 
-test("scheduled and private room ids never collide", () => {
-  const id = scheduledRoomId(4_102_444_800, 3);
-  assert.ok(id < PRIVATE_ROOM_ID_MIN);
-  assert.equal(isPrivateRoomId(id), false);
+test("public room ids are random and below 2^63, private ids start at 2^63", () => {
+  const ids = Array.from({ length: 1_000 }, randomPublicRoomId);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ids) {
+    assert.ok(id > 0n && id < PRIVATE_ROOM_ID_MIN);
+    assert.equal(isPrivateRoomId(id), false);
+  }
+  assert.ok(ids.some((id) => id > 1n << 61n));
   assert.equal(isPrivateRoomId(PRIVATE_ROOM_ID_MIN), true);
-  assert.notEqual(scheduledRoomId(1_800, 0), scheduledRoomId(1_800, 1));
 });
