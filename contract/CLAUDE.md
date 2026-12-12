@@ -19,6 +19,7 @@ pnpm upgrade:devnet            # SBPFv3 build + upgrade in place, see "Upgrades"
 pnpm upgrade-authority:show    # program id, upgrade authority, data length, last deploy slot
 pnpm devnet:init <subcommand>  # tUSDC mint, Config, house funding, card sets, see "Devnet init"
 pnpm devnet:smoke quick|royale|all [--dry-run]  # one Quick game + one room on devnet, see "Devnet smoke"
+pnpm devnet:sweep [--once|--dry-run] [--interval 20]  # settles every unsettled Quick prediction, see "Settle sweeper"
 ```
 
 From the repo root: `pnpm contract:test`, `pnpm contract:e2e`.
@@ -269,6 +270,39 @@ run can be cleaned up. Values other activity can move (house vault, authority SO
 do not fail the run. Tested in `tests-e2e/devnet-smoke.e2e.test.ts` (the Waiter is injected: Surfpool
 time travel there, real polling of the Clock sysvar on devnet).
 
+### Settle sweeper
+
+**Why.** `quick_request_deal`, `quick_draw` and `quick_predict` can be sent from a player's own wallet,
+without the relayer, and `quick_claim_timeout` pays a prediction as right once
+`quick_reveal_timeout_secs` (300 s on devnet) pass without a reveal. The backend only settles the
+predictions that come through its API, so a self-played wrong prediction would be paid as right.
+`quick_settle` is permissionless: `scripts/devnet-settle-sweeper.ts` (`pnpm devnet:sweep`) settles
+every predicted, unsettled card long before the timeout.
+
+Every `--interval` seconds (default 20): `getProgramAccounts` for QuickDeal accounts (memcmp on the
+discriminator), cards with the predicted bit set and the settled bit clear, leaf + proof from
+`card_set_leaves` (`DATABASE_URL`, default the local Postgres, `BEAGLY_DB_SCHEMA` default `dataset`,
+read-only connection), leaf hash and root recomputed and compared with the onchain CardSet root, then
+one `quick_settle` per card. A proof that does not reach the root is never sent (an `error` line). A
+card someone else settled first (AlreadySettled, in simulation or onchain) is a `skip` line, so it
+can run next to the backend relayer. Fee payer: `BEAGLY_SWEEPER`, else `BEAGLY_DEPLOYER` (default
+`~/.config/beagly/deployer.json`), 5,000 lamports per settle. Same sending rules as devnet-init. Stdout
+is one JSON line per `settle` (deal, card, set, leaf, outcome, side, signature), `skip`, `error`, and a
+`heartbeat` per pass with the counts. `--dry-run` reads and verifies one pass and sends nothing;
+`--once` sends one pass and exits non-zero on errors.
+
+```sh
+pnpm devnet:sweep --dry-run                     # what would be settled now
+nohup node scripts/devnet-settle-sweeper.ts --interval 20 > sweeper.log 2>&1 &
+```
+
+This is a stopgap run from a developer machine. **The backend must run the same sweep permanently**
+(server-side, with the relayer key and the server's database) for as long as `quick_claim_timeout`
+exists in this form. First run on devnet (13 Dec 2026): 1 predicted card left unsettled for 47 min,
+settled as a loss by `49Zi7arx4PmnTUAvQRyc9vukkkf2MFQWaujdzgzSytyFaNxF78dgLwx9bA8hWMHM3iAfUnPBAS9brGkPTLouoxQn`.
+Tested in `tests-e2e/devnet-settle-sweeper.e2e.test.ts` (self-played Quick with no relayer, settle,
+claim after the timeout refused, race with a second settler, forged proof refused, 15-card pass).
+
 ### Account layout and upgrade rules
 
 Every account has `version: u8` as its **first field** (byte 8, right after the discriminator),
@@ -328,7 +362,7 @@ Rules for every future program version (the e2e upgrade test is the template for
   (`withdraw` logs `beagly:upgrade-probe`); `test:e2e` builds it before the normal build. Its
   deploy test is skipped when `target/deploy/beagly-keypair.json` is not the key of the declared
   program id on that machine. 14 tests at the last run (~1 min, most of it the two buffer writes),
-  plus 16 in `devnet-init.e2e.test.ts` and 8 in `devnet-smoke.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
+  plus 16 in `devnet-init.e2e.test.ts` 8 in `devnet-smoke.e2e.test.ts` and 4 in `devnet-settle-sweeper.e2e.test.ts`, which need the local Postgres (`DATABASE_URL`, default
   `postgres://beagly:beagly@localhost:54329/beagly`) for their throwaway schemas.
 
 Compute units measured on 12 Dec 2026, after the version / reserved fields (LiteSVM / surfnet):
