@@ -3745,6 +3745,13 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `CardSet::VERSION` at publish."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "set_id",
             "type": "u32"
           },
@@ -3820,6 +3827,19 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc. Placed",
+              "before `used` so every fixed field keeps a fixed offset (the bitmap length varies)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           },
           {
             "name": "used",

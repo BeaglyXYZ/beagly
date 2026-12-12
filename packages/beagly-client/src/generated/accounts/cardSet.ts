@@ -67,6 +67,8 @@ export function getCardSetDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type CardSet = {
   discriminator: ReadonlyUint8Array;
+  /** Layout version, `CardSet::VERSION` at publish. */
+  version: number;
   setId: number;
   kind: CardSetKind;
   /** Root of the leaf tree (hash scheme v1, padded to 2^depth with zero leaves). */
@@ -88,11 +90,18 @@ export type CardSet = {
   drawNonce: bigint;
   usedCount: number;
   bump: number;
+  /**
+   * Zero bytes kept for fields added by later program versions without a realloc. Placed
+   * before `used` so every fixed field keeps a fixed offset (the bitmap length varies).
+   */
+  reserved: ReadonlyUint8Array;
   /** Bit i set = leaf i was dealt. Empty for Practice sets (cards are reusable). */
   used: ReadonlyUint8Array;
 };
 
 export type CardSetArgs = {
+  /** Layout version, `CardSet::VERSION` at publish. */
+  version: number;
   setId: number;
   kind: CardSetKindArgs;
   /** Root of the leaf tree (hash scheme v1, padded to 2^depth with zero leaves). */
@@ -114,6 +123,11 @@ export type CardSetArgs = {
   drawNonce: number | bigint;
   usedCount: number;
   bump: number;
+  /**
+   * Zero bytes kept for fields added by later program versions without a realloc. Placed
+   * before `used` so every fixed field keeps a fixed offset (the bitmap length varies).
+   */
+  reserved: ReadonlyUint8Array;
   /** Bit i set = leaf i was dealt. Empty for Practice sets (cards are reusable). */
   used: ReadonlyUint8Array;
 };
@@ -123,6 +137,7 @@ export function getCardSetEncoder(): Encoder<CardSetArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["version", getU8Encoder()],
       ["setId", getU32Encoder()],
       ["kind", getCardSetKindEncoder()],
       ["merkleRoot", fixEncoderSize(getBytesEncoder(), 32)],
@@ -136,6 +151,7 @@ export function getCardSetEncoder(): Encoder<CardSetArgs> {
       ["drawNonce", getU64Encoder()],
       ["usedCount", getU32Encoder()],
       ["bump", getU8Encoder()],
+      ["reserved", fixEncoderSize(getBytesEncoder(), 64)],
       ["used", addEncoderSizePrefix(getBytesEncoder(), getU32Encoder())],
     ]),
     (value) => ({ ...value, discriminator: CARD_SET_DISCRIMINATOR }),
@@ -146,6 +162,7 @@ export function getCardSetEncoder(): Encoder<CardSetArgs> {
 export function getCardSetDecoder(): Decoder<CardSet> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["version", getU8Decoder()],
     ["setId", getU32Decoder()],
     ["kind", getCardSetKindDecoder()],
     ["merkleRoot", fixDecoderSize(getBytesDecoder(), 32)],
@@ -159,6 +176,7 @@ export function getCardSetDecoder(): Decoder<CardSet> {
     ["drawNonce", getU64Decoder()],
     ["usedCount", getU32Decoder()],
     ["bump", getU8Decoder()],
+    ["reserved", fixDecoderSize(getBytesDecoder(), 64)],
     ["used", addDecoderSizePrefix(getBytesDecoder(), getU32Decoder())],
   ]);
 }
