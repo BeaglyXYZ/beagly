@@ -58,4 +58,18 @@ pub mod beagly {
     pub fn publish_card_set(ctx: Context<PublishCardSet>, args: PublishCardSetArgs) -> Result<()> {
         publish_card_set_handler(ctx, args)
     }
+
+    // ---- Practice ----
+
+    /// Proves a Practice card's outcome against its set root. Practice cards are reusable.
+    pub fn reveal_card(
+        ctx: Context<RevealCard>,
+        leaf_index: u32,
+        outcome: u8,
+        meta_hash: [u8; 32],
+        salt: [u8; 32],
+        proof: Vec<[u8; 32]>,
+    ) -> Result<()> {
+        reveal_card_handler(ctx, leaf_index, outcome, meta_hash, salt, proof)
+    }
 }

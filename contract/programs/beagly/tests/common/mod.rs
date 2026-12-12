@@ -540,3 +540,40 @@ impl Env {
         self.fetch(&card_set_pda(set_id))
     }
 }
+
+impl Env {
+    pub fn reveal_card_ix(&self, set_id: u32, r: &CardReveal) -> Instruction {
+        ix(
+            beagly::accounts::RevealCard {
+                config: config_pda(),
+                card_set: card_set_pda(set_id),
+            },
+            beagly::instruction::RevealCard {
+                leaf_index: r.leaf_index,
+                outcome: r.outcome,
+                meta_hash: r.meta_hash,
+                salt: r.salt,
+                proof: r.proof.clone(),
+            },
+        )
+    }
+
+    pub fn set_pause(&mut self, paused: u8) {
+        let auth = self.authority.insecure_clone();
+        let i = self.admin_ix(&auth.pubkey(), beagly::instruction::SetPause { paused });
+        ok(self.send(&[i], &auth, &[]));
+    }
+}
+
+/// Decodes Anchor `emit!` events of type `E` from transaction logs.
+pub fn events<E: anchor_lang::AnchorDeserialize + anchor_lang::Discriminator>(
+    logs: &[String],
+) -> Vec<E> {
+    use base64::Engine;
+    logs.iter()
+        .filter_map(|l| l.strip_prefix("Program data: "))
+        .filter_map(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+        .filter(|d| d.starts_with(E::DISCRIMINATOR))
+        .filter_map(|d| E::deserialize(&mut &d[E::DISCRIMINATOR.len()..]).ok())
+        .collect()
+}
