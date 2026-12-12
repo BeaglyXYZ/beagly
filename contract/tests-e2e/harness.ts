@@ -5,14 +5,18 @@ import {
   BEAGLY_PROGRAM_ADDRESS,
   type CardSetKind,
   type ConfigParamsArgs,
+  createSessionKey,
   findCardSetPda,
   findConfigPda,
   findHouseTokenPda,
+  findPlayerAccountPda,
   findPoolTokenPda,
   getAddAdminInstructionAsync,
+  getDepositWithSessionInstructions,
   getFundHouseInstructionAsync,
   getInitConfigInstructionAsync,
   getPublishCardSetInstructionAsync,
+  sessionExpiry,
 } from "@beagly/client";
 import { cardMetaHash, leafHash, merkleTree, type Outcome } from "@beagly/shared";
 import {
@@ -141,7 +145,12 @@ export async function startEnv() {
   const pdBytes = Buffer.from(pd.value.data[0], "base64");
   pdBytes[12] = 1;
   pdBytes.set(getAddressEncoder().encode(authority.address), 13);
-  surfnet.setAccount(programData, Number(pd.value.lamports), new Uint8Array(pdBytes), pd.value.owner);
+  surfnet.setAccount(
+    programData,
+    Number(pd.value.lamports),
+    new Uint8Array(pdBytes),
+    pd.value.owner,
+  );
 
   // Test USDC: 6 decimals, minted by the authority.
   const mintSigner = await generateKeyPairSigner();
@@ -340,4 +349,41 @@ export async function publish(
     admin,
   );
   return cardSet;
+}
+
+export interface Player {
+  owner: KeyPairSigner;
+  session: KeyPairSigner;
+  account: Address;
+  ownerToken: Address;
+}
+
+/**
+ * A player whose wallet holds `walletUsdc`, then deposits `deposit` and registers a session key
+ * (limit `limit`, 1 hour) in ONE transaction: the wallet signs once, the relayer pays.
+ */
+export async function newPlayer(
+  env: Env,
+  walletUsdc: bigint,
+  deposit: bigint,
+  limit: bigint,
+): Promise<Player & { sent: Sent }> {
+  // The owner holds no SOL: the relayer pays fees and the player account's rent.
+  const owner = await generateKeyPairSigner();
+  const ownerToken = await env.usdcAccount(owner.address, walletUsdc);
+  const { signer: session } = await createSessionKey();
+  const now = (await env.clock()).unixTimestamp;
+  const ixs = await getDepositWithSessionInstructions({
+    owner,
+    payer: env.relayer,
+    mint: env.mint,
+    ownerToken,
+    amount: deposit,
+    sessionKey: session.address,
+    expiry: sessionExpiry(now, 1),
+    limit,
+  });
+  const sent = await env.send(ixs, env.relayer);
+  const [account] = await findPlayerAccountPda({ owner: owner.address });
+  return { owner, session, account, ownerToken, sent };
 }
