@@ -466,3 +466,62 @@ fn quick_predict_and_settle_at_depth_14_fits_one_transaction() {
     );
     assert!(m.compute_units_consumed < 200_000);
 }
+
+/// Skip by scrolling: deal 3, predict 1, skip 2. Only the predicted card moves money, the skipped
+/// cards are never dealt again, and they can be predicted only until the deal expires.
+#[test]
+fn skipped_cards_move_no_money_and_are_never_dealt_again() {
+    let mut env = Env::new();
+    env.fund_house(1_000 * USDC);
+    // 4 cards: after a deal of 3 only one card is left in the set.
+    let set = TestSet::with_rugs(1, 4, 2, 2);
+    env.publish_quick(&set, 2 * USDC);
+    let p = env.player(200 * USDC, 100 * USDC, 100 * USDC);
+    let deal = env.deal_n(&p, 1, 3);
+    let tokens = (
+        env.token_balance(&pool_token_pda()),
+        env.token_balance(&house_token_pda()),
+    );
+    let truth = outcome_of(&env, &set, &deal, 1);
+    ok(env.predict_and_settle(&p, &deal, &set, 1, truth ^ 1));
+    // Only the predicted card's stake moved.
+    assert_eq!(env.player_account(&p).balance, 98 * USDC);
+    assert_eq!(env.token_balance(&house_token_pda()), tokens.1 + 2 * USDC);
+    assert_eq!(env.token_balance(&pool_token_pda()), tokens.0 - 2 * USDC);
+    let h = env.house();
+    assert_eq!((h.predictions, h.reserved), (1, 0));
+    // Skipped cards have no timeout claim.
+    let anyone = env.new_wallet();
+    env.advance_time(301);
+    for i in [0u8, 2] {
+        let t = env.timeout_ix(&p, &deal, 1, i);
+        assert_beagly_err(env.send(&[t], &anyone, &[]), BeaglyError::NotPredicted);
+    }
+    // The skipped cards stay used: the last free card is dealt, then the set is exhausted.
+    let last = env.deal_n(&p, 1, 1);
+    let dealt: Vec<u32> = env.quick_deal_state(&deal).cards[..3].to_vec();
+    assert!(!dealt.contains(&env.quick_deal_state(&last).cards[0]));
+    let relayer = env.relayer.insecure_clone();
+    let i = env.quick_deal_n_ix(&p.session.pubkey(), &relayer.pubkey(), &p.account(), 1, 1);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&p.session]),
+        BeaglyError::CardsExhausted,
+    );
+    // Before the deal expires a scrolled-past card can still be predicted ...
+    let truth = outcome_of(&env, &set, &deal, 0);
+    ok(env.predict_and_settle(&p, &deal, &set, 0, truth ^ 1));
+    assert_eq!(env.player_account(&p).balance, 96 * USDC);
+    // ... after it, the card is skipped for good and the balance does not change.
+    env.advance_time(7_200);
+    let owner = p.owner.insecure_clone();
+    let i = env.predict_ix(&owner.pubkey(), &p, &deal, 1, 2, SIDE_RUG);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&owner]),
+        BeaglyError::DealExpired,
+    );
+    assert_eq!(env.player_account(&p).balance, 96 * USDC);
+    // The expired deal closes with its unpredicted card abandoned.
+    let close = env.close_deal_ix(&owner.pubkey(), &p, &deal);
+    ok(env.send(&[close], &relayer, &[&owner]));
+    assert_eq!(env.card_set(1).used_count, 4);
+}
