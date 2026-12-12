@@ -13,6 +13,7 @@
     "build:upgrade-probe": "NO_DNA=1 anchor build --no-idl -- --features upgrade-probe && cp target/deploy/beagly.so target/deploy/beagly-upgrade-probe.so",
     "deploy:devnet": "pnpm build:devnet && node scripts/loader-v3.ts deploy target/deploy-sbpfv3/beagly.so",
     "upgrade:devnet": "pnpm build:devnet && node scripts/loader-v3.ts upgrade target/deploy-sbpfv3/beagly.so",
+    "devnet:init": "node scripts/devnet-init.ts",
     "upgrade-authority:show": "bash scripts/program.sh show",
     "build:devnet": "NO_DNA=1 anchor build && cd programs/beagly && NO_DNA=1 cargo build-sbf --tools-version v1.57 --arch v3 --sbf-out-dir ../../target/deploy-sbpfv3"
   },
@@ -25,6 +26,7 @@
     "@solana/kit": "^8.6.0",
     "@solana/surfpool": "1.10.0",
     "@types/node": "^24.19.5",
+    "postgres": "^4.3.0",
     "typescript": "^5.9.3"
   }
 }
