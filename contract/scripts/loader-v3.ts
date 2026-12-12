@@ -38,6 +38,7 @@ import {
 } from "@solana/kit";
 import {
   getDeployWithMaxDataLenInstruction,
+  getExtendProgramInstruction,
   getInitializeBufferInstruction,
   getUpgradeInstruction,
   getWriteInstruction,
@@ -132,6 +133,44 @@ function extendProgramChecked(
     ],
     data,
   } as Instruction;
+}
+
+/**
+ * Clusters differ: a cluster with the replacement active refuses the plain ExtendProgram
+ * ("superseded by ExtendProgramChecked"), and one without it refuses ExtendProgramChecked as
+ * invalid instruction data (devnet, 13 Dec 2026). Try the checked form; on a refusal in
+ * simulation (free, nothing lands) fall back to the plain form with the System Program passed.
+ */
+async function extendProgramData(
+  programData: Address,
+  program: Address,
+  authority: KeyPairSigner,
+  additionalBytes: number,
+) {
+  try {
+    return await send(authority, [
+      extendProgramChecked(programData, program, authority, additionalBytes),
+    ]);
+  } catch (e) {
+    const text = JSON.stringify(e, (_k, v) => (typeof v === "bigint" ? `${v}` : v));
+    if (!/invalid instruction data/i.test(text)) {
+      // Anything else (an expired blockhash, "extended in this block already") is transient.
+      return sendWithRetry(authority, [
+        extendProgramChecked(programData, program, authority, additionalBytes),
+      ]);
+    }
+    console.log("ExtendProgramChecked not active on this cluster; using ExtendProgram");
+  }
+  return sendWithRetry(authority, [
+    getExtendProgramInstruction({
+      programDataAccount: programData,
+      programAccount: program,
+      // The loader pays the extra rent through a System Program CPI, so the account must be passed.
+      systemProgram: SYSTEM_PROGRAM,
+      payer: authority,
+      additionalBytes,
+    }),
+  ]);
 }
 
 async function rent(space: number) {
@@ -304,9 +343,7 @@ async function main() {
   const capacity = current.length - PROGRAMDATA_HEADER;
   if (so.length > capacity) {
     const additionalBytes = Math.max(so.length - capacity, MIN_EXTEND);
-    await sendWithRetry(deployer, [
-      extendProgramChecked(programData, program, deployer, additionalBytes),
-    ]);
+    await extendProgramData(programData, program, deployer, additionalBytes);
     console.log(`extended program data by ${additionalBytes} bytes`);
   }
   const buffer = await writeBuffer(
