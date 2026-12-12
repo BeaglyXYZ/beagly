@@ -12,6 +12,7 @@ import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
 import { createFaucet, faucetApi } from "./faucet/index.ts";
 import { bodyLimitJson } from "./http.ts";
+import { createProgress, progressApi } from "./progress/index.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
 import { createSweeper, sweeperApi } from "./relay/sweeper.ts";
@@ -180,6 +181,13 @@ if (env.DATABASE_URL && dataset) {
     ),
   );
 }
+if (env.DATABASE_URL)
+  app.route(
+    "/",
+    progressApi(
+      createProgress({ game: openDb(env.DATABASE_URL, env.GAME_SCHEMA, { readOnly: true }) }),
+    ),
+  );
 
 // Liveness of the upstream, without exposing anything about the key.
 app.get("/v1/health/coingecko", async (c) => {
