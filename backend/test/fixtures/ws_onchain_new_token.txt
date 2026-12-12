@@ -1,0 +1,24 @@
+{"code":3000,"message":"Connection established","uuid":"shDQp_Dso17LsWohOZiPh"}
+{"type":"welcome","sid":"shDQp_Dso17LsWohOZiPh"}
+{"type":"confirm_subscription","identifier":"{\"channel\":\"OnchainNewToken\"}"}
+{"type":"confirm_subscription","identifier":"{\"channel\":\"OnchainPoolStats\"}"}
+{"code":2000,"message":"Subscription successful for solana"}
+{"code":2000,"message":"Subscription successful for solana:HAUVBmNthCFmG9SRXMvZ1GAXNpU955hkPdSAsC2cx4C8"}
+{"c":"G5","h1":{"b":409,"bvo":17893.8228002658,"by":112,"s":349,"sl":131,"svo":18292.487162511},"h24":{"b":9373,"bvo":437528.841753681,"by":411,"s":7598,"sl":443,"svo":439234.660577721},"h6":{"b":2482,"bvo":99308.0042696761,"by":178,"s":1998,"sl":256,"svo":94638.63326341},"m15":{"b":84,"bvo":4577.7732642641,"by":51,"s":76,"sl":54,"svo":5137.4751419697},"m30":{"b":187,"bvo":9735.1037241282,"by":85,
+{"c":"G4","fpa":null,"n":"solana","pa":"721RDkd8t5oo4xCQEBZehRQfc3g2S2EafttfHiqFu7uV","t":1797011497,"ta":"B49E8KKXh7Bo8APtNNUVXfKU98hpj2UDB4uVWRvupump","tn":"Official Marco Rubio","tsy":"RUBIO","ty":"launchpad_new"}
+{"c":"G4","fpa":"FcMCgviraWBrnxjSp7UbcdJrr5N6wZXPdpD3P8gmTTm4","n":"solana","pa":"3nfcpxMmpDhLf3oGMVJDQDzFKWe8J3L6srLTaDjdYBMF","t":1797011493,"ta":"3Ymf6Yvc7V51QLFVu6m8j1sq8qbQM45zQUoPhoUuKAEV","tn":"Sir Potato Cat","tsy":"SIRPOT","ty":"launchpad_graduated"}
+{"c":"G4","fpa":null,"n":"solana","pa":"VAJNiXMsx2JToytr9w8C6WUHKXtPgyNfg6eP3zXtZZ7","t":1797011497,"ta":"27QFVKfsdYCERv16bWvhebR8h1Tj5gnRPLJpCz4ppump","tn":"The Villain Kid","tsy":"VILLAIN","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"47umo47LxRMYCb9cfXZBBr2UrgdT62zhwbzc5JbMkaPG","t":1797011495,"ta":"DN7PAPsrJyfnHH3zYf2AodojXordhnpkZHv59mAGpump","tn":"OpenBook","tsy":"OpenBook","ty":"launchpad_new"}
+{"type":"ping","message":1797011505}
+{"c":"G4","fpa":"53vEBmmriM57LhcgVAsb2aPDcXsgjTvnLWWgVKFhR5h2","n":"solana","pa":"5e3jqY3LG2LB9ioHJhiNFwDmHury2bd5yWa6GgmXxGWq","t":1797011481,"ta":"7uSbJkFr4BUG5CLCnrz6kRc9r1nrkkj9rGzRc5ikuvQd","tn":"RipIndex","tsy":"RIPINDEX","ty":"launchpad_graduated"}
+{"c":"G4","fpa":null,"n":"solana","pa":"Eb9jnTLoSYqVwMoL3J8ZEMf8m8cSHz1KJ96L2v2eYKrH","t":1797011500,"ta":"9vzQZXn79DSk4q4HXX3Fgw4i715cFWcJfSgdgwR8pump","tn":"MONEYY","tsy":"MONY","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"CEfdRPt9zAEK6krbqtbkGDrAYWXemNDdjZjNbSe1vtud","t":1797011506,"ta":"Au9NbcMXmhSWjqQae1B1huNGKfacp8LzJcpEMy56pump","tn":"Screaming Vandal","tsy":"SCRVAN","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"6UkeTzkuRFJMdALtbjwVmYfU8a8bvLKp2T3ZqJ5R6qtr","t":1797011506,"ta":"EaeEFHiM4MQkfpr8VuQTm7ZEjhyig9E9VXXKjKX4pump","tn":"The Chosen","tsy":"Comeandsee","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"3sJsW9Ke5kY4U5jUTbLwR648cpq4cq8wpK7THy45uXkS","t":1797011506,"ta":"7bq35kbjCq1nV9jpg3EZGQaJzFtqAh48DaioVkdTpump","tn":"Megan Fox","tsy":"Fox","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"eX4usWphrDDQQsq1AWfahPhr1dPdTkK4EKXrN9qrsDq","t":1797011506,"ta":"Gaw8rosefHB9FGt67xj7YMuxHAykw2z9vRytr48Dpump","tn":"67%","tsy":"SXSN","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"9CRDPwS7Jho1uSrvbao7Zo8DUsfZwrhfevzQ6qGburd1","t":1797011506,"ta":"65r5ZuRiB85aKofDziu2waqURrGrYJif1dArwNJk7YTM","tn":"Pixel Coffee","tsy":"COFFEE","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"itBHgVkaoDyV5gVyckbjbdUdcEgSxby3shgnh9XhYUb","t":1797011507,"ta":"AmRMWLnDSYMshGRWAMfCGhNLSmuJ1ZV1baFnAC4qpump","tn":"BUMPFUP","tsy":"MOG","ty":"launchpad_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"5Jn5N1uWbNFsktVqBEPJP2ZN8cRyaaiHG3w98wXux4fu","t":1797011508,"ta":"3Bi6NSMYp3Vp6uGdEzUxQKkdvNWArtiZPYC39RAmdQ8d","tn":"Bagworker","tsy":"BAGWORKER","ty":"dex_new"}
+{"c":"G4","fpa":null,"n":"solana","pa":"EfMbAnuGcJGfEkUtQyadCwohsq7rX3HH4VS7acCnYyFJ","t":1797011509,"ta":"6xfmkEgyNxfJ2JeQsuoUR22SEpUjoh1vGd28wF851L7w","tn":"돌캉이 jeju dolphin","tsy":"dolkangi","ty":"dex_new"}
+{"type":"ping","message":1797011515}
+{"c":"G5","h1":{"b":410,"bvo":18041.251122041,"by":112,"s":351,"sl":131,"svo":18324.2315911789},"h24":{"b":9374,"bvo":437676.270075456,"by":411,"s":7600,"sl":443,"svo":439266.405006389},"h6":{"b":2483,"bvo":99455.4325914513,"by":178,"s":2000,"sl":256,"svo":94670.3776920779},"m15":{"b":85,"bvo":4725.2015860393,"by":51,"s":78,"sl":54,"svo":5169.2195706376},"m30":{"b":188,"bvo":9882.5320459033,"by":8
