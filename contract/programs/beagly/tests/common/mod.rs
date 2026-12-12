@@ -1,0 +1,398 @@
+//! Shared LiteSVM harness for the Beagly program tests.
+#![allow(dead_code)]
+
+use anchor_lang::{
+    prelude::{Clock, Pubkey},
+    solana_program::instruction::{AccountMeta, Instruction},
+    AccountDeserialize, InstructionData, ToAccountMetas,
+};
+use anchor_spl::token::spl_token;
+use beagly::{constants::*, state::*};
+use litesvm::{
+    types::{FailedTransactionMetadata, TransactionMetadata},
+    LiteSVM,
+};
+use solana_account::Account;
+use solana_keypair::Keypair;
+use solana_message::{Message, VersionedMessage};
+use solana_signer::Signer;
+use solana_transaction::versioned::VersionedTransaction;
+
+pub const SLOT_HASHES_ID: Pubkey =
+    anchor_lang::pubkey!("SysvarS1otHashes111111111111111111111111111");
+pub const SYSTEM_ID: Pubkey = anchor_lang::pubkey!("11111111111111111111111111111111");
+pub const LOADER_V3: Pubkey = anchor_lang::pubkey!("BPFLoaderUpgradeab1e11111111111111111111111");
+pub const DECIMALS: u8 = 6;
+pub const USDC: u64 = 1_000_000;
+
+pub type TxResult = Result<TransactionMetadata, FailedTransactionMetadata>;
+
+pub fn default_params() -> ConfigParams {
+    ConfigParams {
+        house_edge_bps: 300,
+        max_liability_bps: 100,
+        quick_min_stake: USDC / 10,
+        quick_daily_limit: 500 * USDC,
+        quick_reveal_timeout_secs: 300,
+    }
+}
+
+pub struct Env {
+    pub svm: LiteSVM,
+    pub authority: Keypair,
+    pub relayer: Keypair,
+    pub mint_authority: Keypair,
+    pub mint: Pubkey,
+}
+
+pub fn pda(seeds: &[&[u8]]) -> Pubkey {
+    Pubkey::find_program_address(seeds, &beagly::ID).0
+}
+pub fn config_pda() -> Pubkey {
+    pda(&[CONFIG_SEED])
+}
+pub fn house_pda() -> Pubkey {
+    pda(&[HOUSE_SEED])
+}
+pub fn pool_token_pda() -> Pubkey {
+    pda(&[POOL_TOKEN_SEED])
+}
+pub fn house_token_pda() -> Pubkey {
+    pda(&[HOUSE_TOKEN_SEED])
+}
+pub fn card_set_pda(set_id: u32) -> Pubkey {
+    pda(&[CARD_SET_SEED, &set_id.to_le_bytes()])
+}
+pub fn player_pda(owner: &Pubkey) -> Pubkey {
+    pda(&[PLAYER_SEED, owner.as_ref()])
+}
+pub fn quick_deal_pda(player_account: &Pubkey, seq: u64) -> Pubkey {
+    pda(&[QUICK_DEAL_SEED, player_account.as_ref(), &seq.to_le_bytes()])
+}
+pub fn royale_settings_pda() -> Pubkey {
+    pda(&[ROYALE_SETTINGS_SEED])
+}
+pub fn room_pda(room_id: u64) -> Pubkey {
+    pda(&[ROOM_SEED, &room_id.to_le_bytes()])
+}
+pub fn program_data_pda() -> Pubkey {
+    Pubkey::find_program_address(&[beagly::ID.as_ref()], &LOADER_V3).0
+}
+
+pub fn ix<A: ToAccountMetas, D: InstructionData>(accounts: A, data: D) -> Instruction {
+    Instruction {
+        program_id: beagly::ID,
+        accounts: accounts.to_account_metas(None),
+        data: data.data(),
+    }
+}
+
+/// Anchor custom error code for a `BeaglyError` variant.
+pub fn code(e: beagly::BeaglyError) -> u32 {
+    6000 + e as u32
+}
+
+impl Env {
+    /// Fresh SVM with the program loaded (upgrade authority = `authority`), a 6-decimal test
+    /// USDC mint, and an initialized config.
+    pub fn new() -> Self {
+        let mut env = Self::bare();
+        env.init_config(default_params()).expect("init_config");
+        env
+    }
+
+    /// Program and mint only; config not initialized.
+    pub fn bare() -> Self {
+        let mut svm = LiteSVM::new();
+        let bytes = include_bytes!("../../../../target/deploy/beagly.so");
+        svm.add_program(beagly::ID, bytes).unwrap();
+        let authority = Keypair::new();
+        let relayer = Keypair::new();
+        let mint_authority = Keypair::new();
+        // LiteSVM loads the program with no upgrade authority; set ours (ProgramData header:
+        // u32 tag, u64 slot, Option<Pubkey>).
+        let pd = program_data_pda();
+        let mut acc = svm.get_account(&pd).unwrap();
+        acc.data[12] = 1;
+        acc.data[13..45].copy_from_slice(authority.pubkey().as_ref());
+        svm.set_account(pd, acc).unwrap();
+        for k in [&authority, &relayer, &mint_authority] {
+            svm.airdrop(&k.pubkey(), 100_000_000_000).unwrap();
+        }
+        let mut env = Env {
+            svm,
+            authority,
+            relayer,
+            mint_authority,
+            mint: Pubkey::default(),
+        };
+        env.mint = env.create_mint();
+        env.set_time(1_800_000_000);
+        env.set_slot(1_000);
+        env
+    }
+
+    pub fn send(&mut self, ixs: &[Instruction], payer: &Keypair, signers: &[&Keypair]) -> TxResult {
+        self.svm.expire_blockhash();
+        let bh = self.svm.latest_blockhash();
+        let msg = Message::new_with_blockhash(ixs, Some(&payer.pubkey()), &bh);
+        let mut all: Vec<&Keypair> = vec![payer];
+        for s in signers {
+            if s.pubkey() != payer.pubkey() {
+                all.push(s);
+            }
+        }
+        let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(msg), &all).unwrap();
+        self.svm.send_transaction(tx)
+    }
+
+    pub fn now(&self) -> i64 {
+        self.svm.get_sysvar::<Clock>().unix_timestamp
+    }
+    pub fn slot(&self) -> u64 {
+        self.svm.get_sysvar::<Clock>().slot
+    }
+    pub fn set_time(&mut self, ts: i64) {
+        let mut c: Clock = self.svm.get_sysvar();
+        c.unix_timestamp = ts;
+        self.svm.set_sysvar(&c);
+    }
+    pub fn advance_time(&mut self, secs: i64) {
+        let t = self.now() + secs;
+        self.set_time(t);
+    }
+    /// Moves the clock slot and writes a synthetic SlotHashes sysvar (LiteSVM does not fill it):
+    /// the 150 most recent slots up to `slot - 1`, newest first.
+    pub fn set_slot(&mut self, slot: u64) {
+        let mut c: Clock = self.svm.get_sysvar();
+        c.slot = slot;
+        self.svm.set_sysvar(&c);
+        let n = 150u64.min(slot);
+        let mut data = Vec::with_capacity(8 + n as usize * 40);
+        data.extend_from_slice(&n.to_le_bytes());
+        for i in 0..n {
+            let s = slot - 1 - i;
+            data.extend_from_slice(&s.to_le_bytes());
+            data.extend_from_slice(&synthetic_slot_hash(s));
+        }
+        let lamports = self.svm.minimum_balance_for_rent_exemption(data.len());
+        self.svm
+            .set_account(
+                SLOT_HASHES_ID,
+                Account {
+                    lamports,
+                    data,
+                    owner: anchor_lang::pubkey!("Sysvar1111111111111111111111111111111111111"),
+                    executable: false,
+                    rent_epoch: 0,
+                },
+            )
+            .unwrap();
+    }
+    pub fn advance_slots(&mut self, n: u64) {
+        let s = self.slot() + n;
+        self.set_slot(s);
+    }
+
+    pub fn fetch<T: AccountDeserialize>(&self, key: &Pubkey) -> T {
+        let acc = self.svm.get_account(key).expect("account exists");
+        T::try_deserialize(&mut acc.data.as_slice()).expect("deserialize")
+    }
+    pub fn exists(&self, key: &Pubkey) -> bool {
+        self.svm
+            .get_account(key)
+            .map(|a| a.lamports > 0)
+            .unwrap_or(false)
+    }
+    pub fn config(&self) -> Config {
+        self.fetch(&config_pda())
+    }
+    pub fn house(&self) -> HouseVault {
+        self.fetch(&house_pda())
+    }
+
+    // ---- SPL token helpers ----
+
+    fn create_mint(&mut self) -> Pubkey {
+        let mint = Keypair::new();
+        let space = 82u64;
+        let lamports = self.svm.minimum_balance_for_rent_exemption(space as usize);
+        let create = create_account_ix(
+            &self.mint_authority.pubkey(),
+            &mint.pubkey(),
+            lamports,
+            space,
+            &spl_token::ID,
+        );
+        let init = spl_token::instruction::initialize_mint2(
+            &spl_token::ID,
+            &mint.pubkey(),
+            &self.mint_authority.pubkey(),
+            None,
+            DECIMALS,
+        )
+        .unwrap();
+        let ma = self.mint_authority.insecure_clone();
+        self.send(&[create, init], &ma, &[&mint]).unwrap();
+        mint.pubkey()
+    }
+
+    /// New token account for `owner`, funded with `amount`.
+    pub fn token_account(&mut self, owner: &Pubkey, amount: u64) -> Pubkey {
+        let acct = Keypair::new();
+        let space = 165u64;
+        let lamports = self.svm.minimum_balance_for_rent_exemption(space as usize);
+        let ma = self.mint_authority.insecure_clone();
+        let create = create_account_ix(
+            &ma.pubkey(),
+            &acct.pubkey(),
+            lamports,
+            space,
+            &spl_token::ID,
+        );
+        let init = spl_token::instruction::initialize_account3(
+            &spl_token::ID,
+            &acct.pubkey(),
+            &self.mint,
+            owner,
+        )
+        .unwrap();
+        let mut ixs = vec![create, init];
+        if amount > 0 {
+            ixs.push(
+                spl_token::instruction::mint_to(
+                    &spl_token::ID,
+                    &self.mint,
+                    &acct.pubkey(),
+                    &ma.pubkey(),
+                    &[],
+                    amount,
+                )
+                .unwrap(),
+            );
+        }
+        self.send(&ixs, &ma, &[&acct]).unwrap();
+        acct.pubkey()
+    }
+
+    pub fn token_balance(&self, acct: &Pubkey) -> u64 {
+        let a = self.svm.get_account(acct).unwrap();
+        u64::from_le_bytes(a.data[64..72].try_into().unwrap())
+    }
+
+    pub fn new_wallet(&mut self) -> Keypair {
+        let k = Keypair::new();
+        self.svm.airdrop(&k.pubkey(), 10_000_000_000).unwrap();
+        k
+    }
+
+    // ---- Program instruction builders ----
+
+    pub fn init_config(&mut self, params: ConfigParams) -> TxResult {
+        let auth = self.authority.insecure_clone();
+        let i = self.init_config_ix(&auth.pubkey(), params);
+        self.send(&[i], &auth, &[])
+    }
+
+    pub fn init_config_ix(&self, authority: &Pubkey, params: ConfigParams) -> Instruction {
+        ix(
+            beagly::accounts::InitConfig {
+                authority: *authority,
+                config: config_pda(),
+                house: house_pda(),
+                mint: self.mint,
+                pool_token: pool_token_pda(),
+                house_token: house_token_pda(),
+                program: beagly::ID,
+                program_data: program_data_pda(),
+                token_program: spl_token::ID,
+                system_program: SYSTEM_ID,
+            },
+            beagly::instruction::InitConfig {
+                relayer: self.relayer.pubkey(),
+                params,
+            },
+        )
+    }
+
+    pub fn authority_ix<D: InstructionData>(&self, signer: &Pubkey, data: D) -> Instruction {
+        ix(
+            beagly::accounts::AuthorityOnly {
+                authority: *signer,
+                config: config_pda(),
+            },
+            data,
+        )
+    }
+
+    pub fn admin_ix<D: InstructionData>(&self, signer: &Pubkey, data: D) -> Instruction {
+        ix(
+            beagly::accounts::AdminOnly {
+                admin: *signer,
+                config: config_pda(),
+            },
+            data,
+        )
+    }
+
+    pub fn add_admin(&mut self, admin: &Pubkey) {
+        let auth = self.authority.insecure_clone();
+        let i = self.authority_ix(
+            &auth.pubkey(),
+            beagly::instruction::AddAdmin { admin: *admin },
+        );
+        self.send(&[i], &auth, &[]).unwrap();
+    }
+}
+
+pub fn create_account_ix(
+    from: &Pubkey,
+    to: &Pubkey,
+    lamports: u64,
+    space: u64,
+    owner: &Pubkey,
+) -> Instruction {
+    let mut data = Vec::with_capacity(52);
+    data.extend_from_slice(&0u32.to_le_bytes());
+    data.extend_from_slice(&lamports.to_le_bytes());
+    data.extend_from_slice(&space.to_le_bytes());
+    data.extend_from_slice(owner.as_ref());
+    Instruction {
+        program_id: SYSTEM_ID,
+        accounts: vec![AccountMeta::new(*from, true), AccountMeta::new(*to, true)],
+        data,
+    }
+}
+
+pub fn synthetic_slot_hash(slot: u64) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[b"synthetic-slot", &slot.to_le_bytes()]).to_bytes()
+}
+
+/// Asserts the transaction failed with the given custom error code.
+#[track_caller]
+pub fn assert_err(res: TxResult, expected: u32) {
+    match res {
+        Ok(_) => panic!("expected error {expected}, transaction succeeded"),
+        Err(f) => {
+            let s = format!("{:?}", f.err);
+            assert!(
+                s.contains(&format!("Custom({expected})")),
+                "expected Custom({expected}), got {s}\nlogs: {:#?}",
+                f.meta.logs
+            );
+        }
+    }
+}
+
+#[track_caller]
+pub fn assert_beagly_err(res: TxResult, e: beagly::BeaglyError) {
+    assert_err(res, code(e))
+}
+
+#[track_caller]
+pub fn ok(res: TxResult) -> TransactionMetadata {
+    match res {
+        Ok(m) => m,
+        Err(f) => panic!("transaction failed: {:?}\nlogs: {:#?}", f.err, f.meta.logs),
+    }
+}
