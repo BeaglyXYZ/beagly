@@ -9,16 +9,32 @@ check it.
 Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).
 "Beagly" is the repository name; the product name is still being chosen.
 
-> **Status (12 Dec 2026).** This README separates what is merged from what is in progress. Merged:
+> **Status (13 Dec 2026).** This README separates what is merged from what is in progress. Merged:
 > the CoinGecko data pipeline, the public RUG/RUN rule and the studies behind it, the Detective
-> (hints without an LLM), and the Anchor program, live on devnet with three published card sets. In progress: the card and reveal
-> API, the relayer, rooms, and the game UI (the app is a placeholder screen today). See
-> [Status](#status).
+> (hints without an LLM), the Anchor program (live on devnet with four published card sets), and
+> the card and reveal API, which is live (see [Try it](#try-it)). In progress: the relayer (in
+> review), rooms, and the game UI (the app is a placeholder screen today). See [Status](#status).
+
+## Try it
+
+API base: `https://165-22-252-6.sslip.io` (temporary; will move to the brand domain).
+
+```sh
+API=https://165-22-252-6.sslip.io
+curl -s $API/v1/health/coingecko   # {"ok":true}: the backend reaches the CoinGecko API
+curl -s $API/v1/practice/next      # a disguised Practice card: T0+24h features, sources, attribution
+curl -s $API/api/actions/daily     # today's Daily Challenge (Solana Actions GET)
+```
+
+All three returned HTTP 200 on 12 Dec 2026 at 20:08 UTC. The Daily Challenge answered "No
+challenge today" then, because the first day opens on 13 Dec 2026 at 00:00 UTC.
 
 ## Contents
 
+- [Try it](#try-it)
 - [Why](#why)
 - [How to play](#how-to-play)
+  - [Daily Challenge](#daily-challenge)
 - [How the CoinGecko API is used](#how-the-coingecko-api-is-used)
 - [The public RUG/RUN rule](#the-public-rugrun-rule)
 - [How Solana is used](#how-solana-is-used)
@@ -68,6 +84,33 @@ players need no SOL.
 
 Beagly is a prediction game about reading data. All value in Quick and Battle Royale is devnet
 tUSDC, which has no market value.
+
+### Daily Challenge
+
+One free card a day from Practice set 4, the same card for everyone. The pick is recorded in a
+Solana devnet memo with no stake, and the answer opens at 00:00 UTC the next day. The API follows
+the Solana Actions spec (`/actions.json`, `GET` and `POST /api/actions/daily`).
+
+**No unfurl on X today.** As checked on 13 Dec 2026, `dial.to` and the Dialect Blinks registry
+(which X unfurls need) are down, and Phantom has discontinued Blinks; details in
+[`backend/CLAUDE.md`](backend/CLAUDE.md) ("Blink clients, checked 13 Dec 2026"). The Action API is
+also a **Solana Pay transaction request** (the `GET` returns `label` and `icon`; `POST {account}`
+returns `{transaction, message}`), so the Daily can be played with one `solana:` link per side, as
+a QR code or a tap on mobile:
+
+```
+solana:<URL-encoded $API/api/actions/daily?side=rug&day=YYYY-MM-DD>
+solana:<URL-encoded $API/api/actions/daily?side=run&day=YYYY-MM-DD>
+```
+
+```sh
+API=https://165-22-252-6.sslip.io DAY=$(date -u +%F) node -e 'for (const s of ["rug", "run"])
+  console.log("solana:" + encodeURIComponent(`${process.env.API}/api/actions/daily?side=${s}&day=${process.env.DAY}`))'
+```
+
+For example, the RUG link for 13 Dec 2026 is
+`solana:https%3A%2F%2F165-22-252-6.sslip.io%2Fapi%2Factions%2Fdaily%3Fside%3Drug%26day%3D2026-12-13`.
+Scanning one of these links with a wallet is **not proven yet**.
 
 ## How the CoinGecko API is used
 
@@ -373,15 +416,18 @@ Postgres and a few live CoinGecko calls.
 | --- | --- |
 | CoinGecko data pipeline, cards, R6v1/R7v1 outcomes, card sets with Merkle proofs | Merged |
 | Horizon study and signal check | Merged ([`docs/research/`](docs/research/)) |
-| Detective, no LLM | Merged (library and dev CLI; not yet served by an API) |
+| Detective, no LLM | Merged; served at `/v1/cards/{set}/{leaf}/hints` (200 on the live API) |
 | Anchor program: card sets, Practice reveal, deposit + session key, Quick, Battle Royale, admin | Merged, deployed on devnet |
-| Devnet init: tUSDC mint, Config, Royale settings, funded house vault | Done |
-| Published card sets on devnet (Practice 600, Royale 400, Quick 1,200) | Done |
-| Card and reveal API, relayer, rooms service, admin API | In progress |
+| Devnet init: tUSDC mint, Config, Royale settings, funded house vault; faucet key and relayer are the backend server's keys (#75, #77) | Done |
+| Published card sets on devnet (Practice 600, Royale 400, Quick 1,200, Daily 100) | Done |
+| Game database schema and migrations | Merged (#76) |
+| Card and reveal API `/v1` | Merged (#78), live at the [API base](#try-it) |
+| Backend hosting | Live at the [API base](#try-it) (temporary host; brand domain to come) |
+| Relayer and sponsor | In review (PR #79, open) |
+| Rooms service, admin API | In progress |
 | Game UI (feed, swipe, reveal, Quick, rooms, "Verified on Solana" panel), landing page | In progress (placeholder screens today) |
 | Live recorder (real 24 h snapshots of new tokens with holders and security) | Merged (`live:run` worker); not deployed yet, so no live card exists yet |
-| Daily Challenge Blink | Routes merged (Actions spec, Memo pick, reveal, card image); wiring to the published Practice set and unfurl on X in progress |
-| Hosted deployment | In progress |
+| Daily Challenge | Live (Actions API on Practice set 4; the first day opens 13 Dec 2026 00:00 UTC). No X unfurl today (Blink clients down); playable via [Solana Pay links](#daily-challenge), wallet scan not proven yet |
 
 All code in this repository was written during the hackathon (first commit 12 Dec 2026).
 
