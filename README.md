@@ -240,9 +240,9 @@ Each address below was read from devnet with `getAccountInfo` on 12 Dec 2026.
 | HouseVault | [`GV6Njom75nWFVqEH2929c6dqz4ePFw47rbbZdm5f6A7a`](https://explorer.solana.com/address/GV6Njom75nWFVqEH2929c6dqz4ePFw47rbbZdm5f6A7a?cluster=devnet) |
 | House vault token account (10,000 tUSDC) | [`EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E`](https://explorer.solana.com/address/EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E?cluster=devnet) |
 | tUSDC mint (6 decimals, devnet test token) | [`ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk`](https://explorer.solana.com/address/ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk?cluster=devnet) |
-| tUSDC mint authority (faucet key, for the in-app faucet) | [`AVHm4MLN5TGbwh4tfXSQ9DwXF68oo2RfGsfiPfhiVQK8`](https://explorer.solana.com/address/AVHm4MLN5TGbwh4tfXSQ9DwXF68oo2RfGsfiPfhiVQK8?cluster=devnet) |
+| tUSDC mint authority (faucet key, for the in-app faucet) | [`7aNxiqDVX2VWeR8RBZRJzWrWDZ5NStWs56cHnwvB6meS`](https://explorer.solana.com/address/7aNxiqDVX2VWeR8RBZRJzWrWDZ5NStWs56cHnwvB6meS?cluster=devnet) |
 | Config authority and admin | [`D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK`](https://explorer.solana.com/address/D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK?cluster=devnet) |
-| Relayer (fee payer) | [`J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2`](https://explorer.solana.com/address/J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2?cluster=devnet) |
+| Relayer (fee payer) | [`5Xdf5re29oJpuvtxXxW7g1kK1TUZkSxWswLcfjkZtqh7`](https://explorer.solana.com/address/5Xdf5re29oJpuvtxXxW7g1kK1TUZkSxWswLcfjkZtqh7?cluster=devnet) |
 | Upgrade authority (deployer, to move to a multisig) | [`2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o`](https://explorer.solana.com/address/2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o?cluster=devnet) |
 
 Transactions: [deploy](https://explorer.solana.com/tx/hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227?cluster=devnet),
