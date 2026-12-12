@@ -11,6 +11,11 @@ if (!existsSync(idlUrl)) {
 }
 const idl = JSON.parse(readFileSync(idlUrl, "utf8"));
 // The renderer takes the package folder; it writes to src/generated and syncs package.json deps.
+// `.ts` import extensions and erasable syntax let Node (type stripping) run the client directly,
+// the same way @beagly/shared ships TypeScript source.
 await createFromRoot(rootNodeFromAnchor(idl)).accept(
-  renderVisitor(new URL("..", import.meta.url).pathname),
+  renderVisitor(new URL("..", import.meta.url).pathname, {
+    importExtension: "ts",
+    erasableSyntax: true,
+  }),
 );
