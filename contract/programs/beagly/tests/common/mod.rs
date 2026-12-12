@@ -7,7 +7,7 @@ use anchor_lang::{
     AccountDeserialize, InstructionData, ToAccountMetas,
 };
 use anchor_spl::token::spl_token;
-pub use beagly::state::{CardSet, CardSetKind};
+pub use beagly::state::{CardSet, CardSetKind, PlayerAccount, QuickDeal};
 use beagly::{constants::*, state::*};
 use litesvm::{
     types::{FailedTransactionMetadata, TransactionMetadata},
@@ -19,8 +19,6 @@ use solana_message::{Message, VersionedMessage};
 use solana_signer::Signer;
 use solana_transaction::versioned::VersionedTransaction;
 
-pub const SLOT_HASHES_ID: Pubkey =
-    anchor_lang::pubkey!("SysvarS1otHashes111111111111111111111111111");
 pub const SYSTEM_ID: Pubkey = anchor_lang::pubkey!("11111111111111111111111111111111");
 pub const LOADER_V3: Pubkey = anchor_lang::pubkey!("BPFLoaderUpgradeab1e11111111111111111111111");
 pub const DECIMALS: u8 = 6;
@@ -687,4 +685,237 @@ impl Env {
     pub fn player_account(&self, p: &Player) -> PlayerAccount {
         self.fetch(&p.account())
     }
+}
+
+// ---- Quick ----
+
+impl Env {
+    pub fn fund_house_ix(&self, admin: &Pubkey, admin_token: &Pubkey, amount: u64) -> Instruction {
+        ix(
+            beagly::accounts::FundHouse {
+                admin: *admin,
+                config: config_pda(),
+                house: house_pda(),
+                mint: self.mint,
+                admin_token: *admin_token,
+                house_token: house_token_pda(),
+                token_program: spl_token::ID,
+            },
+            beagly::instruction::FundHouse { amount },
+        )
+    }
+
+    /// Authority mints itself `amount` and funds the house with it.
+    pub fn fund_house(&mut self, amount: u64) {
+        let auth = self.authority.insecure_clone();
+        let t = self.token_account(&auth.pubkey(), amount);
+        let i = self.fund_house_ix(&auth.pubkey(), &t, amount);
+        ok(self.send(&[i], &auth, &[]));
+    }
+
+    pub fn withdraw_house_ix(
+        &self,
+        authority: &Pubkey,
+        destination: &Pubkey,
+        amount: u64,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::WithdrawHouse {
+                authority: *authority,
+                config: config_pda(),
+                house: house_pda(),
+                mint: self.mint,
+                destination: *destination,
+                house_token: house_token_pda(),
+                token_program: spl_token::ID,
+            },
+            beagly::instruction::WithdrawHouse { amount },
+        )
+    }
+
+    pub fn quick_deal_ix(
+        &self,
+        signer: &Pubkey,
+        payer: &Pubkey,
+        player_account: &Pubkey,
+        set_id: u32,
+    ) -> Instruction {
+        let seq = self
+            .svm
+            .get_account(player_account)
+            .map(|a| {
+                PlayerAccount::try_deserialize(&mut a.data.as_slice())
+                    .unwrap()
+                    .deal_seq
+            })
+            .unwrap_or(0);
+        ix(
+            beagly::accounts::QuickDealRequest {
+                signer: *signer,
+                payer: *payer,
+                config: config_pda(),
+                player_account: *player_account,
+                card_set: card_set_pda(set_id),
+                quick_deal: quick_deal_pda(player_account, seq),
+                system_program: SYSTEM_ID,
+            },
+            beagly::instruction::QuickDeal {},
+        )
+    }
+
+    pub fn quick_draw_ix(&self, deal: &Pubkey, set_id: u32) -> Instruction {
+        ix(
+            beagly::accounts::QuickDraw {
+                quick_deal: *deal,
+                card_set: card_set_pda(set_id),
+                slot_hashes: SLOT_HASHES_ID,
+            },
+            beagly::instruction::QuickDraw {},
+        )
+    }
+
+    /// Session key requests a deal (relayer pays), two slots pass, relayer draws it.
+    pub fn deal(&mut self, p: &Player, set_id: u32) -> Pubkey {
+        let seq = self.player_account(p).deal_seq;
+        let relayer = self.relayer.insecure_clone();
+        let session = p.session.insecure_clone();
+        let i = self.quick_deal_ix(&session.pubkey(), &relayer.pubkey(), &p.account(), set_id);
+        ok(self.send(&[i], &relayer, &[&session]));
+        let deal = quick_deal_pda(&p.account(), seq);
+        self.advance_slots(2);
+        let i = self.quick_draw_ix(&deal, set_id);
+        ok(self.send(&[i], &relayer, &[]));
+        deal
+    }
+
+    pub fn quick_deal_state(&self, deal: &Pubkey) -> QuickDeal {
+        self.fetch(deal)
+    }
+
+    pub fn predict_ix(
+        &self,
+        signer: &Pubkey,
+        p: &Player,
+        deal: &Pubkey,
+        set_id: u32,
+        card_index: u8,
+        side: u8,
+        stake: u64,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::QuickPredict {
+                signer: *signer,
+                config: config_pda(),
+                house: house_pda(),
+                house_token: house_token_pda(),
+                player_account: p.account(),
+                quick_deal: *deal,
+                card_set: card_set_pda(set_id),
+            },
+            beagly::instruction::QuickPredict {
+                card_index,
+                side,
+                stake,
+            },
+        )
+    }
+
+    fn resolve_accounts(
+        &self,
+        p: &Player,
+        deal: &Pubkey,
+        set_id: u32,
+    ) -> beagly::accounts::QuickResolve {
+        beagly::accounts::QuickResolve {
+            config: config_pda(),
+            house: house_pda(),
+            player_account: p.account(),
+            quick_deal: *deal,
+            card_set: card_set_pda(set_id),
+            mint: self.mint,
+            pool_token: pool_token_pda(),
+            house_token: house_token_pda(),
+            token_program: spl_token::ID,
+        }
+    }
+
+    pub fn settle_ix(
+        &self,
+        p: &Player,
+        deal: &Pubkey,
+        set_id: u32,
+        card_index: u8,
+        r: &CardReveal,
+    ) -> Instruction {
+        ix(
+            self.resolve_accounts(p, deal, set_id),
+            beagly::instruction::QuickSettle {
+                card_index,
+                outcome: r.outcome,
+                meta_hash: r.meta_hash,
+                salt: r.salt,
+                proof: r.proof.clone(),
+            },
+        )
+    }
+
+    pub fn timeout_ix(
+        &self,
+        p: &Player,
+        deal: &Pubkey,
+        set_id: u32,
+        card_index: u8,
+    ) -> Instruction {
+        ix(
+            self.resolve_accounts(p, deal, set_id),
+            beagly::instruction::QuickClaimTimeout { card_index },
+        )
+    }
+
+    pub fn close_deal_ix(&self, signer: &Pubkey, p: &Player, deal: &Pubkey) -> Instruction {
+        ix(
+            beagly::accounts::CloseQuickDeal {
+                signer: *signer,
+                player_account: p.account(),
+                quick_deal: *deal,
+                rent_payer: self.relayer.pubkey(),
+            },
+            beagly::instruction::CloseQuickDeal {},
+        )
+    }
+
+    /// Session key predicts and the relayer appends the reveal: one transaction, relayer pays.
+    pub fn predict_and_settle(
+        &mut self,
+        p: &Player,
+        deal: &Pubkey,
+        set: &TestSet,
+        card_index: u8,
+        side: u8,
+        stake: u64,
+    ) -> TxResult {
+        let d = self.quick_deal_state(deal);
+        let r = set.reveal(d.cards[card_index as usize]);
+        let ixs = [
+            self.predict_ix(
+                &p.session.pubkey(),
+                p,
+                deal,
+                set.set_id,
+                card_index,
+                side,
+                stake,
+            ),
+            self.settle_ix(p, deal, set.set_id, card_index, &r),
+        ];
+        let relayer = self.relayer.insecure_clone();
+        let session = p.session.insecure_clone();
+        self.send(&ixs, &relayer, &[&session])
+    }
+}
+
+/// Wire size of a legacy transaction with `signers` signatures.
+pub fn tx_size(ixs: &[Instruction], payer: &Pubkey, signers: usize) -> usize {
+    let msg = Message::new(ixs, Some(payer));
+    1 + 64 * signers + msg.serialize().len()
 }
