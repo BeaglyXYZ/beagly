@@ -1,5 +1,9 @@
 # contract/
 
+**Always load the `solana-dev` skill before any work in this folder** (design, code, tests, deploy, upgrade,
+review), and follow it, including its security checklist before every devnet deploy or upgrade. Install it with
+`npx skills add https://github.com/solana-foundation/solana-dev-skill`.
+
 Owner: Axel. Anchor workspace for the `beagly` program, deployed to Solana **devnet**.
 Design and every decision behind it: `docs/research/solana-design.md` (read it first).
 The throwaway prototype in `docs/research/prototype/beagly-prog/` is superseded by this program;
