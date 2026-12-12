@@ -72,6 +72,10 @@ frontend/app (Next.js)  ── REST ──>  backend (Hono)  ── x-cg-pro-api
                      Config · CardSet{merkle_root} · PlayerAccount · HouseVault · Room
 ```
 
+Devnet is live: program `96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm`, tUSDC
+`ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk`, config `FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK`.
+All addresses and parameters: `contract/CLAUDE.md` "Devnet state".
+
 - **Practice**: no wallet, picks offchain, every answer checkable against the onchain root.
 - **Quick**: predict against the house vault, settled in the same transaction (devnet tUSDC).
   The stake is fixed per card (set by admins per card set); the player only swipes RUG or RUN.

@@ -90,9 +90,37 @@ Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; n
 - **Keypairs never enter git**: the deployer lives in `~/.config/beagly/deployer.json`, the
   program keypair in `target/deploy/beagly-keypair.json` (ignored, like all of `target/`).
 - The program ID in `declare_id!`, `Anchor.toml` and the IDL must agree (`anchor keys sync`).
-  The current ID is a placeholder from `anchor init`.
+  The program keypair is backed up at `~/.config/beagly/program.json`.
 - Deploy to devnet only with Axel's approval, after `cargo test` passes; record the tx and
   program ID in the PR.
+
+## Devnet state (12 Dec 2026)
+
+Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-only).
+
+| What | Value |
+| --- | --- |
+| Program | `96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm` (SBPFv3, 683,328 bytes, slot 532283537) |
+| ProgramData | `8jctigPait3mmnUiRGVikQFyjNGc5WGho4FkacXvqjbn` |
+| Upgrade authority | deployer `2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o` (`~/.config/beagly/deployer.json`), not final |
+| Deploy tx | `hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227` |
+| tUSDC mint (6 decimals) | `ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk`, mint authority = config authority |
+| Config | `FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK` |
+| Config authority and admin | `D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK` (`~/.config/beagly/authority.json`) |
+| Relayer | `J49fi2CimwFUZv8nA2nMByZyfYtEqWfptQun3QhsCfH2` (`~/.config/beagly/relayer.json`) |
+| House vault token account | `EhpU2P7cSrHTDR168cbJeW2bsL4AdjR3NetjF8K1Xs1E`, funded 10,000 tUSDC |
+| Quick params | house edge 300 bps, max liability 100 bps, daily limit 500 tUSDC, reveal timeout 300 s, deal TTL 7,200 s |
+| Royale settings | pick 15 s, reveal 15 s, 10 rounds, 2–16 players, fee 200 bps, entries 1 / 5 / 10 tUSDC |
+| Card sets | none published yet (next: R6v1 7-day, 50:50 sets from the data pipeline) |
+
+Txs: mint `RSsZNtR8GpA8kjDEj75YbQyMhDj4aPbaFMxd92QzFaq8C4wsjvHzTKRic1NmLyRCMTb1cRc7ny6mTtNfdnBD6Mh`,
+init `2vBmvkxdo6dQJ6YAckcaJGyWXMZ8FTpgyQQcHGtShvLYgNgJi628qXtMLNHmTsQLrhD61N8VkjT77eZZQbwuuxEy`,
+royale settings `3uVMnefSq1tfhPTwJ7WqM93W9BabP1DXgQhRMnL84ZNtHFWs58ugzUDkRanB6v9QxpCy955PEMAY6AGWDf5QPfX3`.
+Update this table in the same PR as any devnet change (upgrade, new set, new parameters).
+
+**Before any devnet work:** check the cluster version and features first (`getVersion`, feature
+accounts), and ask the Solana docs MCP (`https://mcp.solana.com/mcp`) on any unclear error
+instead of guessing. The first deploy lost time trying SBPFv0 and v2 before finding devnet needs v3.
 
 ## Upgrades
 
