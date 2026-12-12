@@ -13,7 +13,6 @@ import {
   royaleCommitment,
 } from "@beagly/client";
 import {
-  type Address,
   appendTransactionMessageInstructions,
   createNoopSigner,
   createTransactionMessage,

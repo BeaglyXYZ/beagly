@@ -105,7 +105,13 @@ if (process.argv.includes("--drain")) {
     await worker.tick();
     await sleep(2_000);
   }
-  console.log(JSON.stringify(await game`SELECT room_address, status, closed_at FROM rooms ORDER BY created_at`, null, 2));
+  console.log(
+    JSON.stringify(
+      await game`SELECT room_address, status, closed_at FROM rooms ORDER BY created_at`,
+      null,
+      2,
+    ),
+  );
   process.exit(0);
 }
 
