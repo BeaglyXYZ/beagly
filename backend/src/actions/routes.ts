@@ -1,0 +1,496 @@
+// Daily Challenge as a Solana Action / Blink (issue #19). Self-contained Hono app, mounted at the
+// server root with `app.route("/", actionsApp(...))`.
+//
+//   GET  /actions.json                          rules mapping /daily to the Action API
+//   GET  /api/actions/daily                     today's card: metadata + RUG / RUN buttons
+//   POST /api/actions/daily?side=rug|run&day=   unsigned devnet Memo tx recording the pick
+//   POST /api/actions/daily/open?day=           external link to the app
+//   GET  /api/actions/daily/reveal?day=         a closed day: answer, identity, Merkle proof
+//   POST /api/actions/daily/reveal/link?day=&to= external link to GeckoTerminal / CoinGecko / app
+//   GET  /api/actions/daily/image.png|.svg      card image (?day=&layout=square|wide&reveal=1)
+//
+// Rule 4: nothing before the reveal reads `DailySource.reveal`. The reveal routes refuse any day
+// that has not closed (00:00 UTC the next day).
+import { ATTRIBUTION, addressBytes, cardMetaHash, leafHash, rootFromProof } from "@beagly/shared";
+import { type Address, isAddress } from "@solana/kit";
+import type { Context } from "hono";
+import { Hono } from "hono";
+import { assertNoLeak } from "../data/features.ts";
+import { cardFacts, ruleText, venueName } from "./card-text.ts";
+import { cardSvg, escapeXml, type Layout, svgToPng } from "./image.ts";
+import type { BlockhashSource } from "./onchain.ts";
+import {
+  addDays,
+  challengeStart,
+  DAY_MS,
+  type DailyPick,
+  type DailySource,
+  dailyPick,
+  dayOf,
+  dayStart,
+  disguise,
+  type OnchainReader,
+  type OnchainSet,
+  type PracticeSet,
+  type RevealedCard,
+  type SafeCard,
+} from "./source.ts";
+import {
+  ACTION_HEADERS,
+  type Action,
+  type ActionsJson,
+  type ExternalLinkResponse,
+  type TransactionResponse,
+} from "./spec.ts";
+import { buildPickTransaction, pickMemo, type Side } from "./tx.ts";
+
+export interface ActionsDeps {
+  source: DailySource;
+  /** Devnet `CardSet` reader. Without it the set is used unchecked (tests and local dev). */
+  onchain?: OnchainReader;
+  blockhash: BlockhashSource;
+  /** Public absolute base URL of this API (icons must be absolute). Defaults to the request origin. */
+  publicUrl?: string;
+  /** The game (frontend/app). Daily page: `${appUrl}/daily?day=YYYY-MM-DD`. */
+  appUrl: string;
+  now?: () => number;
+}
+
+const ATTRIBUTION_LINE = `${ATTRIBUTION.onchain.text}. ${ATTRIBUTION.api.text}.`;
+const EXPLORER = "https://explorer.solana.com";
+
+/** The app page the Blink links to; frontend/app (Izhar) owns it. */
+export const appDailyUrl = (appUrl: string, day: string) =>
+  `${appUrl.replace(/\/$/, "")}/daily?day=${day}`;
+
+class ActionFail extends Error {
+  readonly status: 400 | 403 | 404 | 409 | 500 | 503;
+  constructor(status: ActionFail["status"], message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+interface Ready {
+  set: PracticeSet;
+  onchain: OnchainSet | null;
+}
+
+export function actionsApp(deps: ActionsDeps): Hono {
+  const now = deps.now ?? Date.now;
+  const app = new Hono();
+
+  // Spec "OPTIONS response": every Action route and actions.json answers CORS preflight and
+  // carries the Action headers. `*` origin only on these paths.
+  for (const path of ["/actions.json", "/api/actions/*"]) {
+    app.use(path, async (c, next) => {
+      if (c.req.method === "OPTIONS") return c.body(null, 204, ACTION_HEADERS);
+      await next();
+      for (const [k, v] of Object.entries(ACTION_HEADERS)) c.res.headers.set(k, v);
+    });
+  }
+
+  app.onError((err, c) => {
+    if (err instanceof ActionFail) return fail(c, err.status, err.message);
+    console.error("actions:", err instanceof Error ? err.message : err);
+    return fail(c, 500, "Something went wrong on our side. Try again in a minute.");
+  });
+
+  const base = (c: Context) => (deps.publicUrl ?? new URL(c.req.url).origin).replace(/\/$/, "");
+  const today = () => dayOf(now());
+  const closed = (day: string) => (dayStart(day) as number) + DAY_MS <= now();
+
+  /** The published set, checked against devnet when a reader is configured. */
+  async function ready(): Promise<Ready | null> {
+    const set = await deps.source.set();
+    if (!set) return null;
+    if (!deps.onchain) return { set, onchain: null };
+    const oc = await deps.onchain.cardSet(set.setId);
+    if (!oc) return null; // not published on Solana: not playable
+    if (oc.kind !== "Practice" || oc.root !== set.root || oc.leafCount !== set.leafCount)
+      throw new ActionFail(503, "The Daily Challenge set does not match Solana. Try again later.");
+    return { set: { ...set, publishedAt: oc.publishedAt }, onchain: oc };
+  }
+
+  function parseDay(raw: string | undefined, fallback: string): string {
+    const day = raw ?? fallback;
+    if (dayStart(day) === null) throw new ActionFail(400, "day must be a date like 2026-12-12.");
+    return day;
+  }
+
+  async function safeCard(r: Ready, pick: DailyPick): Promise<SafeCard> {
+    const card = await deps.source.card(r.set.setId, pick.leafIndex);
+    if (!card) throw new ActionFail(503, "Today's card is not available yet.");
+    // Defence in depth: the card must pass the same leak guard as the dataset build.
+    try {
+      assertNoLeak(card.features, { strings: [], numbers: [] });
+    } catch {
+      throw new ActionFail(500, "Today's card failed the leak check and is withheld.");
+    }
+    return card;
+  }
+
+  const imageUrl = (c: Context, day: string, o: { reveal?: boolean; layout?: Layout } = {}) =>
+    `${base(c)}/api/actions/daily/image.png?day=${day}${o.layout === "wide" ? "&layout=wide" : ""}${o.reveal ? "&reveal=1" : ""}`;
+
+  // ---- actions.json (spec "actions.json"): website path /daily maps to the Action API.
+  app.get("/actions.json", (c) =>
+    c.json({
+      rules: [
+        { pathPattern: "/daily", apiPath: "/api/actions/daily" },
+        { pathPattern: "/api/actions/**", apiPath: "/api/actions/**" },
+      ],
+    } satisfies ActionsJson),
+  );
+
+  // ---- GET: today's card.
+  app.get("/api/actions/daily", async (c) => {
+    const day = today();
+    const r = await ready();
+    const pick = r && dailyPick(r.set, day);
+    if (!r || !pick) {
+      c.header("Cache-Control", "public, max-age=60");
+      return c.json({
+        type: "action",
+        icon: imageUrl(c, day),
+        title: "Beagly Daily Challenge",
+        description:
+          "No Daily Challenge is open right now. Beagly is a free RUG/RUN prediction game on real Solana tokens.",
+        label: "No challenge today",
+        disabled: true,
+        error: { message: "No Daily Challenge is published yet." },
+      } satisfies Action);
+    }
+    const card = await safeCard(r, pick);
+    const f = card.features;
+    const facts = cardFacts(f)
+      .map((x) => `${x.label}: ${x.value}`)
+      .join(" · ");
+    const href = (side: Side) => `/api/actions/daily?side=${side}&day=${day}`;
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json({
+      type: "action",
+      icon: imageUrl(c, day),
+      title: `Beagly Daily Challenge #${pick.number}: RUG or RUN?`,
+      description:
+        `Token #${disguise(r.set, day)} on ${venueName(f.venue)}, as it looked 24 hours after its pool opened. ` +
+        `${facts}. Will it still be trading after 7 days (RUN), or is it a RUG? ` +
+        `Free practice: no stake, your pick is recorded in a Solana devnet memo. ` +
+        `The answer opens at 00:00 UTC. ${ATTRIBUTION_LINE}`,
+      label: "Pick RUG or RUN",
+      links: {
+        actions: [
+          { type: "transaction", href: href("rug"), label: "RUG" },
+          { type: "transaction", href: href("run"), label: "RUN" },
+        ],
+      },
+    } satisfies Action);
+  });
+
+  async function readAccount(c: Context): Promise<string | undefined> {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return undefined;
+    }
+    const account = (body as { account?: unknown } | null)?.account;
+    return typeof account === "string" ? account : undefined;
+  }
+
+  // ---- POST: the pick transaction.
+  app.post("/api/actions/daily", async (c) => {
+    const side = c.req.query("side");
+    if (side !== "rug" && side !== "run") throw new ActionFail(400, "side must be rug or run.");
+    const account = await readAccount(c);
+    if (!account || !isAddress(account))
+      throw new ActionFail(400, "account must be a base58 Solana address.");
+    const day = parseDay(c.req.query("day"), today());
+    if (day !== today())
+      throw new ActionFail(
+        409,
+        "This Daily Challenge has closed. Open the Blink again for today's card.",
+      );
+    const r = await ready();
+    const pick = r && dailyPick(r.set, day);
+    if (!r || !pick) throw new ActionFail(404, "No Daily Challenge is open right now.");
+    const input = {
+      account,
+      day,
+      setId: r.set.setId,
+      leafIndex: pick.leafIndex,
+      root: r.set.root,
+      side: side as Side,
+    };
+    let lifetime: Awaited<ReturnType<BlockhashSource>>;
+    try {
+      lifetime = await deps.blockhash();
+    } catch {
+      throw new ActionFail(503, "Solana devnet did not answer. Try again in a minute.");
+    }
+    const revealAt = new Date((dayStart(day) as number) + DAY_MS);
+    const hours = Math.max(1, Math.ceil((revealAt.getTime() - now()) / 3_600_000));
+    const label = side.toUpperCase();
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      type: "transaction",
+      transaction: buildPickTransaction(input, lifetime),
+      message: `Records your ${label} pick for Daily Challenge #${pick.number} in a devnet memo (${pickMemo(input).length} bytes). No tokens move; only the devnet network fee.`,
+      links: {
+        next: {
+          type: "inline",
+          action: {
+            type: "action",
+            icon: imageUrl(c, day),
+            title: `Pick recorded: ${label}`,
+            description:
+              `Your ${label} pick for Daily Challenge #${pick.number} is on Solana devnet. ` +
+              `Come back after the reveal at 00:00 UTC (in about ${hours} h) to see what happened ` +
+              `and check the answer against the set's root on Solana. ${ATTRIBUTION_LINE}`,
+            label: "Pick recorded",
+            links: {
+              actions: [
+                {
+                  type: "external-link",
+                  href: `/api/actions/daily/open?day=${day}`,
+                  label: "Open Beagly",
+                },
+              ],
+            },
+          },
+        },
+      },
+    } satisfies TransactionResponse);
+  });
+
+  // ---- external link to the app (spec v2.3 `external-link`).
+  app.post("/api/actions/daily/open", (c) => {
+    const day = parseDay(c.req.query("day"), today());
+    return c.json({
+      type: "external-link",
+      externalLink: appDailyUrl(deps.appUrl, day),
+    } satisfies ExternalLinkResponse);
+  });
+
+  /** A closed day's reveal with every hash recomputed. */
+  async function loadReveal(r: Ready, day: string) {
+    const pick = dailyPick(r.set, day);
+    if (!pick) throw new ActionFail(404, `There was no Daily Challenge on ${day}.`);
+    const card = await deps.source.reveal(r.set.setId, pick.leafIndex);
+    if (!card) throw new ActionFail(503, "The reveal for this day is not available yet.");
+    return { pick, card, verification: verify(r, pick, card) };
+  }
+
+  function requireClosed(day: string) {
+    if (!closed(day))
+      throw new ActionFail(
+        403,
+        `The answer for ${day} opens at 00:00 UTC on ${addDays(day, 1)}. Make your pick first.`,
+      );
+  }
+
+  // ---- GET: yesterday's (or any closed day's) answer, identity and proof.
+  app.get("/api/actions/daily/reveal", async (c) => {
+    const day = parseDay(c.req.query("day"), addDays(today(), -1));
+    requireClosed(day);
+    const r = await ready();
+    if (!r) throw new ActionFail(404, "No Daily Challenge set is published.");
+    const { pick, card, verification } = await loadReveal(r, day);
+    const label = card.outcome === 1 ? "RUG" : "RUN";
+    const links = identityLinks(card);
+    const link = (to: string, text: string) => ({
+      type: "external-link" as const,
+      href: `/api/actions/daily/reveal/link?day=${day}&to=${to}`,
+      label: text,
+    });
+    const v = verification;
+    c.header("Cache-Control", "public, max-age=300");
+    return c.json({
+      type: "action",
+      icon: imageUrl(c, day, { reveal: true }),
+      title: `Daily Challenge #${pick.number}: ${card.name} ($${card.symbol}) was a ${label}`,
+      description:
+        `Token #${disguise(r.set, day)} was ${card.name} ($${card.symbol}). CA ${card.mint}, pool ${card.pool}, ` +
+        `launched ${new Date(card.launchedAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. ` +
+        `${ruleText(r.set.ruleVersion)} ` +
+        `Proof: leaf ${pick.leafIndex} of set ${r.set.setId} hashes to root ${v.recomputedRoot.slice(0, 12)}…, ` +
+        `${v.rootMatches ? "which matches the published root" : "which does NOT match the published root"}` +
+        `${v.onchain ? (v.onchain.matches ? " on Solana devnet." : " but NOT the root on Solana devnet.") : " (Solana check not configured)."} ` +
+        `${ATTRIBUTION_LINE}`,
+      label: "Revealed",
+      links: {
+        actions: [
+          link("token", "Token on GeckoTerminal"),
+          link("pool", "Pool on GeckoTerminal"),
+          ...(links.coingecko ? [link("coingecko", "Coin on CoinGecko")] : []),
+          link("app", "Open Beagly"),
+        ],
+      },
+      // Extra fields are allowed by the spec ("allow additional fields"); the app reads these.
+      reveal: {
+        day,
+        number: pick.number,
+        outcome: label,
+        ruleVersion: r.set.ruleVersion,
+        rule: ruleText(r.set.ruleVersion),
+        token: {
+          name: card.name,
+          symbol: card.symbol,
+          mint: card.mint,
+          pool: card.pool,
+          launchedAt: new Date(card.launchedAt * 1000).toISOString(),
+          coingeckoCoinId: card.coingeckoCoinId,
+        },
+        links,
+        proof: {
+          setId: r.set.setId,
+          leafIndex: pick.leafIndex,
+          snapshotSha256: card.snapshotSha256,
+          metaHash: card.metaHash,
+          salt: card.salt,
+          leafHash: card.leafHash,
+          siblings: card.proof,
+        },
+        verification,
+        attribution: ATTRIBUTION,
+      },
+    });
+  });
+
+  app.post("/api/actions/daily/reveal/link", async (c) => {
+    const day = parseDay(c.req.query("day"), addDays(today(), -1));
+    const to = c.req.query("to");
+    if (to === "app")
+      return c.json({
+        type: "external-link",
+        externalLink: appDailyUrl(deps.appUrl, day),
+      } satisfies ExternalLinkResponse);
+    requireClosed(day);
+    const r = await ready();
+    if (!r) throw new ActionFail(404, "No Daily Challenge set is published.");
+    const { card } = await loadReveal(r, day);
+    const links = identityLinks(card);
+    const url =
+      to === "token"
+        ? links.geckoterminalToken
+        : to === "pool"
+          ? links.geckoterminalPool
+          : to === "coingecko"
+            ? links.coingecko
+            : null;
+    if (!url) throw new ActionFail(400, "to must be token, pool, coingecko or app.");
+    return c.json({ type: "external-link", externalLink: url } satisfies ExternalLinkResponse);
+  });
+
+  // ---- card image.
+  async function image(c: Context, format: "png" | "svg") {
+    const day = parseDay(c.req.query("day"), today());
+    const layout: Layout = c.req.query("layout") === "wide" ? "wide" : "square";
+    const wantReveal = c.req.query("reveal") === "1";
+    if ((dayStart(day) as number) > now()) throw new ActionFail(404, "That day has not started.");
+    if (wantReveal) requireClosed(day);
+    const r = await ready();
+    const pick = r && dailyPick(r.set, day);
+    let svg: string;
+    if (!r || !pick) {
+      svg = placeholderSvg(layout);
+    } else {
+      const card = await safeCard(r, pick);
+      let reveal: { label: "RUG" | "RUN"; name: string; symbol: string } | undefined;
+      if (wantReveal) {
+        const rv = await loadReveal(r, day);
+        reveal = {
+          label: rv.card.outcome === 1 ? "RUG" : "RUN",
+          name: rv.card.name,
+          symbol: rv.card.symbol,
+        };
+      }
+      svg = cardSvg({
+        layout,
+        number: pick.number,
+        disguise: disguise(r.set, day),
+        venue: venueName(card.features.venue),
+        facts: cardFacts(card.features),
+        chart: card.features.chart,
+        reveal,
+      });
+    }
+    c.header("Cache-Control", closed(day) || !pick ? "public, max-age=300" : "public, max-age=120");
+    if (format === "svg")
+      return c.body(svg, 200, { "Content-Type": "image/svg+xml; charset=utf-8" });
+    const png = await svgToPng(svg);
+    return c.body(png as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/png" });
+  }
+  app.get("/api/actions/daily/image.png", (c) => image(c, "png"));
+  app.get("/api/actions/daily/image.svg", (c) => image(c, "svg"));
+
+  return app;
+}
+
+function fail(c: Context, status: number, message: string) {
+  c.header("Cache-Control", "no-store");
+  return c.json({ message }, status as 400);
+}
+
+export function identityLinks(card: RevealedCard) {
+  return {
+    geckoterminalToken: `https://www.geckoterminal.com/solana/tokens/${card.mint}`,
+    geckoterminalPool: `https://www.geckoterminal.com/solana/pools/${card.pool}`,
+    coingecko: card.coingeckoCoinId
+      ? `https://www.coingecko.com/en/coins/${encodeURIComponent(card.coingeckoCoinId)}`
+      : null,
+  };
+}
+
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+
+/** Recomputes meta hash, leaf hash and root from the revealed data (hash scheme v1). */
+export function verify(r: Ready, pick: DailyPick, card: RevealedCard) {
+  const meta = cardMetaHash(
+    addressBytes(card.mint as Address),
+    addressBytes(card.pool as Address),
+    Buffer.from(card.snapshotSha256, "hex"),
+    r.set.ruleCode,
+  );
+  const leaf = leafHash(
+    r.set.setId,
+    pick.leafIndex,
+    card.outcome,
+    meta,
+    Buffer.from(card.salt, "hex"),
+  );
+  const root = hex(
+    rootFromProof(
+      leaf,
+      pick.leafIndex,
+      card.proof.map((p) => Buffer.from(p, "hex")),
+    ),
+  );
+  return {
+    metaMatches: hex(meta) === card.metaHash,
+    leafMatches: hex(leaf) === card.leafHash,
+    recomputedRoot: root,
+    publishedRoot: r.set.root,
+    rootMatches: root === r.set.root,
+    challengeStart: challengeStart(r.set),
+    onchain: r.onchain
+      ? {
+          address: r.onchain.address,
+          root: r.onchain.root,
+          matches: r.onchain.root === root,
+          explorer: `${EXPLORER}/address/${r.onchain.address}?cluster=devnet`,
+        }
+      : null,
+  };
+}
+
+function placeholderSvg(layout: Layout): string {
+  const [W, H] = layout === "wide" ? [1200, 630] : [1080, 1080];
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
+    `<rect width="${W}" height="${H}" fill="#0f1115"/>` +
+    `<text x="${W / 2}" y="${H / 2 - 20}" font-family="Geist" font-size="64" font-weight="700" fill="#f5b942" text-anchor="middle">BEAGLY</text>` +
+    `<text x="${W / 2}" y="${H / 2 + 50}" font-family="Geist" font-size="32" fill="#9aa3b2" text-anchor="middle">${escapeXml("RUG or RUN? A new Daily Challenge is coming.")}</text>` +
+    `</svg>`
+  );
+}

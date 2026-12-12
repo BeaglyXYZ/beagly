@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { dailyActions } from "./actions/index.ts";
 import { cg } from "./coingecko/client.ts";
 import { env } from "./env.ts";
 
@@ -8,6 +9,17 @@ const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
 
 app.get("/health", (c) => c.json({ ok: true }));
+
+// Daily Challenge Blink (Solana Actions): /actions.json and /api/actions/*, own CORS.
+app.route(
+  "/",
+  dailyActions({
+    rpcUrl: env.SOLANA_RPC_URL,
+    programId: env.BEAGLY_PROGRAM_ID,
+    publicUrl: env.PUBLIC_API_URL,
+    appUrl: env.FRONTEND_ORIGIN,
+  }),
+);
 
 // Liveness of the upstream, without exposing anything about the key.
 app.get("/v1/health/coingecko", async (c) => {

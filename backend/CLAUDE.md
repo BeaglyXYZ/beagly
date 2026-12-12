@@ -150,6 +150,53 @@ Tests:
 - `test/integration/detective.test.ts`: real `dataset` rows on a read-only connection. Skips with
   the reason when Postgres is not running.
 
+## Daily Challenge Blink (`src/actions/`, issue #19)
+
+One Practice card per UTC day as a Solana Action, so anyone can pick RUG or RUN from X or any
+Blink client. Mounted in `src/index.ts` with one line (`app.route("/", dailyActions(...))`, server
+owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-spec/SPEC-v2.3.md`
++ `index.d.ts`, and `packages/solana-actions/src/{constants,utils}.ts` for the headers.
+
+| Route | What |
+| --- | --- |
+| `GET /actions.json` | rules: `/daily` → `/api/actions/daily`, and `/api/actions/**` to itself |
+| `GET /api/actions/daily` | `ActionGetResponse`: card image icon, T0+24h facts, buttons RUG / RUN (`transaction`) |
+| `POST /api/actions/daily?side=rug\|run&day=` | `{account}` → unsigned legacy tx with one SPL Memo, inline next action "come back after the reveal" + `external-link` to the app |
+| `POST /api/actions/daily/open?day=` | `external-link` → `${FRONTEND_ORIGIN}/daily?day=YYYY-MM-DD` |
+| `GET /api/actions/daily/reveal?day=` | closed days only (default yesterday): answer, name, symbol, CA, pool, launch date, GeckoTerminal links (CoinGecko coin page only with a `coingecko_coin_id`), Merkle proof recomputed to the set root and the devnet `CardSet` root |
+| `POST /api/actions/daily/reveal/link?day=&to=token\|pool\|coingecko\|app` | `external-link` for the reveal buttons |
+| `GET /api/actions/daily/image.png\|.svg?day=&layout=square\|wide&reveal=1` | card render with attribution; `reveal=1` only for a closed day |
+
+- **Headers** on every Action route, `actions.json` and `OPTIONS` (204): `Access-Control-Allow-Origin: *`,
+  `GET,POST,PUT,OPTIONS`, the spec's allowed headers, `X-Action-Version: 2.3`,
+  `X-Blockchain-Ids: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (devnet). `*` only on these paths.
+- **The pick** is a Memo `beagly:daily:v1|<day>|<set>|<leaf>|<RUG\|RUN>|<sha256 commitment>` signed
+  by the player, fee payer = player, no other instruction: no token moves, only the devnet fee.
+  A memo timestamps the pick on Solana before the reveal; a v2.4 signed message would not. Legacy
+  format because the spec has clients deserialize web3.js `Transaction`. The blockhash comes from
+  `SOLANA_RPC_URL`, shared for 10 s.
+- **Card of the day**: the challenge starts the UTC day after the set's devnet `published_at`; day k
+  plays `order[k % leafCount]`, `order` = leaf indices sorted by `sha256("beagly:daily:v1" ‖ root ‖ u32 LE i)`.
+  Root and publish time are onchain, so the operator cannot pick the card after the fact. Limit: the
+  operator builds the set, so leaf order could be ground before publishing; Practice has no stake.
+- **No leaks**: nothing before the reveal reads `DailySource.reveal`; the card passes
+  `assertNoLeak` again; tests scan every pre-reveal response (JSON, SVG, PNG bytes, decoded tx) for
+  identity, proof, launch date and today's values, and check the output is the same whatever the answer.
+- **Wiring left**: `dailyActions()` uses `noDailySource` (the Blink says "no challenge today")
+  until a Practice set is published on devnet. Then implement `DailySource` (`src/actions/source.ts`)
+  over `card_sets` / `card_set_leaves` / `cards` (`card` = leak-checked features only) and `pools` +
+  token data for `reveal`, and pass it as `source`. `rpcCardSetReader` already checks root, leaf
+  count and kind against the `CardSet` PDA. Set `PUBLIC_API_URL` to the public https origin.
+- **Share links**: Blink URL `solana-action:https://<api>/api/actions/daily`; interstitial
+  `https://dial.to/?action=solana-action:<url-encoded>` (the `action` param from the spec helpers; devnet is declared by `X-Blockchain-Ids`). For the app domain to unfurl,
+  `frontend/app` serves `/daily` with `og:image` = `<api>/api/actions/daily/image.png?layout=wide`
+  and its own `/actions.json` rule `/daily` → `https://<api>/api/actions/daily`.
+- **Not provable locally**: an X unfurl needs a public https deploy and the domain in the Dialect
+  Blinks registry. After deploy: open the Action URL in `https://dial.to/?action=solana-action:...`
+  (or the Blinks inspector), check icon, buttons, the signed memo on Explorer (devnet), then the
+  chained "pick recorded" state; register the domain, post the link on X with the Dialect
+  extension or a Blink-aware wallet.
+
 ## Rules
 
 - No current value ever reaches an unrevealed card. Write a test that fails if one does.
