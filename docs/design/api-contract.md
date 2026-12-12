@@ -36,3 +36,11 @@ note explains the rules behind it.
   cosigner = relayer), `POST /v1/rooms/:address/pick` (`royale_commit` plus `side` and `salt`; the
   server reveals the pick after the window). The round's card stays at `/round`; its reveal opens once
   the settle tx is confirmed.
+- **Admin (#25):** Sign In With Solana for wallets in `Config.admins` only:
+  `POST /v1/admin/auth/challenge { wallet }` → `{ message }`, sign it, `POST /v1/admin/auth/verify
+  { wallet, message, signature }` → `{ token }` (12 h), then `Authorization: Bearer <token>`. Reads:
+  `/v1/admin/overview` (vault PnL, config, Royale settings, relayer / faucet / scheduler SOL),
+  `/rooms`, `/sets` (Quick cards left), `/players`, `/log`. Actions are never signed by the server:
+  `POST /v1/admin/actions/:action { params }` returns an unsigned tx with fee payer = the admin; the
+  admin's wallet signs and sends it, then `POST /v1/admin/actions/:id/confirm { signature }` checks it
+  onchain and logs it.

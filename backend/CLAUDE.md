@@ -238,6 +238,23 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   (3 throwaway players, the relayer pays, cashes out at the end; dataset read-only via
   `DATASET_DATABASE_URL`, game rows in a throwaway schema).
 
+## Admin API (`src/admin/`, issue #25)
+
+- Sign In With Solana (`auth.ts`): challenge only for wallets in `Config.admins` (cached 30 s),
+  one-use nonce, 5 min challenge, 12 h in-memory session that ends when the wallet leaves the list.
+  Domain and URI come from `ADMIN_ORIGIN` (default `FRONTEND_ORIGIN`).
+- Reads (`service.ts`): overview (cached 5 s) = HouseVault counters, house token balance,
+  PnL = balance - total_funded + total_withdrawn, Config, RoyaleSettings, SOL of the relayer, faucet
+  and scheduler (public keys only); rooms from `game.rooms`; sets from `card_sets` + onchain
+  `used_count` (Quick cards left); players with all-time stats from the `leaderboard` view; `admin_log`.
+- Actions are never signed by the server. `prepare` rebuilds the instruction with Codama, simulates it,
+  logs a `prepared` row with the exact instruction bytes and returns the unsigned tx (fee payer = the
+  admin). `confirm` reads the tx from the chain and logs `confirmed` / `failed` only if the admin
+  signed it, it holds every prepared instruction byte-equal and no other Beagly instruction. A
+  confirmed `schedule_room` (ids in [2^62, 2^63)) goes into `game.rooms` so the worker runs it.
+- Tests: `src/admin/auth.test.ts`, `test/integration/admin.test.ts` (Surfpool), `pnpm --filter
+  @beagly/backend load:admin`.
+
 ## Live recorder (`src/live/`, issue #15)
 
 Historical cards cannot show holders, security flags or the GT score: CoinGecko only has today's
