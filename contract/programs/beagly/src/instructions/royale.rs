@@ -154,3 +154,54 @@ pub fn schedule_room_handler(
         ctx.bumps.room,
     )
 }
+
+// ---- create_private_room ----
+
+#[derive(Accounts)]
+#[instruction(room_id: u64)]
+pub struct CreatePrivateRoom<'info> {
+    /// The player's owner wallet or session key.
+    pub signer: Signer<'info>,
+    /// Pays the room's rent (the relayer).
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(seeds = [ROYALE_SETTINGS_SEED], bump = royale_settings.bump)]
+    pub royale_settings: Box<Account<'info, RoyaleSettings>>,
+    #[account(seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    #[account(seeds = [CARD_SET_SEED, card_set.set_id.to_le_bytes().as_ref()], bump = card_set.bump,
+        constraint = card_set.kind == CardSetKind::Royale @ BeaglyError::WrongCardSetKind)]
+    pub card_set: Box<Account<'info, CardSet>>,
+    #[account(init, payer = payer, space = 8 + Room::INIT_SPACE,
+        seeds = [ROOM_SEED, room_id.to_le_bytes().as_ref()], bump)]
+    pub room: Box<Account<'info, Room>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// A player creates a private room; it still follows `RoyaleSettings`.
+pub fn create_private_room_handler(
+    ctx: Context<CreatePrivateRoom>,
+    room_id: u64,
+    entry: u64,
+    start_ts: i64,
+) -> Result<()> {
+    ctx.accounts.config.require_not_paused(PAUSE_ROYALE)?;
+    let now = Clock::get()?.unix_timestamp;
+    let a = ctx.accounts;
+    a.player_account.check_signer(&a.signer.key(), now)?;
+    init_room(
+        &mut a.room,
+        room_id,
+        a.player_account.owner,
+        true,
+        &a.card_set,
+        a.card_set.key(),
+        &a.royale_settings.params,
+        entry,
+        start_ts,
+        a.payer.key(),
+        ctx.bumps.room,
+    )
+}

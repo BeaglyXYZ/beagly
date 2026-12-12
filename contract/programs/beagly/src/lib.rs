@@ -178,4 +178,14 @@ pub mod beagly {
     ) -> Result<()> {
         schedule_room_handler(ctx, room_id, entry, start_ts, private)
     }
+
+    /// A player creates a private room (joins need the relayer's co-signature).
+    pub fn create_private_room(
+        ctx: Context<CreatePrivateRoom>,
+        room_id: u64,
+        entry: u64,
+        start_ts: i64,
+    ) -> Result<()> {
+        create_private_room_handler(ctx, room_id, entry, start_ts)
+    }
 }
