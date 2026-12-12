@@ -26,7 +26,8 @@
     "data:detective": "node --env-file-if-exists=.env src/data/cli.ts detective",
     "live:run": "node --env-file-if-exists=.env src/live/cli.ts run",
     "live:status": "node --env-file-if-exists=.env src/live/cli.ts status",
-    "load:relayer": "node --env-file-if-exists=.env test/load/relayer.load.ts"
+    "load:relayer": "node --env-file-if-exists=.env test/load/relayer.load.ts",
+    "load:faucet": "node --env-file-if-exists=.env test/load/faucet.load.ts"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",
