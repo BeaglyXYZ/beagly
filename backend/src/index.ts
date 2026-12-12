@@ -67,6 +67,7 @@ if (env.DATABASE_URL && dataset)
       chain: rpcChainReader(env.SOLANA_RPC_URL, env.BEAGLY_PROGRAM_ID),
       programId: env.BEAGLY_PROGRAM_ID ?? BEAGLY_PROGRAM_ADDRESS,
       practiceSetId: env.PRACTICE_SET_ID,
+      proxyHops: env.TRUSTED_PROXY_HOPS,
       dailySetId: env.DAILY_SET_ID as number,
       chainReadsPerIpPerMinute: env.CHAIN_READS_PER_IP_PER_MINUTE,
     }),
@@ -92,7 +93,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
       depositMaxCreationsPerDay: env.RELAY_DEPOSIT_MAX_PER_DAY,
     },
   });
-  app.route("/", relayApi(relayer));
+  app.route("/", relayApi(relayer, { proxyHops: env.TRUSTED_PROXY_HOPS }));
   // Settles every Quick prediction on chain, relayed or not, before quick_claim_timeout can pay
   // it. In this process so it shares the relayer's per-card locks (no double settle fees).
   if (env.SWEEPER) {
@@ -155,6 +156,7 @@ if (env.DATABASE_URL && env.FAUCET_SECRET_KEY)
         maxPerDay: env.FAUCET_MAX_PER_DAY,
         minLamports: BigInt(Math.round(env.FAUCET_MIN_SOL * 1e9)),
       }),
+      { proxyHops: env.TRUSTED_PROXY_HOPS },
     ),
   );
 

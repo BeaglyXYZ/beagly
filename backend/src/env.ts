@@ -52,6 +52,9 @@ const schema = z.object({
   ADMIN_ORIGIN: z.string().url().optional(),
   // Public https base URL of this API (Blink icons must be absolute). Defaults to the request origin.
   PUBLIC_API_URL: z.string().url().optional(),
+  // Trusted reverse proxies in front of the app, each appending one X-Forwarded-For entry.
+  // 1 = Caddy on this host with the app bound to 127.0.0.1; 0 = no proxy (XFF ignored).
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(4).default(1),
   RELAYER_SECRET_KEY: keypairBytes,
   RELAY_PER_MINUTE: z.coerce.number().int().positive().default(30),
   RELAY_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(120),

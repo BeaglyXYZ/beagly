@@ -30,6 +30,8 @@ import { createStore, type SetRow, type Store } from "./store.ts";
 export { type ChainReader, cardSetAddress, rpcChainReader } from "./chain.ts";
 
 export interface CardApiDeps {
+  /** Trusted proxies in front of the app (`TRUSTED_PROXY_HOPS`), see `clientIp`. */
+  proxyHops?: number;
   dataset: Sql;
   game: Sql;
   chain: ChainReader;
@@ -100,7 +102,7 @@ export function cardApi(deps: CardApiDeps) {
     windowMs: 60_000,
   });
   const rateLimited = (c: Context) =>
-    chainReads.take(clientIp(c))
+    chainReads.take(clientIp(c, deps.proxyHops))
       ? null
       : fail(c, 429, "rate_limited", "Too many requests. Please wait a minute.");
 

@@ -274,7 +274,7 @@ export type Faucet = ReturnType<typeof createFaucet>;
 
 const body = z.object({ wallet: z.string().max(64) });
 
-export function faucetApi(faucet: Faucet) {
+export function faucetApi(faucet: Faucet, o: { proxyHops?: number } = {}) {
   const app = new Hono();
   const fail = (c: Context, e: unknown) => {
     if (e instanceof FaucetError)
@@ -298,7 +298,7 @@ export function faucetApi(faucet: Faucet) {
     const parsed = body.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success || !isAddress(parsed.data.wallet)) return badWallet(c);
     try {
-      return c.json(await faucet.claim(parsed.data.wallet, clientIp(c)));
+      return c.json(await faucet.claim(parsed.data.wallet, clientIp(c, o.proxyHops)));
     } catch (e) {
       return fail(c, e);
     }
