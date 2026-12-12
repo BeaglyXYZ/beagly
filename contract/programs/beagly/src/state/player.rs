@@ -31,6 +31,19 @@ pub struct PlayerAccount {
 }
 
 impl PlayerAccount {
+    /// The owner, or the session key before its expiry.
+    pub fn check_signer(&self, signer: &Pubkey, now: i64) -> Result<()> {
+        if *signer == self.owner {
+            return Ok(());
+        }
+        require!(
+            self.session_key != Pubkey::default() && *signer == self.session_key,
+            BeaglyError::Unauthorized
+        );
+        require!(now < self.session_expiry, BeaglyError::SessionExpired);
+        Ok(())
+    }
+
     /// Checks that `signer` may place a prediction of `amount` for this player and books it
     /// against the session limit when the session key signs.
     pub fn authorize_prediction(&mut self, signer: &Pubkey, amount: u64, now: i64) -> Result<()> {
