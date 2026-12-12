@@ -644,3 +644,45 @@ pub fn cancel_room_handler(ctx: Context<CancelRoom>) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- royale_claim ----
+
+#[event]
+pub struct RoomClaimed {
+    pub room_id: u64,
+    pub player_account: Pubkey,
+    pub amount: u64,
+}
+
+#[derive(Accounts)]
+pub struct RoyaleClaim<'info> {
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump)]
+    pub room: Box<Account<'info, Room>>,
+    #[account(mut, seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+}
+
+/// Permissionless: credits a player's share (finished) or entry (cancelled) to their balance.
+pub fn royale_claim_handler(ctx: Context<RoyaleClaim>) -> Result<()> {
+    let room = &mut ctx.accounts.room;
+    let i = room
+        .index_of(&ctx.accounts.player_account.key())
+        .ok_or(BeaglyError::PlayerNotInRoom)?;
+    require!(room.claimed & (1 << i) == 0, BeaglyError::AlreadyClaimed);
+    let amount = match room.status {
+        RoomStatus::Finished if room.alive & (1 << i) != 0 => room.share,
+        RoomStatus::Finished => 0,
+        RoomStatus::Cancelled => room.entry,
+        _ => return err!(BeaglyError::WrongRoomStatus),
+    };
+    room.claimed |= 1 << i;
+    let p = &mut ctx.accounts.player_account;
+    p.credit(amount)?;
+    p.open_rooms = p.open_rooms.saturating_sub(1);
+    emit!(RoomClaimed {
+        room_id: room.room_id,
+        player_account: p.key(),
+        amount,
+    });
+    Ok(())
+}

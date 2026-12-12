@@ -102,4 +102,6 @@ pub enum BeaglyError {
     PickHashMismatch,
     #[msg("Room cannot be cancelled")]
     CannotCancel,
+    #[msg("Already claimed")]
+    AlreadyClaimed,
 }

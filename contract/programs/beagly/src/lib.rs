@@ -234,4 +234,9 @@ pub mod beagly {
     pub fn cancel_room(ctx: Context<CancelRoom>) -> Result<()> {
         cancel_room_handler(ctx)
     }
+
+    /// Permissionless: credits a player's share or refund.
+    pub fn royale_claim(ctx: Context<RoyaleClaim>) -> Result<()> {
+        royale_claim_handler(ctx)
+    }
 }
