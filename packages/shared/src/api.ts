@@ -186,7 +186,19 @@ export interface CardSetInfo {
 //        Quick and Royale only after the settle / round reveal is onchain; 403 `not_revealed` before.
 // GET  /v1/quick/deal/:dealAddress                 → DealResponse                  (drawn, unpredicted)
 //        404 unknown deal or not a Quick set; 409 `not_drawn`; 410 `deal_expired`.
-// POST /v1/relay/quick { tx }                       → { signature }  relayer co-signs predict+settle
+// GET  /v1/relay                                   → RelayInfo                     (fee payer to set)
+// POST /v1/relay/quick/deal { tx }                  → RelayDealResponse
+//        tx = [close_quick_deal (rent back to the relayer)]? + quick_request_deal, payer = relayer,
+//        signed by the session key (or owner). The relayer then draws the cards (quick_draw).
+// POST /v1/relay/quick { tx }                       → RelayPredictResponse
+//        tx = quick_predict only, signed by the session key. The relayer lands it, then sends
+//        quick_settle with the proof in a second tx (never before: the outcome would be signed by
+//        the player). After it the reveal route answers 200.
+//        Relay errors: 400 `bad_tx`; 403 `wrong_fee_payer` | `bad_signature` | `foreign_program` |
+//        `unexpected_instruction` | `not_your_account` | `not_quick_set`; 409 `already_predicted` |
+//        `in_flight` | `deal_not_open` | `last_deal_unplayed`; 422 `simulation_failed` (program error name in message);
+//        429 `rate_limited` | `too_many_deals` | `too_many_skips`; 502 `send_failed` | `settle_failed`; 503
+//        `relayer_low_sol` | `no_proof`.
 // POST /v1/faucet { wallet }                        → { signature; amount; nextClaimAt }
 // GET  /v1/faucet/status?wallet=                   → { nextClaimAt: number | null }
 // GET  /v1/rooms                                   → { rooms: RoomSummary[] }
@@ -245,4 +257,31 @@ export interface RoundResponse {
   endsAt: number | null;
   card: DisguisedCard | null;
   attribution: Attribution;
+}
+
+/** Base64 wire transaction, fee payer = `RelayInfo.relayer`, relayer signature left empty. */
+export interface RelayRequest {
+  tx: string;
+}
+
+export interface RelayInfo {
+  relayer: string;
+}
+
+export interface RelayDealResponse {
+  signature: string;
+  drawSignature: string;
+  deal: string;
+  expiresAt: number;
+}
+
+export interface RelayPredictResponse {
+  /** The quick_predict transaction. */
+  signature: string;
+  settleSignature: string;
+  setId: number;
+  leafIndex: number;
+  correct: boolean;
+  /** Credited to the internal balance by the settle, base units (0 when wrong). */
+  credited: string;
 }
