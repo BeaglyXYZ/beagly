@@ -116,7 +116,7 @@ jobs:
         with:
           workspaces: contract -> target
           shared-key: contract-sol${{ env.SOLANA_VERSION }}-anchor${{ env.ANCHOR_VERSION }}
-          save-if: ${{ github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'ci-cache-test') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
