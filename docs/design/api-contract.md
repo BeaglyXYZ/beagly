@@ -26,3 +26,6 @@ note explains the rules behind it.
   `POST /v1/relay/quick` takes `quick_predict` alone and returns both signatures, `correct` and
   `credited`. The settle is a second tx sent by the relayer, so the outcome is never signed by the
   player. Then `GET /v1/reveal/:setId/:leaf` answers 200.
+- **Faucet (#57):** `POST /v1/faucet { wallet }` mints devnet tUSDC (creating the token account) and
+  returns `FaucetResponse`; 429 `cooldown` also carries `nextClaimAt`. `GET /v1/faucet/status`
+  says when the wallet can claim again (`null` = now).
