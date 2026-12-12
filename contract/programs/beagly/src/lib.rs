@@ -136,4 +136,16 @@ pub mod beagly {
     ) -> Result<()> {
         quick_predict_handler(ctx, card_index, side, stake)
     }
+
+    /// Permissionless: reveals a predicted card with its Merkle proof and settles it.
+    pub fn quick_settle(
+        ctx: Context<QuickResolve>,
+        card_index: u8,
+        outcome: u8,
+        meta_hash: [u8; 32],
+        salt: [u8; 32],
+        proof: Vec<[u8; 32]>,
+    ) -> Result<()> {
+        quick_settle_handler(ctx, card_index, outcome, meta_hash, salt, proof)
+    }
 }

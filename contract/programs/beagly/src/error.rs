@@ -60,4 +60,8 @@ pub enum BeaglyError {
     DailyLimitExceeded,
     #[msg("Prediction exceeds the house liability cap")]
     LiabilityCapExceeded,
+    #[msg("Card has no prediction")]
+    NotPredicted,
+    #[msg("Prediction already settled")]
+    AlreadySettled,
 }

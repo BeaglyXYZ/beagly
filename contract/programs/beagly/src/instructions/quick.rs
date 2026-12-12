@@ -329,3 +329,155 @@ pub fn quick_predict_handler(
     });
     Ok(())
 }
+
+// ---- quick_settle ----
+
+#[event]
+pub struct QuickSettled {
+    pub deal: Pubkey,
+    pub player_account: Pubkey,
+    pub card_index: u8,
+    pub leaf_index: u32,
+    pub outcome: u8,
+    pub side: u8,
+    pub stake: u64,
+    /// Amount credited to the player's balance (0 when wrong).
+    pub credited: u64,
+    pub meta_hash: [u8; 32],
+    /// True when paid by `quick_claim_timeout` (no reveal arrived in time).
+    pub timeout: bool,
+}
+
+#[derive(Accounts)]
+pub struct QuickResolve<'info> {
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = mint, has_one = pool_token, has_one = house_token)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [HOUSE_SEED], bump = house.bump)]
+    pub house: Box<Account<'info, HouseVault>>,
+    #[account(mut, seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    #[account(mut, seeds = [QUICK_DEAL_SEED, player_account.key().as_ref(), quick_deal.seq.to_le_bytes().as_ref()],
+        bump = quick_deal.bump, has_one = player_account, has_one = card_set)]
+    pub quick_deal: Box<Account<'info, QuickDeal>>,
+    pub card_set: Box<Account<'info, CardSet>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut)]
+    pub pool_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub house_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+fn pending_index(d: &QuickDeal, card_index: u8) -> Result<usize> {
+    let i = card_index as usize;
+    require!(i < DEAL_SIZE, BeaglyError::InvalidCardIndex);
+    require!(d.predicted_mask & (1 << i) != 0, BeaglyError::NotPredicted);
+    require!(d.settled_mask & (1 << i) == 0, BeaglyError::AlreadySettled);
+    Ok(i)
+}
+
+/// Releases the reservation, books the result and moves tokens between pool and house.
+fn resolve(a: &mut QuickResolve, i: usize, right: bool, timeout: bool) -> Result<u64> {
+    let d = &mut a.quick_deal;
+    let (stake, payout) = (d.stakes[i], d.payouts[i]);
+    let profit = payout.saturating_sub(stake);
+    d.settled_mask |= 1 << i;
+    let h = &mut a.house;
+    h.reserved = h.reserved.saturating_sub(profit);
+    let bump = a.config.bump;
+    let cfg = a.config.to_account_info();
+    if right {
+        a.player_account.credit(payout)?;
+        if payout >= stake {
+            transfer_from_program(
+                &a.token_program,
+                &a.house_token,
+                &a.pool_token,
+                &a.mint,
+                cfg,
+                bump,
+                profit,
+            )?;
+            h.total_paid = h
+                .total_paid
+                .checked_add(profit)
+                .ok_or(BeaglyError::MathOverflow)?;
+        } else {
+            // Multiplier below 1 (high edge on a lopsided set): the house keeps the difference.
+            let kept = stake - payout;
+            transfer_from_program(
+                &a.token_program,
+                &a.pool_token,
+                &a.house_token,
+                &a.mint,
+                cfg,
+                bump,
+                kept,
+            )?;
+            h.total_won = h
+                .total_won
+                .checked_add(kept)
+                .ok_or(BeaglyError::MathOverflow)?;
+        }
+        if timeout {
+            h.timeouts = h.timeouts.checked_add(1).ok_or(BeaglyError::MathOverflow)?;
+        } else {
+            h.player_wins = h
+                .player_wins
+                .checked_add(1)
+                .ok_or(BeaglyError::MathOverflow)?;
+        }
+        Ok(payout)
+    } else {
+        transfer_from_program(
+            &a.token_program,
+            &a.pool_token,
+            &a.house_token,
+            &a.mint,
+            cfg,
+            bump,
+            stake,
+        )?;
+        h.total_won = h
+            .total_won
+            .checked_add(stake)
+            .ok_or(BeaglyError::MathOverflow)?;
+        h.player_losses = h
+            .player_losses
+            .checked_add(1)
+            .ok_or(BeaglyError::MathOverflow)?;
+        Ok(0)
+    }
+}
+
+/// Permissionless: reveals the card (Merkle proof) and settles its prediction. Only predicted
+/// cards can be revealed here, so no Quick outcome becomes public before someone stakes on it.
+pub fn quick_settle_handler(
+    ctx: Context<QuickResolve>,
+    card_index: u8,
+    outcome: u8,
+    meta_hash: [u8; 32],
+    salt: [u8; 32],
+    proof: Vec<[u8; 32]>,
+) -> Result<()> {
+    let a = ctx.accounts;
+    let i = pending_index(&a.quick_deal, card_index)?;
+    let leaf_index = a.quick_deal.cards[i];
+    a.card_set
+        .verify_leaf(leaf_index, outcome, &meta_hash, &salt, &proof)?;
+    let side = a.quick_deal.sides[i];
+    let credited = resolve(a, i, side == outcome, false)?;
+    emit!(QuickSettled {
+        deal: a.quick_deal.key(),
+        player_account: a.player_account.key(),
+        card_index,
+        leaf_index,
+        outcome,
+        side,
+        stake: a.quick_deal.stakes[i],
+        credited,
+        meta_hash,
+        timeout: false,
+    });
+    Ok(())
+}
