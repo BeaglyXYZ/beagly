@@ -116,6 +116,7 @@ export type SetCardSetStakeAsyncInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountCardSet extends InstructionAccountInput = InstructionAccountInput,
 > = {
+  /** Must be `Config.authority`; any other admin is refused. */
   admin: TAccountAdmin;
   config?: TAccountConfig;
   cardSet: TAccountCardSet;
@@ -218,6 +219,7 @@ export type SetCardSetStakeInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountCardSet extends InstructionAccountInput = InstructionAccountInput,
 > = {
+  /** Must be `Config.authority`; any other admin is refused. */
   admin: TAccountAdmin;
   config: TAccountConfig;
   cardSet: TAccountCardSet;
@@ -310,6 +312,7 @@ export type ParsedSetCardSetStakeInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
+    /** Must be `Config.authority`; any other admin is refused. */
     admin: TAccountMetas[0];
     config: TAccountMetas[1];
     cardSet: TAccountMetas[2];

@@ -342,6 +342,17 @@ impl Env {
         )
     }
 
+    /// `update_config`: the signer must be the Config authority.
+    pub fn update_config_ix(&self, signer: &Pubkey, params: ConfigParams) -> Instruction {
+        ix(
+            beagly::accounts::UpdateConfig {
+                admin: *signer,
+                config: config_pda(),
+            },
+            beagly::instruction::UpdateConfig { params },
+        )
+    }
+
     pub fn add_admin(&mut self, admin: &Pubkey) {
         let auth = self.authority.insecure_clone();
         let i = self.authority_ix(

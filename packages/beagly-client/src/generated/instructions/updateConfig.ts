@@ -115,6 +115,7 @@ export type UpdateConfigAsyncInput<
   TAccountAdmin extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
 > = {
+  /** Must be `Config.authority`; any other admin is refused. */
   admin: TAccountAdmin;
   config?: TAccountConfig;
   params: UpdateConfigInstructionDataArgs["params"];
@@ -196,6 +197,7 @@ export type UpdateConfigInput<
   TAccountAdmin extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
 > = {
+  /** Must be `Config.authority`; any other admin is refused. */
   admin: TAccountAdmin;
   config: TAccountConfig;
   params: UpdateConfigInstructionDataArgs["params"];
@@ -272,6 +274,7 @@ export type ParsedUpdateConfigInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
+    /** Must be `Config.authority`; any other admin is refused. */
     admin: TAccountMetas[0];
     config: TAccountMetas[1];
   };

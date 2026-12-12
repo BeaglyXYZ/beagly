@@ -63,7 +63,9 @@ test("config, admin, house and card sets are set up onchain", async () => {
   for (const [i, kind] of kinds.entries()) {
     const set = testSetWithRugs(i + 1, 100, 60, 7);
     const stake = kind === CardSetKind.Quick ? USDC : 0n;
-    const addr = await publish(env, admin, set, kind, stake);
+    // Publishing is for the Config authority only: a listed admin is refused.
+    await expectProgramError(publish(env, admin, set, kind, stake), BEAGLY_ERROR__UNAUTHORIZED);
+    const addr = await publish(env, env.authority, set, kind, stake);
     const s = (await fetchCardSet(env.rpc, addr)).data;
     assert.deepEqual(new Uint8Array(s.merkleRoot), set.root);
     assert.equal(s.kind, kind);

@@ -46,7 +46,7 @@ pub mod beagly {
         transfer_authority_handler(ctx, new_authority)
     }
 
-    pub fn update_config(ctx: Context<AdminOnly>, params: ConfigParams) -> Result<()> {
+    pub fn update_config(ctx: Context<UpdateConfig>, params: ConfigParams) -> Result<()> {
         update_config_handler(ctx, params)
     }
 
@@ -60,7 +60,7 @@ pub mod beagly {
         publish_card_set_handler(ctx, args)
     }
 
-    /// Admin: changes a Quick set's fixed stake for deals requested from now on.
+    /// Config authority: changes a Quick set's fixed stake for deals requested from now on.
     pub fn set_card_set_stake(ctx: Context<SetCardSetStake>, stake: u64) -> Result<()> {
         set_card_set_stake_handler(ctx, stake)
     }
