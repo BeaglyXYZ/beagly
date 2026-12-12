@@ -9,7 +9,10 @@
     "test": "NO_DNA=1 anchor build && cargo test",
     "idl:sync": "cp target/idl/beagly.json ../packages/beagly-client/idl/beagly.json && pnpm --filter @beagly/client generate",
     "test:e2e": "NO_DNA=1 anchor build && node --test --test-concurrency=1 'tests-e2e/*.e2e.test.ts'",
-    "typecheck": "tsc --noEmit -p tests-e2e"
+    "typecheck": "tsc --noEmit -p tests-e2e",
+    "deploy:devnet": "NO_DNA=1 anchor build && bash scripts/program.sh deploy",
+    "upgrade:devnet": "NO_DNA=1 anchor build && bash scripts/program.sh upgrade",
+    "upgrade-authority:show": "bash scripts/program.sh show"
   },
   "devDependencies": {
     "@beagly/client": "workspace:*",
