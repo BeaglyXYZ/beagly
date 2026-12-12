@@ -1,6 +1,7 @@
 // Step 4, cards and labels: for every screened pool, build the T0+24h card from stored data and
 // compute the outcome under each rule version. Pure recomputation from the database: no API calls,
-// safe to re-run after any enrichment step.
+// safe to re-run after any enrichment step. Cards already committed to a card set are frozen: their
+// snapshot bytes and labels are what the set's Merkle root commits to.
 import type { Ctx } from "./context.ts";
 import {
   assertNoLeak,
@@ -107,7 +108,8 @@ export async function buildCards(
           active_hours = EXCLUDED.active_hours, has_trades = EXCLUDED.has_trades,
           has_liquidity = EXCLUDED.has_liquidity, features = EXCLUDED.features,
           snapshot_json = EXCLUDED.snapshot_json, snapshot_sha256 = EXCLUDED.snapshot_sha256,
-          sources = EXCLUDED.sources, computed_at = EXCLUDED.computed_at`;
+          sources = EXCLUDED.sources, computed_at = EXCLUDED.computed_at
+        WHERE NOT EXISTS (SELECT 1 FROM card_set_leaves l WHERE l.pool_address = cards.pool_address)`;
       for (const rule of RULES) {
         const out = applyRule(rule, merged, t0, nowTs);
         if (!out) continue;
@@ -123,7 +125,9 @@ export async function buildCards(
             label = EXCLUDED.label, p0 = EXCLUDED.p0, p_end = EXCLUDED.p_end,
             ratio = EXCLUDED.ratio, daily_volumes = EXCLUDED.daily_volumes,
             price_hit = EXCLUDED.price_hit, volume_hit = EXCLUDED.volume_hit,
-            computed_at = EXCLUDED.computed_at`;
+            computed_at = EXCLUDED.computed_at
+          WHERE NOT EXISTS (
+            SELECT 1 FROM card_set_leaves l WHERE l.pool_address = outcomes.pool_address)`;
       }
     });
     built++;
