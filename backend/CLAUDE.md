@@ -17,9 +17,14 @@ pnpm --filter @beagly/backend test
 | Dataset pipeline | discover pools, build T0+24h cards and T0+30d outcomes, store in Postgres |
 | Live recorder | WebSocket `OnchainNewToken` → snapshot each token at age 24h (holders, security, trades) → settle at 7d |
 | Card API | serve disguised cards (no name, ticker, address, date, or any current value) |
-| Rounds | build candidate list + Merkle root, create/draw/reveal/settle rounds, crank claims |
-| Sponsor | co-sign player transactions as fee payer after strict validation; faucet for test USDC |
-| Detective | AI explanation grounded only in the card snapshot; every number links to its source |
+| Card sets | build Practice / Quick / Royale sets + Merkle roots, publish through `@beagly/client` |
+| Relayer | take a prediction signed by the player's session key, add `reveal_card` + proof, pay the fee; strict validation |
+| Rooms | Battle Royale schedule from `RoyaleSettings`, private-room codes (co-sign `join_room`), lobby realtime, round worker |
+| Admin API | Sign In With Solana for wallets on the onchain admin list; read views + prepare admin txs (the admin signs) |
+| Detective | **no LLM**: rule- and statistics-based hints from revealed cards only, never the card in play; every number links to its source |
+
+Owners: the data pipeline, RUG/RUN rule and Detective are Axel's; the server, database, relayer,
+rooms, admin API and deploy are Dimas's. Game modes and formulas: `docs/design/game-modes.md`.
 
 ## CoinGecko facts we rely on (verified, see docs/research/)
 

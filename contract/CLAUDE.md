@@ -32,19 +32,28 @@ toolchain forward is a deliberate task (see issue A1), not a side effect.
 
 ## Program shape
 
-- Accounts: `GlobalConfig`, `CandidateSet { merkle_root }` (published before any draw),
-  `Round` (status machine AwaitingDraw → Open → Closed → Settled / Cancelled), `PlayerEntry`,
-  per-round token vault (Arena).
-- The program draws the cards itself from `SlotHashes` at a `seed_slot` fixed at round
-  creation. The operator cannot choose cards or change outcomes.
-- Reveal is a Merkle proof per card against the committed root, only after `close_ts`. No
-  outcome is readable onchain before that, and nothing is emitted that leaks it.
-- Picks: one transaction for all cards (`u16` bitmask). Ranked: plain. Arena: sealed
-  (`sha256` commitment), revealed after close.
-- Arena payout: parimutuel per card, fee only from the losing side. Nobody right → refund;
-  everyone right or one player → stake back; not revealed by `settle_deadline` → anyone can
-  cancel and everyone is refunded.
-- The backend's sponsor key pays fees and rent so players need no devnet SOL.
+Full design: `docs/design/game-modes.md`. Beagly is a RUG/RUN prediction game; name things that way.
+
+- Accounts: `Config` (authority, admin list, relayer, tUSDC mint, house edge, fee, limits, pause
+  per mode), `RoyaleSettings` (admin-set timing and room rules), `CardSet { merkle_root, kind,
+  p_rug, used bitmap }` (published before any card is dealt), `PlayerAccount` (internal balance +
+  session key with expiry and limit), `HouseVault`, `QuickDeal`, `Room`, `RoomPick`.
+- Cards are drawn by the program from `SlotHashes`. The operator cannot choose cards or change
+  outcomes. Quick cards are used once globally (`used` bitmap) because a revealed outcome is public.
+- Reveal is a Merkle proof per card against the committed root. No outcome is readable onchain
+  before its reveal, and nothing is emitted that leaks it.
+- **Deposit once, then session key.** Deposit + `set_session` is one wallet signature. A session
+  key can only place predictions from the internal balance, within its limit and expiry. It can
+  never withdraw or transfer. Withdraw is signed by the main wallet only.
+- **Quick:** `quick_predict` + `reveal_card` + settle in one transaction built by the relayer. Payout
+  multiplier `(1 − h) / p_side`; max liability ≤ 1% of free vault; `claim_timeout` if the
+  relayer withholds a reveal.
+- **Battle Royale:** elimination. Picks are sealed (`sha256` commitment) then revealed. All wrong
+  in a round = round void. `rounds_max` reached = pot split evenly among survivors (everyone right
+  means everyone gets their entry back minus fee; the house never tops up a room). Fewer than 2
+  players at start, or stuck past the deadline = anyone can cancel and entries are refunded.
+- Admin instructions check the onchain admin list; only the authority edits that list.
+- The relayer (backend sponsor key) pays fees and rent so players need no devnet SOL.
 
 ## Rules
 

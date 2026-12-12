@@ -24,7 +24,7 @@
 | RUG jika likuiditas pool < $1.000 di T0+30d | CoinGecko **tidak punya histori likuiditas**. `reserve_in_usd` cuma nilai sekarang. Bonding curve pump.fun yang mati masih menunjukkan $1,3k–2,3k. Tanpa syarat ini, label sama untuk 322 dari 323 pool | Aturan R7: harga < 10% harga kartu ATAU volume harian < $100 tiap hari di 7 hari terakhir |
 | Top 10 holder dan mint authority tampil di kartu | Hanya snapshot hari ini. `holders_chart` cuma jumlah holder, mingguan, beta. Mint/freeze di T0+24h tidak bisa direkonstruksi dari CoinGecko | Untuk token lama: kartu dari OHLCV + trade 24 jam pertama + liquidity events. Holder/authority asli hanya dari rekaman sendiri (jalan B) |
 | Simpan data token selesai sekali saja di DB | API Terms: penyimpanan "discouraged", cache wajib di-refresh ≤ 24 jam, dienkripsi, dihapus bila akses berhenti. Ada juga larangan "deriving" | Tanya CoinGecko dulu sebelum membangun store permanen |
-| Arena USDC sebagai fitur P1 | API Terms melarang memakai API "for or to promote gambling" | Practice dan Ranked jadi produk utama. Arena memakai poin onchain, bukan USDC (`docs/team/coingecko-policy.md`) |
+| Arena USDC sebagai fitur P1 | API Terms melarang memakai API "for or to promote gambling" | Diputuskan Axel: Beagly adalah game prediksi; mode Quick dan Battle Royale dengan tUSDC devnet (`docs/design/game-modes.md`) |
 | Komitmen `hash(hasil + salt + round_id)` per ronde | Operator tetap bisa memilih token yang menguntungkan | Merkle root seluruh daftar kandidat dipublikasikan dulu, lalu program sendiri yang mengundi kartu dari `SlotHashes` |
 | Coin Insights untuk Detective | Hanya untuk koin yang punya `coin_id`. Token kecil tidak punya, dan yang ada pun menyebut nama token (bocor) | Detective hanya dari angka kartu sendiri |
 | Wallet Adapter | Skill Solana 2026 merekomendasikan Wallet Standard via `@solana/kit-plugin-wallet` + `@solana/react` | Ikuti skill |
@@ -66,10 +66,10 @@
 | --- | --- | --- | --- |
 | 1 | Horizon utama 30 hari (75% RUG, perlu deck bertingkat) atau 7 hari (42% RUG, seimbang tanpa sampling) | 30 hari untuk feed historis, 7 hari untuk mode Live | Dimas + Axel |
 | 2 | Penyimpanan data, label RUG/RUN sebagai "derived data" | **Diputuskan 12 Des:** patuh terms (refresh ≤ 24 jam, enkripsi, skrip purge), lihat `docs/team/coingecko-policy.md`. Pesan ke CoinGecko tetap dikirim (A10) | Axel |
-| 3 | Arena USDC | **Diputuskan 12 Des:** Arena memakai poin onchain yang tidak bisa ditransfer, bukan USDC | Axel |
+| 3 | Mode game | **Diputuskan 12 Des:** game prediksi RUG/RUN dengan Practice, Quick (lawan vault house), dan Battle Royale (room, sistem gugur, diatur admin), hadiah tUSDC devnet. Lihat `docs/design/game-modes.md` | Axel |
 | 4 | Token Arena | Tidak relevan lagi (Arena memakai poin) | — |
 | 5 | Nama produk dan branding | — | Izhar |
-| 6 | Model AI untuk Detective dan batas pemakaian | — | Dimas |
+| 6 | Detective | **Diputuskan 12 Des:** tanpa LLM, aturan + statistik dataset (A14) | Axel |
 | 7 | Database dan hosting (Postgres/Supabase, Vercel, worker) | — | Dimas |
 | 8 | Apakah Indonesia ada di daftar negara yang dikecualikan CoinGecko | Cek sebelum submit | Axel |
 
