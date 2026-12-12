@@ -68,11 +68,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Program keypair for CI builds
-        run: |
-          mkdir -p contract/target/deploy
-          [ -f contract/target/deploy/beagly-keypair.json ] || solana-keygen new --no-bip39-passphrase -s -o contract/target/deploy/beagly-keypair.json
-      - run: pnpm --filter @beagly/contract test
+      # The real program keypair never leaves Axel's machine. CI builds against declare_id without it.
+      - name: Anchor build (no program keypair in CI)
+        working-directory: contract
+        run: NO_DNA=1 anchor build --ignore-keys
+      - name: LiteSVM tests
+        working-directory: contract
+        run: cargo test
+      - name: End-to-end tests (embedded Surfpool)
+        run: pnpm --filter @beagly/contract exec node --test --test-concurrency=1 'tests-e2e/*.e2e.test.ts'
       - name: Client is in sync with the IDL
         run: |
           pnpm --filter @beagly/contract idl:sync
