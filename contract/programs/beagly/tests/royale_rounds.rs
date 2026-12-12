@@ -115,3 +115,40 @@ fn split_among_survivors_at_rounds_max() {
         vec![6_533_333, 6_533_333, 6_533_333, 0]
     );
 }
+
+#[test]
+fn a_player_who_does_not_reveal_or_commit_counts_as_wrong() {
+    let (mut env, set, ps) = room_with(3);
+    env.play_round(1, &set, &refs(&ps), &[Right, Hide, Skip]);
+    let r = env.room(1);
+    assert_eq!((r.status, r.alive), (RoomStatus::Finished, 0b001));
+}
+
+#[test]
+fn nobody_picking_is_a_void_round() {
+    let (mut env, set, ps) = room_with(2);
+    let m = env.play_round(1, &set, &refs(&ps), &[Skip, Skip]);
+    assert!(events::<RoundSettled>(&m.logs)[0].void);
+    assert_eq!(env.room(1).alive, 0b11);
+}
+
+#[test]
+fn royale_cards_are_drawn_once_and_outcomes_stay_hidden_until_settle() {
+    let (mut env, set, ps) = room_with(2);
+    let first = env.room(1).card;
+    assert_eq!(env.card_set(3).used_count, 1);
+    let m = env.play_round(1, &set, &refs(&ps), &[Right, Right]);
+    assert!(
+        events::<RoundCardDrawn>(&m.logs).is_empty(),
+        "settle does not draw in the same tx"
+    );
+    // The next card was drawn by a separate crank; it is a different leaf.
+    assert_eq!(env.card_set(3).used_count, 2);
+    assert_ne!(env.room(1).card, first);
+    let r = env.room(1);
+    assert_eq!(
+        (r.picks, r.committed, r.revealed),
+        (0, 0, 0),
+        "picks reset for the new round"
+    );
+}
