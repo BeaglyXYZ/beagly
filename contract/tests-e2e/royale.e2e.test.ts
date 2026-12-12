@@ -248,3 +248,30 @@ test("a private room needs the relayer's co-signature to join", async () => {
   assert.equal(await balance(friend), 10n * USDC + 19_600_000n);
   assert.equal(await balance(creator), 10n * USDC);
 });
+
+test("a room with fewer than two players at start is cancelled and refunded", async () => {
+  const roomId = 3n;
+  const start = (await env.clock()).unixTimestamp + 30n;
+  await env.send(
+    [
+      await getScheduleRoomInstructionAsync({
+        admin,
+        cardSet,
+        roomId,
+        entry: 5n * USDC,
+        startTs: start,
+        private: false,
+      }),
+    ],
+    admin,
+  );
+  const p = await newPlayer(env, 50n * USDC, 20n * USDC, 20n * USDC);
+  await join(p, roomId);
+  assert.equal(await balance(p), 15n * USDC);
+  await env.advanceTime(31);
+  const r = await room(roomId);
+  await env.send([getCancelRoomInstruction({ room: r })], env.relayer);
+  assert.equal((await fetchRoom(env.rpc, r)).data.status, RoomStatus.Cancelled);
+  await env.send([getRoyaleClaimInstruction({ room: r, playerAccount: p.account })], env.relayer);
+  assert.equal(await balance(p), 20n * USDC);
+});
