@@ -42,3 +42,115 @@ pub fn set_royale_settings_handler(
     emit!(RoyaleSettingsUpdated { params });
     Ok(())
 }
+
+// ---- schedule_room ----
+
+#[event]
+pub struct RoomCreated {
+    pub room_id: u64,
+    pub creator: Pubkey,
+    pub private: bool,
+    pub card_set: Pubkey,
+    pub entry: u64,
+    pub start_ts: i64,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn init_room(
+    room: &mut Room,
+    room_id: u64,
+    creator: Pubkey,
+    private: bool,
+    card_set: &CardSet,
+    card_set_key: Pubkey,
+    params: &RoyaleParams,
+    entry: u64,
+    start_ts: i64,
+    rent_payer: Pubkey,
+    bump: u8,
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    require!(params.entry_allowed(entry), BeaglyError::EntryNotAllowed);
+    let earliest = now
+        .checked_add(params.min_lead_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    let latest = now
+        .checked_add(params.max_lead_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    require!(
+        start_ts >= earliest && start_ts <= latest,
+        BeaglyError::InvalidStartTime
+    );
+    require!(card_set.remaining() > 0, BeaglyError::CardsExhausted);
+    room.room_id = room_id;
+    room.creator = creator;
+    room.private = private;
+    room.card_set = card_set_key;
+    room.entry = entry;
+    room.fee_bps = params.fee_bps;
+    room.max_players = params.max_players;
+    room.rounds_max = params.rounds_max;
+    room.pick_time_secs = params.pick_time_secs;
+    room.reveal_time_secs = params.reveal_time_secs;
+    room.stuck_timeout_secs = params.stuck_timeout_secs;
+    room.start_ts = start_ts;
+    room.status = RoomStatus::Open;
+    room.deadline = start_ts
+        .checked_add(params.stuck_timeout_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    room.rent_payer = rent_payer;
+    room.bump = bump;
+    emit!(RoomCreated {
+        room_id,
+        creator,
+        private,
+        card_set: card_set_key,
+        entry,
+        start_ts,
+    });
+    Ok(())
+}
+
+#[derive(Accounts)]
+#[instruction(room_id: u64)]
+pub struct ScheduleRoom<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump,
+        constraint = config.is_admin(&admin.key()) @ BeaglyError::Unauthorized)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(seeds = [ROYALE_SETTINGS_SEED], bump = royale_settings.bump)]
+    pub royale_settings: Box<Account<'info, RoyaleSettings>>,
+    #[account(seeds = [CARD_SET_SEED, card_set.set_id.to_le_bytes().as_ref()], bump = card_set.bump,
+        constraint = card_set.kind == CardSetKind::Royale @ BeaglyError::WrongCardSetKind)]
+    pub card_set: Box<Account<'info, CardSet>>,
+    #[account(init, payer = admin, space = 8 + Room::INIT_SPACE,
+        seeds = [ROOM_SEED, room_id.to_le_bytes().as_ref()], bump)]
+    pub room: Box<Account<'info, Room>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Admin: a scheduled room (public, or private with a code checked by the backend).
+pub fn schedule_room_handler(
+    ctx: Context<ScheduleRoom>,
+    room_id: u64,
+    entry: u64,
+    start_ts: i64,
+    private: bool,
+) -> Result<()> {
+    ctx.accounts.config.require_not_paused(PAUSE_ROYALE)?;
+    let a = ctx.accounts;
+    init_room(
+        &mut a.room,
+        room_id,
+        a.admin.key(),
+        private,
+        &a.card_set,
+        a.card_set.key(),
+        &a.royale_settings.params,
+        entry,
+        start_ts,
+        a.admin.key(),
+        ctx.bumps.room,
+    )
+}

@@ -68,4 +68,8 @@ pub enum BeaglyError {
     RevealTimeoutNotReached,
     #[msg("Deal still has unsettled predictions or can still be drawn")]
     DealNotClosable,
+    #[msg("Entry amount is not allowed by the Battle Royale settings")]
+    EntryNotAllowed,
+    #[msg("Start time is outside the registration window")]
+    InvalidStartTime,
 }

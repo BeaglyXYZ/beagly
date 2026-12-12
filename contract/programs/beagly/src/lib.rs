@@ -167,4 +167,15 @@ pub mod beagly {
     ) -> Result<()> {
         set_royale_settings_handler(ctx, params)
     }
+
+    /// Admin: schedules a room with a start time.
+    pub fn schedule_room(
+        ctx: Context<ScheduleRoom>,
+        room_id: u64,
+        entry: u64,
+        start_ts: i64,
+        private: bool,
+    ) -> Result<()> {
+        schedule_room_handler(ctx, room_id, entry, start_ts, private)
+    }
 }
