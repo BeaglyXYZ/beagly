@@ -127,3 +127,55 @@ pub fn revoke_session_handler(ctx: Context<OwnerOnly>) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- withdraw ----
+
+#[event]
+pub struct Withdrawn {
+    pub owner: Pubkey,
+    pub amount: u64,
+    pub balance: u64,
+}
+
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    /// The main wallet. A session key can never sign here: the PDA is derived from this key.
+    pub owner: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = mint, has_one = pool_token)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [PLAYER_SEED, owner.key().as_ref()], bump = player_account.bump, has_one = owner)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut, token::mint = mint, token::token_program = token_program)]
+    pub destination: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub pool_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+pub fn withdraw_handler(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
+    require!(amount > 0, BeaglyError::ZeroAmount);
+    let p = &mut ctx.accounts.player_account;
+    p.debit(amount)?;
+    let seeds: &[&[u8]] = &[CONFIG_SEED, &[ctx.accounts.config.bump]];
+    token_interface::transfer_checked(
+        CpiContext::new_with_signer(
+            ctx.accounts.token_program.key(),
+            TransferChecked {
+                from: ctx.accounts.pool_token.to_account_info(),
+                mint: ctx.accounts.mint.to_account_info(),
+                to: ctx.accounts.destination.to_account_info(),
+                authority: ctx.accounts.config.to_account_info(),
+            },
+            &[seeds],
+        ),
+        amount,
+        ctx.accounts.mint.decimals,
+    )?;
+    emit!(Withdrawn {
+        owner: p.owner,
+        amount,
+        balance: p.balance,
+    });
+    Ok(())
+}

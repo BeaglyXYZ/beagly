@@ -94,4 +94,9 @@ pub mod beagly {
     pub fn revoke_session(ctx: Context<OwnerOnly>) -> Result<()> {
         revoke_session_handler(ctx)
     }
+
+    /// Main wallet only.
+    pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
+        withdraw_handler(ctx, amount)
+    }
 }
