@@ -577,3 +577,114 @@ pub fn events<E: anchor_lang::AnchorDeserialize + anchor_lang::Discriminator>(
         .filter_map(|d| E::deserialize(&mut &d[E::DISCRIMINATOR.len()..]).ok())
         .collect()
 }
+
+// ---- Players ----
+
+pub struct Player {
+    pub owner: Keypair,
+    pub session: Keypair,
+    pub token: Pubkey,
+}
+
+impl Player {
+    pub fn account(&self) -> Pubkey {
+        player_pda(&self.owner.pubkey())
+    }
+}
+
+impl Env {
+    pub fn deposit_ix(
+        &self,
+        owner: &Pubkey,
+        payer: &Pubkey,
+        owner_token: &Pubkey,
+        amount: u64,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::Deposit {
+                owner: *owner,
+                payer: *payer,
+                config: config_pda(),
+                player_account: player_pda(owner),
+                mint: self.mint,
+                owner_token: *owner_token,
+                pool_token: pool_token_pda(),
+                token_program: spl_token::ID,
+                system_program: SYSTEM_ID,
+            },
+            beagly::instruction::Deposit { amount },
+        )
+    }
+
+    pub fn owner_ix<D: InstructionData>(&self, owner: &Pubkey, data: D) -> Instruction {
+        ix(
+            beagly::accounts::OwnerOnly {
+                owner: *owner,
+                player_account: player_pda(owner),
+            },
+            data,
+        )
+    }
+
+    pub fn set_session_ix(
+        &self,
+        owner: &Pubkey,
+        session: &Pubkey,
+        expiry: i64,
+        limit: u64,
+    ) -> Instruction {
+        self.owner_ix(
+            owner,
+            beagly::instruction::SetSession {
+                session_key: *session,
+                expiry,
+                limit,
+            },
+        )
+    }
+
+    pub fn withdraw_ix(
+        &self,
+        owner: &Pubkey,
+        player_account: &Pubkey,
+        destination: &Pubkey,
+        amount: u64,
+    ) -> Instruction {
+        ix(
+            beagly::accounts::Withdraw {
+                owner: *owner,
+                config: config_pda(),
+                player_account: *player_account,
+                mint: self.mint,
+                destination: *destination,
+                pool_token: pool_token_pda(),
+                token_program: spl_token::ID,
+            },
+            beagly::instruction::Withdraw { amount },
+        )
+    }
+
+    /// New player with `wallet_usdc` in their wallet, `deposit` of it deposited and a session
+    /// key (24 h, limit `session_limit`) registered, all in one transaction paid by the relayer.
+    pub fn player(&mut self, wallet_usdc: u64, deposit: u64, session_limit: u64) -> Player {
+        let owner = self.new_wallet();
+        let session = Keypair::new();
+        let token = self.token_account(&owner.pubkey(), wallet_usdc);
+        let relayer = self.relayer.insecure_clone();
+        let exp = self.now() + 24 * 3600;
+        let ixs = [
+            self.deposit_ix(&owner.pubkey(), &relayer.pubkey(), &token, deposit),
+            self.set_session_ix(&owner.pubkey(), &session.pubkey(), exp, session_limit),
+        ];
+        ok(self.send(&ixs, &relayer, &[&owner]));
+        Player {
+            owner,
+            session,
+            token,
+        }
+    }
+
+    pub fn player_account(&self, p: &Player) -> PlayerAccount {
+        self.fetch(&p.account())
+    }
+}
