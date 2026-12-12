@@ -5,6 +5,24 @@ import { z } from "zod";
 // checkout's backend/.env); it is loaded before parsing.
 if (process.env.BEAGLY_ENV_FILE) process.loadEnvFile(process.env.BEAGLY_ENV_FILE);
 
+const keypairBytes = z
+  .string()
+  .optional()
+  .transform((v, ctx) => {
+    if (!v) return undefined;
+    try {
+      const a = JSON.parse(v);
+      if (
+        Array.isArray(a) &&
+        a.length === 64 &&
+        a.every((b) => Number.isInteger(b) && b >= 0 && b < 256)
+      )
+        return new Uint8Array(a);
+    } catch {}
+    ctx.addIssue({ code: "custom", message: "must be a JSON array of 64 bytes (value not shown)" });
+    return z.NEVER;
+  });
+
 const schema = z.object({
   PORT: z.coerce.number().default(8787),
   COINGECKO_API_KEY: z.string().min(1, "COINGECKO_API_KEY is required (backend/.env)"),
@@ -28,6 +46,10 @@ const schema = z.object({
   FRONTEND_ORIGIN: z.string().default("http://localhost:3000"),
   // Public https base URL of this API (Blink icons must be absolute). Defaults to the request origin.
   PUBLIC_API_URL: z.string().url().optional(),
+  RELAYER_SECRET_KEY: keypairBytes,
+  RELAY_PER_MINUTE: z.coerce.number().int().positive().default(30),
+  RELAY_MAX_OPEN_DEALS: z.coerce.number().int().positive().default(2),
+  RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
 });
 
 export const env = schema.parse(process.env);

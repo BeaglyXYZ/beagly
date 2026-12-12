@@ -1,5 +1,6 @@
 import { BEAGLY_PROGRAM_ADDRESS } from "@beagly/client";
 import { serve } from "@hono/node-server";
+import { createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { dbDailySource } from "./actions/db-source.ts";
@@ -8,6 +9,7 @@ import { cardApi, rpcChainReader } from "./api/index.ts";
 import { cg } from "./coingecko/client.ts";
 import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
+import { createRelayer, relayApi } from "./relay/index.ts";
 
 const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
@@ -42,6 +44,27 @@ if (env.DATABASE_URL && dataset)
       practiceSetId: env.PRACTICE_SET_ID,
     }),
   );
+
+if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
+  if ((env.BEAGLY_PROGRAM_ID ?? BEAGLY_PROGRAM_ADDRESS) !== BEAGLY_PROGRAM_ADDRESS)
+    throw new Error("the relayer only serves the program in @beagly/client");
+  app.route(
+    "/",
+    relayApi(
+      createRelayer({
+        rpc: createSolanaRpc(env.SOLANA_RPC_URL),
+        relayer: await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY),
+        dataset,
+        game: openDb(env.DATABASE_URL, env.GAME_SCHEMA),
+        limits: {
+          perMinute: env.RELAY_PER_MINUTE,
+          maxOpenDeals: env.RELAY_MAX_OPEN_DEALS,
+          minRelayerLamports: BigInt(Math.round(env.RELAYER_MIN_SOL * 1e9)),
+        },
+      }),
+    ),
+  );
+}
 
 // Liveness of the upstream, without exposing anything about the key.
 app.get("/v1/health/coingecko", async (c) => {
