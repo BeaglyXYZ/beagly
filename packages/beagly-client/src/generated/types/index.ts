@@ -6,8 +6,8 @@
  * @see https://github.com/codama-idl/codama
  */
 
-export * from "./cardSetKind";
-export * from "./configParams";
-export * from "./dealStatus";
-export * from "./roomStatus";
-export * from "./royaleParams";
+export * from "./cardSetKind.ts";
+export * from "./configParams.ts";
+export * from "./dealStatus.ts";
+export * from "./roomStatus.ts";
+export * from "./royaleParams.ts";

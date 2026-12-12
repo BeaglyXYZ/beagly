@@ -38,8 +38,8 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda, findHousePda } from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { findConfigPda, findHousePda } from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const QUICK_CLAIM_TIMEOUT_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([135, 101, 167, 129, 160, 117, 173, 67]);

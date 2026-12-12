@@ -15,13 +15,23 @@ import {
   type FixedSizeEncoder,
 } from "@solana/kit";
 
-export enum RoomStatus {
-  Open,
-  AwaitingDraw,
-  Picking,
-  Finished,
-  Cancelled,
-}
+export const RoomStatus = {
+  0: "Open",
+  1: "AwaitingDraw",
+  2: "Picking",
+  3: "Finished",
+  4: "Cancelled",
+  Open: 0,
+  AwaitingDraw: 1,
+  Picking: 2,
+  Finished: 3,
+  Cancelled: 4,
+} as const;
+
+export type RoomStatus = (typeof RoomStatus)[Exclude<
+  keyof typeof RoomStatus,
+  number
+>];
 
 export type RoomStatusArgs = RoomStatus;
 
@@ -30,7 +40,7 @@ export function getRoomStatusEncoder(): FixedSizeEncoder<RoomStatusArgs> {
 }
 
 export function getRoomStatusDecoder(): FixedSizeDecoder<RoomStatus> {
-  return getEnumDecoder(RoomStatus);
+  return getEnumDecoder(RoomStatus as Omit<typeof RoomStatus, number>);
 }
 
 export function getRoomStatusCodec(): FixedSizeCodec<

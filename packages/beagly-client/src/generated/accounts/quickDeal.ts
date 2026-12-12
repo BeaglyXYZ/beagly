@@ -53,7 +53,7 @@ import {
   getDealStatusEncoder,
   type DealStatus,
   type DealStatusArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const QUICK_DEAL_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   55, 222, 162, 163, 220, 199, 152, 247,

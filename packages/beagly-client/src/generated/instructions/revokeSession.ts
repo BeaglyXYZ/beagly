@@ -39,8 +39,8 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findPlayerAccountPda } from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { findPlayerAccountPda } from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const REVOKE_SESSION_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   86, 92, 198, 120, 144, 2, 7, 194,

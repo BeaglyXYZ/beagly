@@ -15,11 +15,19 @@ import {
   type FixedSizeEncoder,
 } from "@solana/kit";
 
-export enum CardSetKind {
-  Practice,
-  Quick,
-  Royale,
-}
+export const CardSetKind = {
+  0: "Practice",
+  1: "Quick",
+  2: "Royale",
+  Practice: 0,
+  Quick: 1,
+  Royale: 2,
+} as const;
+
+export type CardSetKind = (typeof CardSetKind)[Exclude<
+  keyof typeof CardSetKind,
+  number
+>];
 
 export type CardSetKindArgs = CardSetKind;
 
@@ -28,7 +36,7 @@ export function getCardSetKindEncoder(): FixedSizeEncoder<CardSetKindArgs> {
 }
 
 export function getCardSetKindDecoder(): FixedSizeDecoder<CardSetKind> {
-  return getEnumDecoder(CardSetKind);
+  return getEnumDecoder(CardSetKind as Omit<typeof CardSetKind, number>);
 }
 
 export function getCardSetKindCodec(): FixedSizeCodec<

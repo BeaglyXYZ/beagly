@@ -47,14 +47,14 @@ import {
   findHousePda,
   findHouseTokenPda,
   findPoolTokenPda,
-} from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+} from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 import {
   getConfigParamsDecoder,
   getConfigParamsEncoder,
   type ConfigParams,
   type ConfigParamsArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const INIT_CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   23, 235, 115, 232, 168, 96, 1, 231,

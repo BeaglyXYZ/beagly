@@ -37,7 +37,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const ROYALE_REVEAL_PICK_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([124, 249, 122, 96, 18, 113, 27, 222]);

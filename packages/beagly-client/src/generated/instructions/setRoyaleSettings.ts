@@ -39,14 +39,14 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda, findRoyaleSettingsPda } from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { findConfigPda, findRoyaleSettingsPda } from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 import {
   getRoyaleParamsDecoder,
   getRoyaleParamsEncoder,
   type RoyaleParams,
   type RoyaleParamsArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const SET_ROYALE_SETTINGS_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([87, 70, 249, 69, 205, 251, 139, 45]);

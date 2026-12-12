@@ -55,7 +55,7 @@ import {
   getCardSetKindEncoder,
   type CardSetKind,
   type CardSetKindArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const CARD_SET_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   81, 217, 1, 174, 190, 199, 11, 159,

@@ -45,8 +45,12 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda, findRoomPda, findRoyaleSettingsPda } from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import {
+  findConfigPda,
+  findRoomPda,
+  findRoyaleSettingsPda,
+} from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const CREATE_PRIVATE_ROOM_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([99, 37, 104, 97, 27, 140, 254, 8]);

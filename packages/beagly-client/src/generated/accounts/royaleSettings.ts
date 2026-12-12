@@ -43,7 +43,7 @@ import {
   getRoyaleParamsEncoder,
   type RoyaleParams,
   type RoyaleParamsArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const ROYALE_SETTINGS_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array(
   [103, 66, 158, 236, 97, 228, 37, 35],

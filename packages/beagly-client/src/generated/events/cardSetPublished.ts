@@ -35,7 +35,7 @@ import {
   getCardSetKindEncoder,
   type CardSetKind,
   type CardSetKindArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const CARD_SET_PUBLISHED_EVENT_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([224, 178, 105, 8, 28, 209, 181, 254]);

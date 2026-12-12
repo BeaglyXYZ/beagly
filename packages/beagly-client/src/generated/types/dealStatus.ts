@@ -15,10 +15,17 @@ import {
   type FixedSizeEncoder,
 } from "@solana/kit";
 
-export enum DealStatus {
-  AwaitingDraw,
-  Dealt,
-}
+export const DealStatus = {
+  0: "AwaitingDraw",
+  1: "Dealt",
+  AwaitingDraw: 0,
+  Dealt: 1,
+} as const;
+
+export type DealStatus = (typeof DealStatus)[Exclude<
+  keyof typeof DealStatus,
+  number
+>];
 
 export type DealStatusArgs = DealStatus;
 
@@ -27,7 +34,7 @@ export function getDealStatusEncoder(): FixedSizeEncoder<DealStatusArgs> {
 }
 
 export function getDealStatusDecoder(): FixedSizeDecoder<DealStatus> {
-  return getEnumDecoder(DealStatus);
+  return getEnumDecoder(DealStatus as Omit<typeof DealStatus, number>);
 }
 
 export function getDealStatusCodec(): FixedSizeCodec<

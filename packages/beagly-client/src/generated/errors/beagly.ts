@@ -13,7 +13,7 @@ import {
   type SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   type SolanaError,
 } from "@solana/kit";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 /** Unauthorized: Signer is not authorized for this action */
 export const BEAGLY_ERROR__UNAUTHORIZED = 0x1770; // 6000

@@ -57,7 +57,7 @@ import {
   getRoomStatusEncoder,
   type RoomStatus,
   type RoomStatusArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const ROOM_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   156, 199, 67, 27, 222, 23, 185, 94,

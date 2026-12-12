@@ -41,8 +41,8 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda, findHousePda } from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { findConfigPda, findHousePda } from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const FUND_HOUSE_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   175, 231, 49, 44, 144, 102, 41, 69,

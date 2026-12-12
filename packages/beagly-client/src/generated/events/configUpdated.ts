@@ -27,7 +27,7 @@ import {
   getConfigParamsEncoder,
   type ConfigParams,
   type ConfigParamsArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const CONFIG_UPDATED_EVENT_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([40, 241, 230, 122, 11, 19, 198, 194]);

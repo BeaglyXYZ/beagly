@@ -27,7 +27,7 @@ import {
   getRoyaleParamsEncoder,
   type RoyaleParams,
   type RoyaleParamsArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const ROYALE_SETTINGS_UPDATED_EVENT_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([76, 49, 27, 178, 134, 19, 198, 235]);

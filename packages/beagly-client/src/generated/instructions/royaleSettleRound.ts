@@ -40,8 +40,8 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda, findHousePda } from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { findConfigPda, findHousePda } from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const ROYALE_SETTLE_ROUND_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([56, 27, 72, 255, 119, 56, 160, 140]);

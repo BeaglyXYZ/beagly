@@ -35,7 +35,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const START_ROOM_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   1, 255, 77, 194, 171, 170, 62, 248,

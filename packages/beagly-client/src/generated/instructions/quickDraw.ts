@@ -36,7 +36,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 
 export const QUICK_DRAW_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   154, 9, 167, 174, 203, 7, 41, 42,

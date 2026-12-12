@@ -45,14 +45,14 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findConfigPda } from "../pdas";
-import { BEAGLY_PROGRAM_ADDRESS } from "../programs";
+import { findConfigPda } from "../pdas/index.ts";
+import { BEAGLY_PROGRAM_ADDRESS } from "../programs/index.ts";
 import {
   getCardSetKindDecoder,
   getCardSetKindEncoder,
   type CardSetKind,
   type CardSetKindArgs,
-} from "../types";
+} from "../types/index.ts";
 
 export const PUBLISH_CARD_SET_DISCRIMINATOR: ReadonlyUint8Array =
   new Uint8Array([37, 22, 237, 186, 92, 179, 158, 77]);

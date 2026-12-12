@@ -6,10 +6,10 @@
  * @see https://github.com/codama-idl/codama
  */
 
-export * from "./cardSet";
-export * from "./config";
-export * from "./houseVault";
-export * from "./playerAccount";
-export * from "./quickDeal";
-export * from "./room";
-export * from "./royaleSettings";
+export * from "./cardSet.ts";
+export * from "./config.ts";
+export * from "./houseVault.ts";
+export * from "./playerAccount.ts";
+export * from "./quickDeal.ts";
+export * from "./room.ts";
+export * from "./royaleSettings.ts";

@@ -57,7 +57,7 @@ import {
   type RoomArgs,
   type RoyaleSettings,
   type RoyaleSettingsArgs,
-} from "../accounts";
+} from "../accounts/index.ts";
 import {
   getAddAdminInstructionAsync,
   getCancelRoomInstruction,
@@ -195,7 +195,7 @@ import {
   type UpdateConfigAsyncInput,
   type WithdrawAsyncInput,
   type WithdrawHouseAsyncInput,
-} from "../instructions";
+} from "../instructions/index.ts";
 import {
   findConfigPda,
   findHousePda,
@@ -204,20 +204,32 @@ import {
   findPoolTokenPda,
   findRoomPda,
   findRoyaleSettingsPda,
-} from "../pdas";
+} from "../pdas/index.ts";
 
 export const BEAGLY_PROGRAM_ADDRESS =
   "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm" as Address<"96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm">;
 
-export enum BeaglyAccount {
-  CardSet,
-  Config,
-  HouseVault,
-  PlayerAccount,
-  QuickDeal,
-  Room,
-  RoyaleSettings,
-}
+export const BeaglyAccount = {
+  0: "CardSet",
+  1: "Config",
+  2: "HouseVault",
+  3: "PlayerAccount",
+  4: "QuickDeal",
+  5: "Room",
+  6: "RoyaleSettings",
+  CardSet: 0,
+  Config: 1,
+  HouseVault: 2,
+  PlayerAccount: 3,
+  QuickDeal: 4,
+  Room: 5,
+  RoyaleSettings: 6,
+} as const;
+
+export type BeaglyAccount = (typeof BeaglyAccount)[Exclude<
+  keyof typeof BeaglyAccount,
+  number
+>];
 
 export function identifyBeaglyAccount(
   account: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
@@ -306,33 +318,63 @@ export function identifyBeaglyAccount(
   );
 }
 
-export enum BeaglyEvent {
-  AdminAdded,
-  AdminRemoved,
-  CardRevealed,
-  CardSetPublished,
-  ConfigUpdated,
-  Deposited,
-  HouseFunded,
-  HouseWithdrawn,
-  PauseChanged,
-  PickRevealed,
-  QuickDealRequested,
-  QuickDealt,
-  QuickPredicted,
-  QuickSettled,
-  RoomCancelled,
-  RoomClaimed,
-  RoomCreated,
-  RoomFinished,
-  RoomJoined,
-  RoundAwaitingDraw,
-  RoundCardDrawn,
-  RoundSettled,
-  RoyaleSettingsUpdated,
-  SessionSet,
-  Withdrawn,
-}
+export const BeaglyEvent = {
+  0: "AdminAdded",
+  1: "AdminRemoved",
+  2: "CardRevealed",
+  3: "CardSetPublished",
+  4: "ConfigUpdated",
+  5: "Deposited",
+  6: "HouseFunded",
+  7: "HouseWithdrawn",
+  8: "PauseChanged",
+  9: "PickRevealed",
+  10: "QuickDealRequested",
+  11: "QuickDealt",
+  12: "QuickPredicted",
+  13: "QuickSettled",
+  14: "RoomCancelled",
+  15: "RoomClaimed",
+  16: "RoomCreated",
+  17: "RoomFinished",
+  18: "RoomJoined",
+  19: "RoundAwaitingDraw",
+  20: "RoundCardDrawn",
+  21: "RoundSettled",
+  22: "RoyaleSettingsUpdated",
+  23: "SessionSet",
+  24: "Withdrawn",
+  AdminAdded: 0,
+  AdminRemoved: 1,
+  CardRevealed: 2,
+  CardSetPublished: 3,
+  ConfigUpdated: 4,
+  Deposited: 5,
+  HouseFunded: 6,
+  HouseWithdrawn: 7,
+  PauseChanged: 8,
+  PickRevealed: 9,
+  QuickDealRequested: 10,
+  QuickDealt: 11,
+  QuickPredicted: 12,
+  QuickSettled: 13,
+  RoomCancelled: 14,
+  RoomClaimed: 15,
+  RoomCreated: 16,
+  RoomFinished: 17,
+  RoomJoined: 18,
+  RoundAwaitingDraw: 19,
+  RoundCardDrawn: 20,
+  RoundSettled: 21,
+  RoyaleSettingsUpdated: 22,
+  SessionSet: 23,
+  Withdrawn: 24,
+} as const;
+
+export type BeaglyEvent = (typeof BeaglyEvent)[Exclude<
+  keyof typeof BeaglyEvent,
+  number
+>];
 
 export function identifyBeaglyEvent(
   event: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
@@ -618,42 +660,81 @@ export function identifyBeaglyEvent(
   );
 }
 
-export enum BeaglyInstruction {
-  AddAdmin,
-  CancelRoom,
-  ClosePlayerAccount,
-  CloseQuickDeal,
-  CloseRoom,
-  CreatePrivateRoom,
-  Deposit,
-  FundHouse,
-  InitConfig,
-  JoinRoom,
-  PublishCardSet,
-  QuickClaimTimeout,
-  QuickDraw,
-  QuickPredict,
-  QuickRequestDeal,
-  QuickSettle,
-  RemoveAdmin,
-  RevealCard,
-  RevokeSession,
-  RoyaleClaim,
-  RoyaleCommit,
-  RoyaleDraw,
-  RoyaleRevealPick,
-  RoyaleSettleRound,
-  ScheduleRoom,
-  SetPause,
-  SetRelayer,
-  SetRoyaleSettings,
-  SetSession,
-  StartRoom,
-  TransferAuthority,
-  UpdateConfig,
-  Withdraw,
-  WithdrawHouse,
-}
+export const BeaglyInstruction = {
+  0: "AddAdmin",
+  1: "CancelRoom",
+  2: "ClosePlayerAccount",
+  3: "CloseQuickDeal",
+  4: "CloseRoom",
+  5: "CreatePrivateRoom",
+  6: "Deposit",
+  7: "FundHouse",
+  8: "InitConfig",
+  9: "JoinRoom",
+  10: "PublishCardSet",
+  11: "QuickClaimTimeout",
+  12: "QuickDraw",
+  13: "QuickPredict",
+  14: "QuickRequestDeal",
+  15: "QuickSettle",
+  16: "RemoveAdmin",
+  17: "RevealCard",
+  18: "RevokeSession",
+  19: "RoyaleClaim",
+  20: "RoyaleCommit",
+  21: "RoyaleDraw",
+  22: "RoyaleRevealPick",
+  23: "RoyaleSettleRound",
+  24: "ScheduleRoom",
+  25: "SetPause",
+  26: "SetRelayer",
+  27: "SetRoyaleSettings",
+  28: "SetSession",
+  29: "StartRoom",
+  30: "TransferAuthority",
+  31: "UpdateConfig",
+  32: "Withdraw",
+  33: "WithdrawHouse",
+  AddAdmin: 0,
+  CancelRoom: 1,
+  ClosePlayerAccount: 2,
+  CloseQuickDeal: 3,
+  CloseRoom: 4,
+  CreatePrivateRoom: 5,
+  Deposit: 6,
+  FundHouse: 7,
+  InitConfig: 8,
+  JoinRoom: 9,
+  PublishCardSet: 10,
+  QuickClaimTimeout: 11,
+  QuickDraw: 12,
+  QuickPredict: 13,
+  QuickRequestDeal: 14,
+  QuickSettle: 15,
+  RemoveAdmin: 16,
+  RevealCard: 17,
+  RevokeSession: 18,
+  RoyaleClaim: 19,
+  RoyaleCommit: 20,
+  RoyaleDraw: 21,
+  RoyaleRevealPick: 22,
+  RoyaleSettleRound: 23,
+  ScheduleRoom: 24,
+  SetPause: 25,
+  SetRelayer: 26,
+  SetRoyaleSettings: 27,
+  SetSession: 28,
+  StartRoom: 29,
+  TransferAuthority: 30,
+  UpdateConfig: 31,
+  Withdraw: 32,
+  WithdrawHouse: 33,
+} as const;
+
+export type BeaglyInstruction = (typeof BeaglyInstruction)[Exclude<
+  keyof typeof BeaglyInstruction,
+  number
+>];
 
 export function identifyBeaglyInstruction(
   instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
@@ -1043,106 +1124,106 @@ export type ParsedBeaglyInstruction<
   TProgram extends string = "96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm",
 > =
   | ({
-      instructionType: BeaglyInstruction.AddAdmin;
+      instructionType: typeof BeaglyInstruction.AddAdmin;
     } & ParsedAddAdminInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.CancelRoom;
+      instructionType: typeof BeaglyInstruction.CancelRoom;
     } & ParsedCancelRoomInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.ClosePlayerAccount;
+      instructionType: typeof BeaglyInstruction.ClosePlayerAccount;
     } & ParsedClosePlayerAccountInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.CloseQuickDeal;
+      instructionType: typeof BeaglyInstruction.CloseQuickDeal;
     } & ParsedCloseQuickDealInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.CloseRoom;
+      instructionType: typeof BeaglyInstruction.CloseRoom;
     } & ParsedCloseRoomInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.CreatePrivateRoom;
+      instructionType: typeof BeaglyInstruction.CreatePrivateRoom;
     } & ParsedCreatePrivateRoomInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.Deposit;
+      instructionType: typeof BeaglyInstruction.Deposit;
     } & ParsedDepositInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.FundHouse;
+      instructionType: typeof BeaglyInstruction.FundHouse;
     } & ParsedFundHouseInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.InitConfig;
+      instructionType: typeof BeaglyInstruction.InitConfig;
     } & ParsedInitConfigInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.JoinRoom;
+      instructionType: typeof BeaglyInstruction.JoinRoom;
     } & ParsedJoinRoomInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.PublishCardSet;
+      instructionType: typeof BeaglyInstruction.PublishCardSet;
     } & ParsedPublishCardSetInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.QuickClaimTimeout;
+      instructionType: typeof BeaglyInstruction.QuickClaimTimeout;
     } & ParsedQuickClaimTimeoutInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.QuickDraw;
+      instructionType: typeof BeaglyInstruction.QuickDraw;
     } & ParsedQuickDrawInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.QuickPredict;
+      instructionType: typeof BeaglyInstruction.QuickPredict;
     } & ParsedQuickPredictInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.QuickRequestDeal;
+      instructionType: typeof BeaglyInstruction.QuickRequestDeal;
     } & ParsedQuickRequestDealInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.QuickSettle;
+      instructionType: typeof BeaglyInstruction.QuickSettle;
     } & ParsedQuickSettleInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RemoveAdmin;
+      instructionType: typeof BeaglyInstruction.RemoveAdmin;
     } & ParsedRemoveAdminInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RevealCard;
+      instructionType: typeof BeaglyInstruction.RevealCard;
     } & ParsedRevealCardInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RevokeSession;
+      instructionType: typeof BeaglyInstruction.RevokeSession;
     } & ParsedRevokeSessionInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RoyaleClaim;
+      instructionType: typeof BeaglyInstruction.RoyaleClaim;
     } & ParsedRoyaleClaimInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RoyaleCommit;
+      instructionType: typeof BeaglyInstruction.RoyaleCommit;
     } & ParsedRoyaleCommitInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RoyaleDraw;
+      instructionType: typeof BeaglyInstruction.RoyaleDraw;
     } & ParsedRoyaleDrawInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RoyaleRevealPick;
+      instructionType: typeof BeaglyInstruction.RoyaleRevealPick;
     } & ParsedRoyaleRevealPickInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.RoyaleSettleRound;
+      instructionType: typeof BeaglyInstruction.RoyaleSettleRound;
     } & ParsedRoyaleSettleRoundInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.ScheduleRoom;
+      instructionType: typeof BeaglyInstruction.ScheduleRoom;
     } & ParsedScheduleRoomInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.SetPause;
+      instructionType: typeof BeaglyInstruction.SetPause;
     } & ParsedSetPauseInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.SetRelayer;
+      instructionType: typeof BeaglyInstruction.SetRelayer;
     } & ParsedSetRelayerInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.SetRoyaleSettings;
+      instructionType: typeof BeaglyInstruction.SetRoyaleSettings;
     } & ParsedSetRoyaleSettingsInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.SetSession;
+      instructionType: typeof BeaglyInstruction.SetSession;
     } & ParsedSetSessionInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.StartRoom;
+      instructionType: typeof BeaglyInstruction.StartRoom;
     } & ParsedStartRoomInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.TransferAuthority;
+      instructionType: typeof BeaglyInstruction.TransferAuthority;
     } & ParsedTransferAuthorityInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.UpdateConfig;
+      instructionType: typeof BeaglyInstruction.UpdateConfig;
     } & ParsedUpdateConfigInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.Withdraw;
+      instructionType: typeof BeaglyInstruction.Withdraw;
     } & ParsedWithdrawInstruction<TProgram>)
   | ({
-      instructionType: BeaglyInstruction.WithdrawHouse;
+      instructionType: typeof BeaglyInstruction.WithdrawHouse;
     } & ParsedWithdrawHouseInstruction<TProgram>);
 
 export function parseBeaglyInstruction<TProgram extends string>(
@@ -1610,7 +1691,7 @@ export function beaglyProgram(
     client: T,
   ): ExtendedClient<T, { beagly: BeaglyPlugin }> => {
     return extendClient(client, {
-      beagly: <BeaglyPlugin>{
+      beagly: {
         accounts: {
           cardSet: addSelfFetchFunctions(client, getCardSetCodec()),
           config: addSelfFetchFunctions(client, getConfigCodec()),
@@ -1946,7 +2027,7 @@ export function beaglyProgram(
         identifyAccount: identifyBeaglyAccount,
         identifyInstruction: identifyBeaglyInstruction,
         parseInstruction: parseBeaglyInstruction,
-      },
+      } as BeaglyPlugin,
     });
   };
 }
