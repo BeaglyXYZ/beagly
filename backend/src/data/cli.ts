@@ -54,12 +54,16 @@ const commands: Record<string, Command> = {
       ...(flags.weeks ? { weeks: flags.weeks.split(",") } : {}),
     });
   },
-  // --target 1000 [--max-rounds 12] [--no-enrich]: the whole collection, resumable
+  // --target 1000 [--max-rounds 12] [--scale 1] [--min-age-days 8] [--max-age-days 180]
+  // [--no-enrich]: the whole collection, resumable
   collect: async ({ flags, ctx }) => {
     await collect(await ctx(), {
       target: Number(flags.target ?? 1000),
       maxRounds: Number(flags["max-rounds"] ?? 12),
       enrich: flags["no-enrich"] !== "true",
+      ...(flags.scale ? { scale: Number(flags.scale) } : {}),
+      ...(flags["min-age-days"] ? { minAgeDays: Number(flags["min-age-days"]) } : {}),
+      ...(flags["max-age-days"] ? { maxAgeDays: Number(flags["max-age-days"]) } : {}),
       ...(flags.seed ? { seed: flags.seed } : {}),
     });
   },

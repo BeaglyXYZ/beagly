@@ -1,4 +1,4 @@
-// Step 1, discovery: Solana pools 31–180 days old, per venue, from the megafilter.
+// Step 1, discovery: Solana pools 8–180 days old by default in collect (31 when run alone), per venue, from the megafilter.
 //
 // Megafilter metric filters use today's values (they would leak the answer), so the only filters
 // sent are the age window and the DEX. Pool age is relative to "now", so we work with absolute

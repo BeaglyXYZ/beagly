@@ -47,6 +47,7 @@ export async function buildCards(
   let built = 0;
   let qualifying = 0;
   let skipped = 0;
+  const leaked: string[] = [];
   await pmap([...pools], 8, async (p) => {
     const pool = p.pool_address as string;
     const t0 = Number(p.t0);
@@ -72,18 +73,31 @@ export async function buildCards(
       return;
     }
     const now = (p.now_snapshot ?? {}) as Record<string, unknown>;
-    assertNoLeak(b.card, {
-      strings: [
-        pool,
-        p.base_token,
-        p.quote_token,
-        p.pool_name,
-        p.base_symbol,
-        p.quote_symbol,
-        migratedPool,
-      ].filter((x): x is string => typeof x === "string"),
-      numbers: [t0, b.p0, ...Object.values(now).filter((x): x is number => typeof x === "number")],
-    });
+    try {
+      assertNoLeak(b.card, {
+        strings: [
+          pool,
+          p.base_token,
+          p.quote_token,
+          p.pool_name,
+          p.base_symbol,
+          p.quote_symbol,
+          migratedPool,
+        ].filter((x): x is string => typeof x === "string"),
+        numbers: [
+          t0,
+          b.p0,
+          ...Object.values(now).filter((x): x is number => typeof x === "number"),
+        ],
+      });
+    } catch (e) {
+      // A card that fails the leak check is never served; one bad card must not stop the build.
+      leaked.push(`${pool}: ${(e as Error).message}`);
+      await ctx.sql`
+        UPDATE cards SET qualifies = false WHERE pool_address = ${pool}
+          AND NOT EXISTS (SELECT 1 FROM card_set_leaves l WHERE l.pool_address = cards.pool_address)`;
+      return;
+    }
     const snapshot = canonicalJson(b.card);
     const sources = [
       { part: "price,volume,chart", endpoint: p.ohlcv_endpoint, fetched_at: p.ohlcv_fetched_at },
@@ -134,5 +148,7 @@ export async function buildCards(
     if (q) qualifying++;
   });
   ctx.log(`build: ${built} cards (${qualifying} qualifying), ${skipped} without a card price`);
+  if (leaked.length)
+    ctx.log(`build: ${leaked.length} cards dropped by the leak check\n  ${leaked.join("\n  ")}`);
   return { built, qualifying, skipped };
 }

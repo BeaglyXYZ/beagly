@@ -55,10 +55,39 @@ Alasan:
   ±10.000 kartu perlu sekitar 14.000 token yang lolos, kira-kira 150 ribu call. Kuota Analyst
   (500 ribu, sampai 31 Des) masih cukup. Koleksi lanjutan berjalan dengan `data:collect`.
 
+## Uji ulang di 2.800 token (12 Des 2026, malam)
+
+Koleksi kedua (`data:collect --target 3000 --scale 3`, token dari umur 8 hari, 26.314 call, 5
+timeout) menaikkan sampel dari 1.013 ke **2.800 token** yang lolos filter. Keputusan **tetap**:
+7 hari (R6v1) dengan deck 50:50.
+
+| variant | n | RUG % | logistic AUC (5×5 CV) | akurasi | selalu-mayoritas |
+| --- | --- | --- | --- | --- | --- |
+| 3d | 2800 | 19,6% | 0,852 | 85,5% | 80,4% |
+| **7d (R6v1)** | 2800 | 41,1% | **0,758** | 72,5% | 58,9% |
+| 14d | 2612 | 51,1% | 0,690 | 63,9% | 51,1% |
+| 30d (R7v1) | 2189 | 68,1% | 0,663 | 68,0% | 68,1% |
+
+- AUC 7 hari hampir sama dengan sampel pertama (0,764 → 0,758). 30 hari tetap tidak lebih baik
+  dari selalu menebak RUG (akurasi 68,0% vs 68,1%).
+- **Uji waktu** (latih minggu < 12 Okt n=1.293, uji ≥ 12 Okt n=1.507): AUC 7 hari 0,747
+  (logistik, semua fitur). Sinyal bertahan untuk token yang lebih baru. Untuk 30 hari, uji waktunya sendiri (latih < 28 Sep, n=824) memberi 0,672.
+- 7d → 30d: dari 1.344 token RUN di 7 hari yang sudah berumur 30 hari, **712 (53%) jadi RUG di
+  30 hari**. "RUN = selamat minggu pertama, bukan aman" tetap benar.
+- RUG per venue (7d): pumpswap 46,4% (n=1.715), raydium 34,1%, meteora-damm-v2 21,3%,
+  raydium-launchlab 53,2%, meteora-dbc 29,5%. RUG per bulan naik dari 35,8% (Sep) ke 47,1% (Nov).
+- Pohon depth-3 (7d): cabang terkuat `price_change_pct ≤ −91%` dan `active_hours ≤ 22` lalu
+  `top_hour_volume_share > 0,97` → RUG 92% (n=133); `price_change_pct` −91%…+806% dan
+  `active_hours > 19` → RUG 22% (n=1.589).
+- Pasokan deck 50:50 (R6v1): 1.150 RUG dan 1.650 RUN yang punya hasil 7 hari, jadi paling banyak
+  2.300 kartu.
+
+Reproduksi: `pnpm --filter @beagly/backend data:horizons` dan `data:signal`.
+
 ## Belum terbukti
 
 - Apakah **pemain manusia** bisa melampaui base rate. Ini baru kemampuan model sederhana.
-- Sampel condong ke Sep–Okt (729 dari 1.013).
+- Sampel condong ke Sep–Nov (2.565 dari 2.800 pada uji ulang).
 - Fitur wallet dan trade masih berupa sampel, jadi nilainya batas bawah (lihat `signal-check.md`).
 
 ## Output mentah
