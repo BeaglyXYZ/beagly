@@ -157,4 +157,14 @@ pub mod beagly {
     pub fn close_quick_deal(ctx: Context<CloseQuickDeal>) -> Result<()> {
         close_quick_deal_handler(ctx)
     }
+
+    // ---- Battle Royale ----
+
+    /// Admin: rules every new room copies.
+    pub fn set_royale_settings(
+        ctx: Context<SetRoyaleSettings>,
+        params: RoyaleParams,
+    ) -> Result<()> {
+        set_royale_settings_handler(ctx, params)
+    }
 }
