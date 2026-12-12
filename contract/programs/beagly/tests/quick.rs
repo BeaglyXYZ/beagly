@@ -72,7 +72,7 @@ fn right_prediction_settles_in_one_tx_signed_by_session_with_relayer_paying() {
         "session key pays nothing"
     );
     let h = env.house();
-    assert_eq!(h.reserved, 0);
+    assert_eq!(h.reserved_liability, 0);
     assert_eq!(h.total_paid, payout - stake);
     assert_eq!((h.predictions, h.player_wins, h.player_losses), (1, 1, 0));
     assert_eq!(
@@ -98,7 +98,10 @@ fn wrong_prediction_moves_the_stake_to_the_house() {
     assert_eq!(env.token_balance(&house_token_pda()), 1_003 * USDC);
     assert_eq!(env.token_balance(&pool_token_pda()), 97 * USDC);
     let h = env.house();
-    assert_eq!((h.total_won, h.player_losses, h.reserved), (3 * USDC, 1, 0));
+    assert_eq!(
+        (h.total_won, h.player_losses, h.reserved_liability),
+        (3 * USDC, 1, 0)
+    );
 }
 
 /// Plays every card of a 60:40 set with one side. Return = (1 − h) of stake for either side, so
@@ -126,7 +129,7 @@ fn random_predictor_ev_is_minus_house_edge() {
         let a = env.player_account(&p);
         assert_eq!(a.balance, 100 * USDC - staked + credited);
         let h = env.house();
-        assert_eq!(h.reserved, 0);
+        assert_eq!(h.reserved_liability, 0);
         assert_eq!(
             h.total_won as i128 - h.total_paid as i128,
             (staked - credited) as i128,
@@ -154,7 +157,7 @@ fn liability_cap_is_one_percent_of_free_vault() {
     assert_eq!(env.quick_deal_state(&deal).stake, 7 * USDC);
     let i = env.predict_ix(&s.pubkey(), &p, &deal, 1, 0, SIDE_RUN);
     ok(env.send(&[i], &relayer, &[&s]));
-    assert_eq!(env.house().reserved, 9_975_000);
+    assert_eq!(env.house().reserved_liability, 9_975_000);
     // The reservation shrinks the free vault: 1% of (1,000 − 9.975) = 9.90025 < 9.975.
     let i = env.predict_ix(&s.pubkey(), &p, &deal, 1, 1, SIDE_RUN);
     assert_beagly_err(
@@ -166,7 +169,7 @@ fn liability_cap_is_one_percent_of_free_vault() {
     let i = env.predict_ix(&s.pubkey(), &p, &deal, 1, 0, SIDE_RUN);
     ok(env.send(&[i], &relayer, &[&s]));
     // The authority can never withdraw reserved funds.
-    let reserved = env.house().reserved;
+    let reserved = env.house().reserved_liability;
     let auth = env.authority.insecure_clone();
     let dest = env.token_account(&auth.pubkey(), 0);
     let i = env.withdraw_house_ix(&auth.pubkey(), &dest, 1_000 * USDC - reserved + 1);
@@ -374,7 +377,7 @@ fn claim_timeout_pays_as_right_when_no_reveal_arrives() {
     let payout = quick_payout(stake, truth ^ 1, set.p_rug_bps(), 300).unwrap();
     assert_eq!(env.player_account(&p).balance, 100 * USDC - stake + payout);
     let h = env.house();
-    assert_eq!((h.timeouts, h.player_wins, h.reserved), (1, 0, 0));
+    assert_eq!((h.timeouts, h.player_wins, h.reserved_liability), (1, 0, 0));
     assert!(events::<QuickSettled>(&m.logs)[0].timeout);
     // The late reveal can no longer flip it, and the timeout cannot be claimed twice.
     let i = env.settle_ix(
@@ -489,7 +492,7 @@ fn skipped_cards_move_no_money_and_are_never_dealt_again() {
     assert_eq!(env.token_balance(&house_token_pda()), tokens.1 + 2 * USDC);
     assert_eq!(env.token_balance(&pool_token_pda()), tokens.0 - 2 * USDC);
     let h = env.house();
-    assert_eq!((h.predictions, h.reserved), (1, 0));
+    assert_eq!((h.predictions, h.reserved_liability), (1, 0));
     // Skipped cards have no timeout claim.
     let anyone = env.new_wallet();
     env.advance_time(301);

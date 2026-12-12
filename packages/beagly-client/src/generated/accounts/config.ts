@@ -60,6 +60,11 @@ export function getConfigDiscriminatorBytes(): ReadonlyUint8Array {
 export type Config = {
   discriminator: ReadonlyUint8Array;
   /**
+   * Layout version, `Config::VERSION` at init. Bumped when a later program version starts
+   * using bytes of `_reserved` (see contract/CLAUDE.md "Upgrades").
+   */
+  version: number;
+  /**
    * Edits the admin list, the relayer and withdraws house profit. Set to the program's
    * upgrade authority at `init_config`.
    */
@@ -80,9 +85,16 @@ export type Config = {
   bump: number;
   poolTokenBump: number;
   houseTokenBump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
 };
 
 export type ConfigArgs = {
+  /**
+   * Layout version, `Config::VERSION` at init. Bumped when a later program version starts
+   * using bytes of `_reserved` (see contract/CLAUDE.md "Upgrades").
+   */
+  version: number;
   /**
    * Edits the admin list, the relayer and withdraws house profit. Set to the program's
    * upgrade authority at `init_config`.
@@ -104,6 +116,8 @@ export type ConfigArgs = {
   bump: number;
   poolTokenBump: number;
   houseTokenBump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
 };
 
 /** Gets the encoder for {@link ConfigArgs} account data. */
@@ -111,6 +125,7 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["version", getU8Encoder()],
       ["authority", getAddressEncoder()],
       ["relayer", getAddressEncoder()],
       ["mint", getAddressEncoder()],
@@ -123,6 +138,7 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
       ["bump", getU8Encoder()],
       ["poolTokenBump", getU8Encoder()],
       ["houseTokenBump", getU8Encoder()],
+      ["reserved", fixEncoderSize(getBytesEncoder(), 128)],
     ]),
     (value) => ({ ...value, discriminator: CONFIG_DISCRIMINATOR }),
   );
@@ -132,6 +148,7 @@ export function getConfigEncoder(): FixedSizeEncoder<ConfigArgs> {
 export function getConfigDecoder(): FixedSizeDecoder<Config> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["version", getU8Decoder()],
     ["authority", getAddressDecoder()],
     ["relayer", getAddressDecoder()],
     ["mint", getAddressDecoder()],
@@ -144,6 +161,7 @@ export function getConfigDecoder(): FixedSizeDecoder<Config> {
     ["bump", getU8Decoder()],
     ["poolTokenBump", getU8Decoder()],
     ["houseTokenBump", getU8Decoder()],
+    ["reserved", fixDecoderSize(getBytesDecoder(), 128)],
   ]);
 }
 
@@ -222,5 +240,5 @@ export async function fetchAllMaybeConfig(
 }
 
 export function getConfigSize(): number {
-  return 457;
+  return 586;
 }

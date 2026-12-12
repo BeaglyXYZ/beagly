@@ -18,6 +18,8 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 anchor-debug = []
 custom-heap = []
 custom-panic = []
+# Test-only marker build for tests-e2e/upgrade.e2e.test.ts. Never deployed.
+upgrade-probe = []
 
 
 [dependencies]

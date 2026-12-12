@@ -3745,6 +3745,13 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `CardSet::VERSION` at publish."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "set_id",
             "type": "u32"
           },
@@ -3820,6 +3827,19 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc. Placed",
+              "before `used` so every fixed field keeps a fixed offset (the bitmap length varies)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           },
           {
             "name": "used",
@@ -3923,6 +3943,14 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `Config::VERSION` at init. Bumped when a later program version starts",
+              "using bytes of `_reserved` (see contract/CLAUDE.md \"Upgrades\")."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "authority",
             "docs": [
               "Edits the admin list, the relayer and withdraws house profit. Set to the program's",
@@ -3997,6 +4025,18 @@
           {
             "name": "house_token_bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                128
+              ]
+            }
           }
         ]
       }
@@ -4123,7 +4163,14 @@
         "kind": "struct",
         "fields": [
           {
-            "name": "reserved",
+            "name": "version",
+            "docs": [
+              "Layout version, `HouseVault::VERSION` at init."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "reserved_liability",
             "docs": [
               "Sum of the house's possible payouts (profit part) on predictions not yet settled."
             ],
@@ -4183,6 +4230,18 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                128
+              ]
+            }
           }
         ]
       }
@@ -4244,6 +4303,13 @@
       "type": {
         "kind": "struct",
         "fields": [
+          {
+            "name": "version",
+            "docs": [
+              "Layout version, `PlayerAccount::VERSION` when created by the first deposit."
+            ],
+            "type": "u8"
+          },
           {
             "name": "owner",
             "docs": [
@@ -4317,6 +4383,18 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
           }
         ]
       }
@@ -4379,6 +4457,14 @@
       "type": {
         "kind": "struct",
         "fields": [
+          {
+            "name": "version",
+            "docs": [
+              "Layout version, `QuickDeal::VERSION` at creation. Deals live minutes to hours and are",
+              "closed after use, so there is no reserved space: a new layout is a new version."
+            ],
+            "type": "u8"
+          },
           {
             "name": "player_account",
             "type": "pubkey"
@@ -4667,6 +4753,14 @@
       "type": {
         "kind": "struct",
         "fields": [
+          {
+            "name": "version",
+            "docs": [
+              "Layout version, `Room::VERSION` at creation. Rooms last one game and are closed after",
+              "the claims, so there is no reserved space: a new layout is a new version."
+            ],
+            "type": "u8"
+          },
           {
             "name": "room_id",
             "type": "u64"
@@ -5173,6 +5267,13 @@
         "kind": "struct",
         "fields": [
           {
+            "name": "version",
+            "docs": [
+              "Layout version, `RoyaleSettings::VERSION` when created."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "params",
             "type": {
               "defined": {
@@ -5183,6 +5284,18 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "_reserved",
+            "docs": [
+              "Zero bytes kept for fields added by later program versions without a realloc."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                128
+              ]
+            }
           }
         ]
       }

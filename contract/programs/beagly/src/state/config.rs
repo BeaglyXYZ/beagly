@@ -48,6 +48,9 @@ impl ConfigParams {
 #[account]
 #[derive(InitSpace)]
 pub struct Config {
+    /// Layout version, `Config::VERSION` at init. Bumped when a later program version starts
+    /// using bytes of `_reserved` (see contract/CLAUDE.md "Upgrades").
+    pub version: u8,
     /// Edits the admin list, the relayer and withdraws house profit. Set to the program's
     /// upgrade authority at `init_config`.
     pub authority: Pubkey,
@@ -67,9 +70,15 @@ pub struct Config {
     pub bump: u8,
     pub pool_token_bump: u8,
     pub house_token_bump: u8,
+    /// Zero bytes kept for fields added by later program versions without a realloc.
+    pub _reserved: [u8; Config::RESERVED],
 }
 
 impl Config {
+    pub const VERSION: u8 = 1;
+    /// Singleton holding most protocol settings, so the most likely to grow; rent is paid once.
+    pub const RESERVED: usize = 128;
+
     pub fn is_admin(&self, key: &Pubkey) -> bool {
         *key == self.authority
             || self.admins[..self.admin_count as usize]
@@ -87,8 +96,10 @@ impl Config {
 #[account]
 #[derive(InitSpace)]
 pub struct HouseVault {
+    /// Layout version, `HouseVault::VERSION` at init.
+    pub version: u8,
     /// Sum of the house's possible payouts (profit part) on predictions not yet settled.
-    pub reserved: u64,
+    pub reserved_liability: u64,
     /// Tokens admins put in through `fund_house`.
     pub total_funded: u64,
     /// Tokens the authority took out through `withdraw_house`.
@@ -104,4 +115,12 @@ pub struct HouseVault {
     pub player_losses: u64,
     pub timeouts: u64,
     pub bump: u8,
+    /// Zero bytes kept for fields added by later program versions without a realloc.
+    pub _reserved: [u8; HouseVault::RESERVED],
+}
+
+impl HouseVault {
+    pub const VERSION: u8 = 1;
+    /// Singleton; room for 16 more u64 counters (e.g. per-mode statistics).
+    pub const RESERVED: usize = 128;
 }

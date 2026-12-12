@@ -1,6 +1,12 @@
 mod common;
 
-use beagly::{constants::*, instruction as bix, BeaglyError};
+use anchor_lang::Space;
+use beagly::{
+    constants::*,
+    instruction as bix,
+    state::{Config, HouseVault},
+    BeaglyError,
+};
 use common::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
@@ -18,7 +24,27 @@ fn init_config_sets_authority_mint_and_token_accounts() {
     assert_eq!(c.paused, 0);
     assert_eq!(c.admin_count, 0);
     assert_eq!(env.token_balance(&pool_token_pda()), 0);
-    assert_eq!(env.house().reserved, 0);
+    assert_eq!(env.house().reserved_liability, 0);
+}
+
+#[test]
+fn init_config_sets_layout_version_and_zero_reserved() {
+    let env = Env::new();
+    let c = env.config();
+    assert_eq!(c.version, Config::VERSION);
+    assert_eq!(c.version, 1);
+    assert_eq!(c._reserved, [0u8; Config::RESERVED]);
+    let data = env.raw(&config_pda());
+    assert_eq!(data.len(), 8 + Config::INIT_SPACE);
+    assert_version_byte(&data, 1);
+
+    let h = env.house();
+    assert_eq!(h.version, HouseVault::VERSION);
+    assert_eq!(h.version, 1);
+    assert_eq!(h._reserved, [0u8; HouseVault::RESERVED]);
+    let data = env.raw(&house_pda());
+    assert_eq!(data.len(), 8 + HouseVault::INIT_SPACE);
+    assert_version_byte(&data, 1);
 }
 
 #[test]
@@ -27,6 +53,34 @@ fn init_config_rejects_non_upgrade_authority() {
     let mallory = env.new_wallet();
     let i = env.init_config_ix(&mallory.pubkey(), default_params());
     assert_beagly_err(env.send(&[i], &mallory, &[]), BeaglyError::Unauthorized);
+}
+
+/// The upgrade authority gates `init_config` only. Afterwards the config authority and the
+/// upgrade authority are separate roles: moving the upgrade authority (e.g. to a multisig)
+/// changes nothing in `Config`, and the new upgrade authority gets no admin rights from it.
+#[test]
+fn config_authority_is_independent_of_the_upgrade_authority() {
+    let mut env = Env::new();
+    let multisig = env.new_wallet();
+    let pd = program_data_pda();
+    let mut acc = env.svm.get_account(&pd).unwrap();
+    acc.data[13..45].copy_from_slice(multisig.pubkey().as_ref());
+    env.svm.set_account(pd, acc).unwrap();
+
+    assert_eq!(env.config().authority, env.authority.pubkey());
+    let admin = env.new_wallet();
+    let i = env.authority_ix(
+        &multisig.pubkey(),
+        bix::AddAdmin {
+            admin: admin.pubkey(),
+        },
+    );
+    assert_beagly_err(env.send(&[i], &multisig, &[]), BeaglyError::Unauthorized);
+    env.add_admin(&admin.pubkey());
+    assert_eq!(env.config().admin_count, 1);
+    // init_config cannot run again, whoever holds the upgrade authority.
+    let i = env.init_config_ix(&multisig.pubkey(), default_params());
+    assert!(env.send(&[i], &multisig, &[]).is_err());
 }
 
 #[test]

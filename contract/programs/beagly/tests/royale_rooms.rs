@@ -1,6 +1,7 @@
 //! Battle Royale settings, room creation and registration.
 mod common;
 
+use anchor_lang::Space;
 use beagly::{constants::*, state::*, BeaglyError};
 use common::*;
 use solana_keypair::Keypair;
@@ -19,6 +20,25 @@ fn admin_sets_royale_settings() {
     let (env, _) = setup();
     let s: RoyaleSettings = env.fetch(&royale_settings_pda());
     assert_eq!(s.params, default_royale_params());
+}
+
+#[test]
+fn royale_settings_version_is_set_once_and_reserved_is_zero() {
+    let (mut env, _) = setup();
+    let s: RoyaleSettings = env.fetch(&royale_settings_pda());
+    assert_eq!(s.version, RoyaleSettings::VERSION);
+    assert_eq!(s.version, 1);
+    assert_eq!(s._reserved, [0u8; RoyaleSettings::RESERVED]);
+    let data = env.raw(&royale_settings_pda());
+    assert_eq!(data.len(), 8 + RoyaleSettings::INIT_SPACE);
+    assert_version_byte(&data, 1);
+    // A second call updates the rules on the existing account and keeps the layout.
+    let mut p = default_royale_params();
+    p.rounds_max += 1;
+    env.set_royale_settings(p);
+    let s: RoyaleSettings = env.fetch(&royale_settings_pda());
+    assert_eq!((s.version, s.params), (1, p));
+    assert_eq!(s._reserved, [0u8; RoyaleSettings::RESERVED]);
 }
 
 #[test]
@@ -84,6 +104,11 @@ fn admin_schedules_a_room_that_copies_the_settings() {
         (4, 3, 200, 15)
     );
     assert_eq!(r.status, RoomStatus::Open);
+    assert_eq!(r.version, Room::VERSION);
+    assert_eq!(r.version, 1);
+    let data = env.raw(&room_pda(7));
+    assert_eq!(data.len(), 8 + Room::INIT_SPACE);
+    assert_version_byte(&data, 1);
     assert_eq!(r.card_set, card_set_pda(3));
     assert_eq!(r.creator, env.authority.pubkey());
     // Later settings changes do not touch existing rooms.
@@ -124,6 +149,7 @@ fn player_creates_a_private_room() {
     ok(env.send(&[i], &relayer, &[&p.session]));
     let r = env.room(9);
     assert!(r.private);
+    assert_eq!(r.version, 1);
     assert_eq!(r.creator, p.owner.pubkey());
     assert_eq!(r.rent_payer, relayer.pubkey());
     let mallory = env.new_wallet();

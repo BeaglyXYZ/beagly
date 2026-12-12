@@ -41,6 +41,7 @@ pub fn deposit_handler(ctx: Context<Deposit>, amount: u64) -> Result<()> {
     let owner = ctx.accounts.owner.key();
     let p = &mut ctx.accounts.player_account;
     if p.owner == Pubkey::default() {
+        p.version = PlayerAccount::VERSION;
         p.owner = owner;
         p.rent_payer = ctx.accounts.payer.key();
         p.bump = ctx.bumps.player_account;
@@ -154,6 +155,10 @@ pub struct Withdraw<'info> {
 }
 
 pub fn withdraw_handler(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
+    // Second binary of the e2e upgrade test only: shows the upgraded code is what runs.
+    // Never enabled for a deploy (scripts/program.sh refuses a binary that has it).
+    #[cfg(feature = "upgrade-probe")]
+    msg!("beagly:upgrade-probe");
     require!(amount > 0, BeaglyError::ZeroAmount);
     let p = &mut ctx.accounts.player_account;
     p.debit(amount)?;

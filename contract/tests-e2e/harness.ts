@@ -75,10 +75,13 @@ export interface Sent {
 
 export type Env = Awaited<ReturnType<typeof startEnv>>;
 
-/** Boots a surfnet, deploys `target/deploy/beagly.so` and creates the test USDC mint. */
-export async function startEnv() {
+/**
+ * Boots a surfnet, deploys `target/deploy/beagly.so` and creates the test USDC mint.
+ * `deploy: false` leaves the program out (a test deploys it itself).
+ */
+export async function startEnv({ deploy = true }: { deploy?: boolean } = {}) {
   const surfnet = Surfnet.start();
-  surfnet.deploy({ programId: BEAGLY_PROGRAM_ADDRESS, soPath: SO_PATH });
+  if (deploy) surfnet.deploy({ programId: BEAGLY_PROGRAM_ADDRESS, soPath: SO_PATH });
   const rpc = createSolanaRpc(surfnet.rpcUrl);
   const rpcSubscriptions = createSolanaRpcSubscriptions(surfnet.wsUrl);
   const sendAndConfirm = sendAndConfirmTransactionFactory({ rpc, rpcSubscriptions });
@@ -136,21 +139,24 @@ export async function startEnv() {
 
   // The program's upgrade authority must sign init_config. Surfpool deploys with a placeholder
   // authority, so point it at our authority key (ProgramData bytes 13..45, option tag at 12).
-  const program = await rpc.getAccountInfo(BEAGLY_PROGRAM_ADDRESS, { encoding: "base64" }).send();
-  const programData = getAddressDecoder().decode(
-    Buffer.from(program.value?.data[0] ?? "", "base64").subarray(4, 36),
-  );
-  const pd = await rpc.getAccountInfo(programData, { encoding: "base64" }).send();
-  if (!pd.value) throw new Error("program data missing");
-  const pdBytes = Buffer.from(pd.value.data[0], "base64");
-  pdBytes[12] = 1;
-  pdBytes.set(getAddressEncoder().encode(authority.address), 13);
-  surfnet.setAccount(
-    programData,
-    Number(pd.value.lamports),
-    new Uint8Array(pdBytes),
-    pd.value.owner,
-  );
+  let programData: Address = address("11111111111111111111111111111111");
+  if (deploy) {
+    const program = await rpc.getAccountInfo(BEAGLY_PROGRAM_ADDRESS, { encoding: "base64" }).send();
+    programData = getAddressDecoder().decode(
+      Buffer.from(program.value?.data[0] ?? "", "base64").subarray(4, 36),
+    );
+    const pd = await rpc.getAccountInfo(programData, { encoding: "base64" }).send();
+    if (!pd.value) throw new Error("program data missing");
+    const pdBytes = Buffer.from(pd.value.data[0], "base64");
+    pdBytes[12] = 1;
+    pdBytes.set(getAddressEncoder().encode(authority.address), 13);
+    surfnet.setAccount(
+      programData,
+      Number(pd.value.lamports),
+      new Uint8Array(pdBytes),
+      pd.value.owner,
+    );
+  }
 
   // Test USDC: 6 decimals, minted by the authority.
   const mintSigner = await generateKeyPairSigner();

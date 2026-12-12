@@ -57,19 +57,32 @@ export function getRoyaleSettingsDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type RoyaleSettings = {
   discriminator: ReadonlyUint8Array;
+  /** Layout version, `RoyaleSettings::VERSION` when created. */
+  version: number;
   params: RoyaleParams;
   bump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
 };
 
-export type RoyaleSettingsArgs = { params: RoyaleParamsArgs; bump: number };
+export type RoyaleSettingsArgs = {
+  /** Layout version, `RoyaleSettings::VERSION` when created. */
+  version: number;
+  params: RoyaleParamsArgs;
+  bump: number;
+  /** Zero bytes kept for fields added by later program versions without a realloc. */
+  reserved: ReadonlyUint8Array;
+};
 
 /** Gets the encoder for {@link RoyaleSettingsArgs} account data. */
 export function getRoyaleSettingsEncoder(): FixedSizeEncoder<RoyaleSettingsArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["version", getU8Encoder()],
       ["params", getRoyaleParamsEncoder()],
       ["bump", getU8Encoder()],
+      ["reserved", fixEncoderSize(getBytesEncoder(), 128)],
     ]),
     (value) => ({ ...value, discriminator: ROYALE_SETTINGS_DISCRIMINATOR }),
   );
@@ -79,8 +92,10 @@ export function getRoyaleSettingsEncoder(): FixedSizeEncoder<RoyaleSettingsArgs>
 export function getRoyaleSettingsDecoder(): FixedSizeDecoder<RoyaleSettings> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["version", getU8Decoder()],
     ["params", getRoyaleParamsDecoder()],
     ["bump", getU8Decoder()],
+    ["reserved", fixDecoderSize(getBytesDecoder(), 128)],
   ]);
 }
 
@@ -170,5 +185,5 @@ export async function fetchAllMaybeRoyaleSettings(
 }
 
 export function getRoyaleSettingsSize(): number {
-  return 85;
+  return 214;
 }

@@ -67,6 +67,7 @@ pub fn publish_card_set_handler(
         require!(args.stake == 0, BeaglyError::InvalidCardSet);
     }
     let s = &mut ctx.accounts.card_set;
+    s.version = CardSet::VERSION;
     s.set_id = args.set_id;
     s.kind = args.kind;
     s.merkle_root = args.merkle_root;

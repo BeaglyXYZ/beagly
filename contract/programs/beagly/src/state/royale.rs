@@ -67,8 +67,18 @@ impl RoyaleParams {
 #[account]
 #[derive(InitSpace)]
 pub struct RoyaleSettings {
+    /// Layout version, `RoyaleSettings::VERSION` when created.
+    pub version: u8,
     pub params: RoyaleParams,
     pub bump: u8,
+    /// Zero bytes kept for fields added by later program versions without a realloc.
+    pub _reserved: [u8; RoyaleSettings::RESERVED],
+}
+
+impl RoyaleSettings {
+    pub const VERSION: u8 = 1;
+    /// Singleton of room rules, the part of Battle Royale most likely to gain options.
+    pub const RESERVED: usize = 128;
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
@@ -90,6 +100,9 @@ pub enum RoomStatus {
 #[account]
 #[derive(InitSpace)]
 pub struct Room {
+    /// Layout version, `Room::VERSION` at creation. Rooms last one game and are closed after
+    /// the claims, so there is no reserved space: a new layout is a new version.
+    pub version: u8,
     pub room_id: u64,
     pub creator: Pubkey,
     /// Private rooms need the relayer's co-signature to join (it checks the room code).
@@ -136,6 +149,8 @@ pub struct Room {
 }
 
 impl Room {
+    pub const VERSION: u8 = 1;
+
     pub fn all_players(&self) -> u16 {
         mask_of(self.player_count)
     }

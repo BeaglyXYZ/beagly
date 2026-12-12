@@ -42,6 +42,37 @@ fn test_set_proofs_verify_against_root() {
 }
 
 #[test]
+fn published_set_has_layout_version_zero_reserved_and_fixed_bitmap_offset() {
+    let mut env = Env::new();
+    for (id, kind) in [
+        (1u32, CardSetKind::Practice),
+        (2, CardSetKind::Quick),
+        (3, CardSetKind::Royale),
+    ] {
+        let set = TestSet::with_rugs(id, 100, 60, 7);
+        env.publish(&set, kind);
+        let s = env.card_set(id);
+        assert_eq!(s.version, CardSet::VERSION);
+        assert_eq!(s.version, 1);
+        assert_eq!(s._reserved, [0u8; CardSet::RESERVED]);
+        let data = env.raw(&card_set_pda(id));
+        let bitmap = CardSet::bitmap_len(kind, 100);
+        assert_eq!(data.len(), 8 + CardSet::BASE_SPACE + bitmap);
+        assert_version_byte(&data, 1);
+        // The bitmap's length prefix sits right after the reserved bytes, at a fixed offset.
+        let at = 8 + CardSet::BASE_SPACE - 4;
+        assert_eq!(
+            &data[at - CardSet::RESERVED..at],
+            &[0u8; CardSet::RESERVED][..]
+        );
+        assert_eq!(
+            u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize,
+            bitmap
+        );
+    }
+}
+
+#[test]
 fn admin_publishes_each_kind() {
     let mut env = Env::new();
     let admin = env.new_wallet();

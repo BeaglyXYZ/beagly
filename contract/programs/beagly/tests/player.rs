@@ -1,5 +1,6 @@
 mod common;
 
+use anchor_lang::Space;
 use beagly::BeaglyError;
 use common::*;
 use solana_keypair::Keypair;
@@ -26,6 +27,26 @@ fn deposit_and_set_session_in_one_transaction() {
         env.svm.get_balance(&p.owner.pubkey()).unwrap(),
         10_000_000_000
     );
+}
+
+#[test]
+fn first_deposit_sets_layout_version_and_zero_reserved() {
+    let mut env = Env::new();
+    let p = env.player(100 * USDC, 40 * USDC, 25 * USDC);
+    let a = env.player_account(&p);
+    assert_eq!(a.version, PlayerAccount::VERSION);
+    assert_eq!(a.version, 1);
+    assert_eq!(a._reserved, [0u8; PlayerAccount::RESERVED]);
+    let data = env.raw(&p.account());
+    assert_eq!(data.len(), 8 + PlayerAccount::INIT_SPACE);
+    assert_version_byte(&data, 1);
+    // A later deposit reuses the account and keeps the version.
+    let owner = p.owner.insecure_clone();
+    let i = env.deposit_ix(&owner.pubkey(), &owner.pubkey(), &p.token, USDC);
+    ok(env.send(&[i], &owner, &[]));
+    let a = env.player_account(&p);
+    assert_eq!(a.version, 1);
+    assert_eq!(a._reserved, [0u8; PlayerAccount::RESERVED]);
 }
 
 #[test]

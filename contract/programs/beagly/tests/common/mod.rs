@@ -201,6 +201,10 @@ impl Env {
         let acc = self.svm.get_account(key).expect("account exists");
         T::try_deserialize(&mut acc.data.as_slice()).expect("deserialize")
     }
+    /// Raw account data (discriminator included).
+    pub fn raw(&self, key: &Pubkey) -> Vec<u8> {
+        self.svm.get_account(key).expect("account exists").data
+    }
     pub fn exists(&self, key: &Pubkey) -> bool {
         self.svm
             .get_account(key)
@@ -373,6 +377,12 @@ pub fn synthetic_slot_hash(slot: u64) -> [u8; 32] {
 
 /// Asserts the transaction failed with the given custom error code.
 #[track_caller]
+/// Layout contract of every versioned account: `version` is the first byte after the 8-byte
+/// discriminator, so a client can branch on it before decoding the rest.
+pub fn assert_version_byte(data: &[u8], version: u8) {
+    assert_eq!(data[8], version, "version byte at offset 8");
+}
+
 pub fn assert_err(res: TxResult, expected: u32) {
     match res {
         Ok(_) => panic!("expected error {expected}, transaction succeeded"),

@@ -24,6 +24,8 @@ pub enum CardSetKind {
 /// dealt; the operator cannot change it afterwards.
 #[account]
 pub struct CardSet {
+    /// Layout version, `CardSet::VERSION` at publish.
+    pub version: u8,
     pub set_id: u32,
     pub kind: CardSetKind,
     /// Root of the leaf tree (hash scheme v1, padded to 2^depth with zero leaves).
@@ -43,13 +45,21 @@ pub struct CardSet {
     pub draw_nonce: u64,
     pub used_count: u32,
     pub bump: u8,
+    /// Zero bytes kept for fields added by later program versions without a realloc. Placed
+    /// before `used` so every fixed field keeps a fixed offset (the bitmap length varies).
+    pub _reserved: [u8; CardSet::RESERVED],
     /// Bit i set = leaf i was dealt. Empty for Practice sets (cards are reusable).
     pub used: Vec<u8>,
 }
 
 impl CardSet {
-    /// Space without the bitmap bytes.
-    pub const BASE_SPACE: usize = 4 + 1 + 32 + 4 + 1 + 2 + 2 + 8 + 32 + 8 + 8 + 4 + 1 + 4;
+    pub const VERSION: u8 = 1;
+    /// A few sets per season (rent paid by an admin), sized for e.g. a second root or a rule
+    /// hash: two 32-byte values.
+    pub const RESERVED: usize = 64;
+    /// Space without the bitmap bytes (the last 4 are the bitmap's Vec length prefix).
+    pub const BASE_SPACE: usize =
+        1 + 4 + 1 + 32 + 4 + 1 + 2 + 2 + 8 + 32 + 8 + 8 + 4 + 1 + Self::RESERVED + 4;
 
     pub fn bitmap_len(kind: CardSetKind, leaf_count: u32) -> usize {
         match kind {

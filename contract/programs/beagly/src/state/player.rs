@@ -7,6 +7,8 @@ use crate::error::BeaglyError;
 #[account]
 #[derive(InitSpace)]
 pub struct PlayerAccount {
+    /// Layout version, `PlayerAccount::VERSION` when created by the first deposit.
+    pub version: u8,
     /// Main wallet. The only key that can withdraw, change the session or close the account.
     pub owner: Pubkey,
     pub balance: u64,
@@ -28,9 +30,16 @@ pub struct PlayerAccount {
     /// Who paid this account's rent; receives it back on close.
     pub rent_payer: Pubkey,
     pub bump: u8,
+    /// Zero bytes kept for fields added by later program versions without a realloc.
+    pub _reserved: [u8; PlayerAccount::RESERVED],
 }
 
 impl PlayerAccount {
+    pub const VERSION: u8 = 1;
+    /// One per player and the relayer pays the rent, so smaller than the singletons: 64 bytes
+    /// fit two more keys or eight u64 counters (e.g. Battle Royale stats, a second session).
+    pub const RESERVED: usize = 64;
+
     /// The owner, or the session key before its expiry.
     pub fn check_signer(&self, signer: &Pubkey, now: i64) -> Result<()> {
         if *signer == self.owner {

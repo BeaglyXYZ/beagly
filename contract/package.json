@@ -8,8 +8,13 @@
     "build": "NO_DNA=1 anchor build",
     "test": "NO_DNA=1 anchor build && cargo test",
     "idl:sync": "cp target/idl/beagly.json ../packages/beagly-client/idl/beagly.json && pnpm --filter @beagly/client generate",
-    "test:e2e": "NO_DNA=1 anchor build && node --test --test-concurrency=1 'tests-e2e/*.e2e.test.ts'",
-    "typecheck": "tsc --noEmit -p tests-e2e"
+    "test:e2e": "pnpm build:upgrade-probe && NO_DNA=1 anchor build && node --test --test-concurrency=1 'tests-e2e/*.e2e.test.ts'",
+    "typecheck": "tsc --noEmit -p tests-e2e",
+    "build:upgrade-probe": "NO_DNA=1 anchor build --no-idl -- --features upgrade-probe && cp target/deploy/beagly.so target/deploy/beagly-upgrade-probe.so",
+    "deploy:devnet": "pnpm build:devnet && BEAGLY_SO=target/deploy-sbpfv3/beagly.so bash scripts/program.sh deploy",
+    "upgrade:devnet": "pnpm build:devnet && BEAGLY_SO=target/deploy-sbpfv3/beagly.so bash scripts/program.sh upgrade",
+    "upgrade-authority:show": "bash scripts/program.sh show",
+    "build:devnet": "NO_DNA=1 anchor build && cd programs/beagly && NO_DNA=1 cargo build-sbf --tools-version v1.57 --arch v3 --sbf-out-dir ../../target/deploy-sbpfv3"
   },
   "devDependencies": {
     "@beagly/client": "workspace:*",
