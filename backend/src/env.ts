@@ -59,6 +59,16 @@ const schema = z.object({
   FAUCET_IP_MAX_PER_DAY: z.coerce.number().int().positive().default(5),
   FAUCET_MAX_PER_DAY: z.coerce.number().int().positive().default(300),
   FAUCET_MIN_SOL: z.coerce.number().nonnegative().default(0.1),
+  SCHEDULER_SECRET_KEY: keypairBytes,
+  ROOMS_WORKER: z.enum(["on", "off"]).default("on"),
+  ROOMS_TICK_MS: z.coerce.number().int().min(200).default(1000),
+  ROOMS_SCHEDULE_MINUTES: z.coerce.number().int().positive().default(10),
+  ROOMS_SCHEDULE_ENTRIES: z
+    .string()
+    .default("1")
+    .transform((v) => v.split(",").map((x) => BigInt(Math.round(Number(x) * 1e6)))),
+  ROOMS_PRIVATE_MAX_LEAD_MINUTES: z.coerce.number().int().positive().default(60),
+  ROOMS_PRIVATE_MAX_OPEN: z.coerce.number().int().positive().default(50),
 });
 
 export const env = schema.parse(process.env);

@@ -12,6 +12,7 @@ import { env } from "./env.ts";
 import { createFaucet, faucetApi } from "./faucet/index.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
+import { createRooms, createRoomWorker, roomsApi } from "./rooms/index.ts";
 
 const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
@@ -68,6 +69,42 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
       }),
     ),
   );
+  const roomsRpc = createRetryingRpc(env.SOLANA_RPC_URL);
+  const relayerKey = await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY);
+  const roomsGame = openDb(env.DATABASE_URL, env.GAME_SCHEMA);
+  app.route(
+    "/",
+    roomsApi(
+      createRooms({
+        rpc: roomsRpc,
+        relayer: relayerKey,
+        dataset,
+        game: roomsGame,
+        limits: {
+          perMinute: env.RELAY_PER_MINUTE,
+          perIpPerMinute: env.RELAY_PER_IP_PER_MINUTE,
+          minRelayerLamports: BigInt(Math.round(env.RELAYER_MIN_SOL * 1e9)),
+          privateMaxLeadSecs: env.ROOMS_PRIVATE_MAX_LEAD_MINUTES * 60,
+          privateMaxOpen: env.ROOMS_PRIVATE_MAX_OPEN,
+        },
+      }),
+    ),
+  );
+  if (env.ROOMS_WORKER === "on")
+    createRoomWorker({
+      rpc: roomsRpc,
+      relayer: relayerKey,
+      ...(env.SCHEDULER_SECRET_KEY
+        ? { scheduler: await createKeyPairSignerFromBytes(env.SCHEDULER_SECRET_KEY) }
+        : {}),
+      dataset,
+      game: roomsGame,
+      schedule: {
+        everySecs: env.ROOMS_SCHEDULE_MINUTES * 60,
+        entries: env.ROOMS_SCHEDULE_ENTRIES,
+      },
+      tickMs: env.ROOMS_TICK_MS,
+    }).start();
 }
 
 if (env.DATABASE_URL && env.FAUCET_SECRET_KEY)

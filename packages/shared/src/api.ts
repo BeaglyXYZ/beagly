@@ -204,8 +204,23 @@ export interface CardSetInfo {
 //        signature. Errors: 400 `bad_wallet`; 429 `cooldown` | `ip_limit` | `daily_cap`; 503 `not_devnet` |
 //        `faucet_low_sol` (message links https://faucet.solana.com); 502 `send_failed`.
 // GET  /v1/faucet/status?wallet=                   → FaucetStatusResponse
-// GET  /v1/rooms                                   → { rooms: RoomSummary[] }
+// GET  /v1/rooms                                   → RoomsResponse  (public rooms not ended, by start time)
+// GET  /v1/rooms/code/:code                        → RoomResponse   (a private room by its code; 404 `no_room`)
+// GET  /v1/rooms/:address                          → RoomResponse   (lobby and round state, from devnet)
+// GET  /v1/rooms/:address/events                   → text/event-stream, event `room` = RoomState
+//        sent on connect and on every change (players, phase, round); `ping` every 15 s.
 // GET  /v1/rooms/:address/round                    → RoundResponse  (card only while picking / revealing)
+// POST /v1/rooms/private { tx }                    → CreatePrivateRoomResponse
+//        tx = create_private_room (room id ≥ 2^63, payer = relayer) + join_room of the same player
+//        with cosigner = relayer, signed by the session key. The server makes the room code.
+// POST /v1/rooms/:address/join { tx, code? }       → RoomTxResponse
+//        tx = join_room signed by the session key; private rooms: `code`, and cosigner = relayer.
+// POST /v1/rooms/:address/pick { tx, side, salt }  → RoomTxResponse
+//        tx = royale_commit signed by the session key, commitment =
+//        royaleCommitment(room.drawId, playerAccount, side, salt). The server keeps side + salt and
+//        reveals the pick once the pick window closes (no second signature from the player).
+//        Room errors: the relay errors plus 403 `wrong_code` | `commitment_mismatch` | `not_royale_set` |
+//        `bad_room_id`; 404 `no_room`; 409 `not_open` | `not_picking`; 429 `too_many_rooms`.
 // GET  /v1/leaderboard?mode=practice|quick|royale  → { rows: { wallet: string; score: number }[] }
 //
 // Errors: HTTP 4xx/5xx with `{ error: { code: string; message: string } }` (message is plain
@@ -220,6 +235,68 @@ export interface RoomSummary {
   maxPlayers: number;
   startsAt: number;
   status: "open" | "running" | "finished" | "cancelled";
+}
+
+export interface RoomsResponse {
+  rooms: RoomSummary[];
+}
+
+export interface RoomPlayer {
+  playerAccount: string;
+  /** Owner wallet; null until the server has read it. */
+  wallet: string | null;
+  alive: boolean;
+  /** Current round: sealed pick sent / opened. */
+  committed: boolean;
+  revealed: boolean;
+}
+
+export interface RoomState {
+  address: string;
+  setId: number;
+  entry: string;
+  maxPlayers: number;
+  startsAt: number;
+  status: RoomSummary["status"];
+  private: boolean;
+  roundsMax: number;
+  /** Rounds settled so far; the round in play is `round + 1`. */
+  round: number;
+  phase: RoundPhase;
+  endsAt: number | null;
+  /** `Room.drawId` of the current round, for `royaleCommitment` (u64 as a decimal string). */
+  drawId: string;
+  pot: string;
+  /** What each survivor receives once finished ("0" before). */
+  share: string;
+  players: RoomPlayer[];
+}
+
+export interface RoomResponse {
+  room: RoomState;
+}
+
+export interface CreatePrivateRoomResponse {
+  room: string;
+  /** Share this with friends; only its hash is stored. */
+  code: string;
+  signature: string;
+}
+
+export interface JoinRoomRequest {
+  tx: string;
+  code?: string;
+}
+
+export interface RoomPickRequest {
+  tx: string;
+  side: Side;
+  /** The 32-byte salt of the commitment, hex. */
+  salt: string;
+}
+
+export interface RoomTxResponse {
+  signature: string;
 }
 
 export interface ApiError {
