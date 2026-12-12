@@ -339,8 +339,77 @@ export interface LeakContext {
   numbers: number[]; // T0 and every current value (reserve, fdv, price...), and p0
 }
 
-/** Throws if a card carries anything that could identify the token or reveal today's state. */
-export function assertNoLeak(card: unknown, ctx: LeakContext): void {
+// ---- the T0+24h block of a live card
+// Holder, security and GT score values are "today only" on CoinGecko, so a historical card can never
+// carry them. The live recorder reads them while the pool is 24 hours old; only then may they sit on
+// a card, in `at24h`, and only when every value's source was fetched inside
+// [T0+24h, T0+24h+maxLagS] and its own as-of time is not later than that.
+
+/** Which recorded part each `at24h` key comes from. A key not listed here is a leak. */
+export const AT24H_PARTS = {
+  holders_count: "token_info.holders",
+  top10_share_pct: "token_info.holders",
+  dev_share_pct: "token_info",
+  mint_revoked: "token_info",
+  freeze_revoked: "token_info",
+  honeypot: "token_info",
+  gt_score: "token_info",
+  top10_ex_lp_share_pct: "top_holders",
+} as const;
+export type At24hKey = keyof typeof AT24H_PARTS;
+export type At24hPart = (typeof AT24H_PARTS)[At24hKey];
+/** null = unknown (not read, or not read inside the T0+24h window), never 0. */
+export type At24h = {
+  [K in At24hKey]: K extends `${string}_revoked` | "honeypot" ? boolean | null : number | null;
+};
+
+export interface At24hSource {
+  part: At24hPart;
+  endpoint: string;
+  /** Unix seconds the response was received. */
+  fetched_at: number;
+  /** Unix seconds the provider says the values are from (holders.last_updated), if it says. */
+  as_of: number | null;
+}
+
+export interface LiveProvenance {
+  t0: number;
+  maxLagS: number;
+  sources: At24hSource[];
+}
+
+/** True when a recorded part may stand for the pool's state at T0+24h. */
+export function inAt24hWindow(t0: number, maxLagS: number, fetchedAt: number, asOf: number | null) {
+  const due = t0 + 86400;
+  return fetchedAt >= due && fetchedAt <= due + maxLagS && (asOf === null || asOf <= due + maxLagS);
+}
+
+function checkAt24h(x: unknown, live: LiveProvenance | undefined, nums: number[]) {
+  if (!live) throw new Error("leak: at24h block on a card without live provenance");
+  if (!x || typeof x !== "object" || Array.isArray(x))
+    throw new Error("leak: at24h is not an object");
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    const part = (AT24H_PARTS as Record<string, At24hPart>)[k];
+    if (!part) throw new Error(`leak: forbidden key card.at24h.${k}`);
+    if (v === null) continue;
+    if (typeof v !== "number" && typeof v !== "boolean")
+      throw new Error(`leak: unexpected ${typeof v} at card.at24h.${k}`);
+    if (typeof v === "number")
+      for (const n of nums)
+        if (Math.abs(v - n) <= Math.abs(n) * 1e-9)
+          throw new Error(`leak: current or absolute value at card.at24h.${k}`);
+    const src = live.sources.find((s) => s.part === part);
+    if (!src) throw new Error(`leak: card.at24h.${k} has no recorded source`);
+    if (!inAt24hWindow(live.t0, live.maxLagS, src.fetched_at, src.as_of))
+      throw new Error(`leak: card.at24h.${k} was not read at T0+24h`);
+  }
+}
+
+/**
+ * Throws if a card carries anything that could identify the token or reveal today's state.
+ * `live` is given only for live-recorded cards; without it an `at24h` block is itself a leak.
+ */
+export function assertNoLeak(card: unknown, ctx: LeakContext, live?: LiveProvenance): void {
   const banned = new Set(ctx.strings.filter(Boolean).map((s) => s.toLowerCase()));
   // Small integers (counts) collide by chance; only distinctive values are matched.
   const nums = ctx.numbers.filter(
@@ -370,6 +439,10 @@ export function assertNoLeak(card: unknown, ctx: LeakContext): void {
     }
     if (typeof x === "object") {
       for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+        if (path === "card" && k === "at24h") {
+          checkAt24h(v, live, nums);
+          continue;
+        }
         if (forbiddenKey(k, v !== null && typeof v === "object"))
           throw new Error(`leak: forbidden key ${path}.${k}`);
         walk(v, `${path}.${k}`);
