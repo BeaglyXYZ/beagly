@@ -57,6 +57,9 @@ const schema = z.object({
   RELAY_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(120),
   RELAY_MAX_OPEN_DEALS: z.coerce.number().int().positive().default(2),
   RELAY_MAX_SKIPPED_PER_HOUR: z.coerce.number().int().positive().default(10),
+  RELAY_DEPOSIT_IP_MAX_PER_DAY: z.coerce.number().int().positive().default(10),
+  RELAY_DEPOSIT_WALLET_MAX_PER_DAY: z.coerce.number().int().positive().default(3),
+  RELAY_DEPOSIT_MAX_PER_DAY: z.coerce.number().int().positive().default(300),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
   // Settle sweeper (runs with the relayer): 1 = on (default), 0 = off.
   SWEEPER: z

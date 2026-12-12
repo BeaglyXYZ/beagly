@@ -199,6 +199,13 @@ export interface CardSetInfo {
 //        `in_flight` | `deal_not_open` | `last_deal_unplayed`; 422 `simulation_failed` (program error name in message);
 //        429 `rate_limited` | `too_many_deals` | `too_many_skips`; 502 `send_failed` | `settle_failed`; 503
 //        `relayer_low_sol` | `no_proof`.
+// POST /v1/relay/deposit { tx }                     → RelayDepositResponse
+//        tx = deposit + set_session, signed by the wallet (owner), fee payer and rent payer =
+//        relayer, owner token = the wallet's tUSDC ATA, which must already hold tUSDC (faucet).
+//        For players with no SOL. One sponsored player-account creation per wallet ever; a few
+//        sponsored deposits per wallet and per IP per day. The PlayerAccount rent goes back to the
+//        relayer on close_player_account. Errors as above plus 403 `no_tusdc`; 409
+//        `already_sponsored`; 429 `ip_limit` | `wallet_limit` | `daily_cap`.
 // POST /v1/faucet { wallet }                        → FaucetResponse  (devnet tUSDC, creates the ATA)
 //        One claim per wallet per cooldown and a few per IP per day; a double click gets the same
 //        signature. Errors: 400 `bad_wallet`; 429 `cooldown` | `ip_limit` | `daily_cap`; 503 `not_devnet` |
@@ -382,6 +389,13 @@ export interface RelayPredictResponse {
   correct: boolean;
   /** Credited to the internal balance by the settle, base units (0 when wrong). */
   credited: string;
+}
+
+export interface RelayDepositResponse {
+  signature: string;
+  playerAccount: string;
+  /** True when this deposit created the PlayerAccount (rent paid by the relayer). */
+  createdAccount: boolean;
 }
 
 export interface FaucetRequest {

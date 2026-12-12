@@ -87,6 +87,9 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
       maxOpenDeals: env.RELAY_MAX_OPEN_DEALS,
       maxSkippedPerHour: env.RELAY_MAX_SKIPPED_PER_HOUR,
       minRelayerLamports: BigInt(Math.round(env.RELAYER_MIN_SOL * 1e9)),
+      depositIpMaxPerDay: env.RELAY_DEPOSIT_IP_MAX_PER_DAY,
+      depositWalletMaxPerDay: env.RELAY_DEPOSIT_WALLET_MAX_PER_DAY,
+      depositMaxCreationsPerDay: env.RELAY_DEPOSIT_MAX_PER_DAY,
     },
   });
   app.route("/", relayApi(relayer));

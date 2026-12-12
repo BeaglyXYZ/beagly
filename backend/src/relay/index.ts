@@ -33,6 +33,7 @@ export function relayApi(relayer: Relayer) {
   for (const [path, run] of [
     ["/v1/relay/quick/deal", relayer.deal],
     ["/v1/relay/quick", relayer.predict],
+    ["/v1/relay/deposit", relayer.deposit],
   ] as const)
     app.post(path, async (c) => {
       const parsed = body.safeParse(await c.req.json().catch(() => null));
