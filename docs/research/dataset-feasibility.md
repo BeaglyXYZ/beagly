@@ -252,7 +252,7 @@ Waktu: 12.150 call pada 400 RPM ≈ 30 menit; pada ~130 RPM (laju uji ini) ≈ 1
 
 ## 10. Yang belum terbukti
 
-- Batas kedalaman halaman megafilter (halaman 10 berhasil, 50 kosong; penyebabnya belum diketahui).
+- ~~Batas kedalaman halaman megafilter~~ **Terbukti 12 Des 2026: tidak ada batas yang terlihat.** Semua pool Solana umur 30–60 hari: 521 halaman (≈ 10.400 pool); PumpSwap 30–60 hari: 125 halaman (≈ 2.480 pool, ≈ 83/hari); PumpSwap 30–180 hari: halaman 1.999 masih penuh (30 Agu 2026). Target dataset hackathon: ≈ 10.000 kartu (Practice 1.000, Quick 7.000, Royale 2.000), mulai dari 1.000 untuk uji sinyal.
 - Biaya paging `trades/range` untuk menghitung trade pasti saat ≥ 300 trade (hanya halaman pertama yang diuji).
 - Akurasi proxy likuiditas CPMM terhadap likuiditas sebenarnya (tidak ada ground truth historis untuk dibandingkan).
 - Arti tepat titik mingguan `holders_chart` (awal atau akhir minggu).
