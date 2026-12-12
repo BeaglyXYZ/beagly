@@ -10,6 +10,7 @@ import type {
 } from "@beagly/shared";
 import { cardMetaHash, leafHash, rootFromProof } from "@beagly/shared";
 import { address, getAddressEncoder } from "@solana/kit";
+import { dailySetError, dbDailySource } from "../../src/actions/db-source.ts";
 import {
   type CardApiDeps,
   type ChainReader,
@@ -476,6 +477,12 @@ test("DAILY_SET_ID is excluded even when a newer Practice set is published", asy
     const r = await get<PracticeNextResponse>(`/v1/practice/next?set=${newer.setId}`, a);
     assert.equal(r.status, 200);
     assert.equal(r.body.card.setId, newer.setId);
+    assert.equal((await dbDailySource(ds, sets.daily.setId).set())?.setId, sets.daily.setId);
+    for (const path of [
+      `/v1/practice/next?set=${sets.daily.setId}`,
+      `/v1/cards/${sets.daily.setId}/0/hints`,
+    ])
+      assert.equal((await get(path, a)).status, 404, path);
   } finally {
     await ds`DELETE FROM card_set_leaves WHERE set_id = ${newer.setId}`;
     await ds`DELETE FROM card_sets WHERE set_id = ${newer.setId}`;
@@ -495,4 +502,21 @@ test("routes that read the chain are rate limited per IP", async () => {
   assert.equal((await from("1.1.1.1", `/v1/practice/next`)).status, 200);
   assert.equal((await from("1.1.1.1", `/v1/cards/${sets.practice.setId}/1/hints`)).status, 200);
   assert.equal((await from("2.2.2.2", `/v1/quick/deal/${DEAL}`)).status, 200);
+});
+
+test("DAILY_SET_ID must name a published Practice set", async () => {
+  assert.equal(await dailySetError(ds, sets.daily.setId), null);
+  for (const id of [sets.quick.setId, sets.royale.setId, 999])
+    assert.match((await dailySetError(ds, id)) ?? "", /published Practice set/, `set ${id}`);
+  const unpublished = await createCardSet(
+    { sql: ds, log: () => {} },
+    { kind: "practice", size: 4, seed: "it-practice-unpublished", saltKeyHex: "11".repeat(32) },
+  );
+  try {
+    assert.match((await dailySetError(ds, unpublished.setId)) ?? "", /published Practice set/);
+    assert.equal(await dbDailySource(ds, unpublished.setId).set(), null);
+  } finally {
+    await ds`DELETE FROM card_set_leaves WHERE set_id = ${unpublished.setId}`;
+    await ds`DELETE FROM card_sets WHERE set_id = ${unpublished.setId}`;
+  }
 });
