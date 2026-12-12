@@ -108,7 +108,7 @@ pnpm lint && pnpm typecheck && pnpm test
 
 Commits are small and conventional, scoped by area: `feat(backend): ...`, `fix(contract): ...`,
 `docs: ...`. Branch name `<area>/<issue>-<slug>`. CoinGecko data storage follows
-`docs/team/coingecko-policy.md` (refresh ≤ 24h, encrypted, purge script).
+`docs/team/coingecko-policy.md` (refresh ≤ 24h, encrypted; the purge script waits for Axel's go after the hackathon).
 
 ## Per-directory notes
 

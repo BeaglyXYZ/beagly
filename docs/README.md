@@ -15,6 +15,7 @@
 | `research/solana-design.md` | Desain program Anchor, hash, randomness, testing, client, monorepo, env |
 | `team/human-api-workflow.md` | Cara tim berkomunikasi lewat Human API |
 | `issues-draft.md` | Draft issue untuk Axel, Dimas, Izhar |
+| `submission-checklist.md` | Syarat submit dari listing, dipetakan ke repo; draft post X (belum diposting) |
 | `research/data/`, `research/samples/`, `research/scripts/`, `research/prototype/` | Dataset sampel, respons mentah, skrip, prototipe program |
 
 ## 2. Asumsi brief yang ternyata salah
