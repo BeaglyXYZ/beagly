@@ -13,23 +13,13 @@ import {
   type QuickDeal,
 } from "@beagly/client";
 import type { RelayDealResponse, RelayInfo, RelayPredictResponse } from "@beagly/shared";
-import {
-  type Address,
-  appendTransactionMessageInstructions,
-  createTransactionMessage,
-  getBase64EncodedWireTransaction,
-  getSignatureFromTransaction,
-  type Instruction,
-  type KeyPairSigner,
-  partiallySignTransaction,
-  pipe,
-  type Rpc,
-  type Signature,
-  type SolanaRpcApi,
-  setTransactionMessageFeePayerSigner,
-  setTransactionMessageLifetimeUsingBlockhash,
-  signTransactionMessageWithSigners,
-  type Transaction,
+import type {
+  Address,
+  Instruction,
+  KeyPairSigner,
+  Rpc,
+  Signature,
+  SolanaRpcApi,
 } from "@solana/kit";
 import type { Sql } from "../data/db.ts";
 import { createLimiter } from "./limiter.ts";
@@ -43,6 +33,7 @@ import {
   isRequestDeal,
   matchInstructions,
 } from "./quick.ts";
+import { createSender } from "./send.ts";
 import { decodeRelayTx, RelayError } from "./validate.ts";
 
 export interface RelayLimitsConfig {
@@ -87,16 +78,6 @@ interface Leaf {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
-const json = (v: unknown) =>
-  JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
-
-function programError(logs: readonly string[] | null | undefined, err: unknown): string {
-  for (const l of logs ?? []) {
-    const m = /Error Code: (\w+)/.exec(l);
-    if (m) return m[1] as string;
-  }
-  return json(err);
-}
 
 export function createRelayer(deps: RelayerDeps) {
   const limits = { ...DEFAULT_RELAY_LIMITS, ...deps.limits };
@@ -110,6 +91,13 @@ export function createRelayer(deps: RelayerDeps) {
   const tooMany = () =>
     new RelayError(429, "rate_limited", "Too many requests. Slow down a little.");
   const locks = createLimiter({ max: 1, windowMs: 1 });
+  const { sendOwn, cosign, retry } = createSender({
+    rpc,
+    payer: deps.relayer,
+    confirmTimeoutMs: limits.confirmTimeoutMs,
+    minLamports: limits.minRelayerLamports,
+    log: (l) => log(`relay ${l}`),
+  });
 
   let configCache: Promise<{ houseToken: Address; mint: Address; poolToken: Address }> | null =
     null;
@@ -147,16 +135,6 @@ export function createRelayer(deps: RelayerDeps) {
     return setsCache.v;
   };
 
-  let solCheck = { at: 0, ok: true };
-  async function requireSol() {
-    if (Date.now() - solCheck.at > 10_000) {
-      const { value } = await rpc.getBalance(relayer, { commitment: "confirmed" }).send();
-      solCheck = { at: Date.now(), ok: value >= limits.minRelayerLamports };
-    }
-    if (!solCheck.ok)
-      throw new RelayError(503, "relayer_low_sol", "The game sponsor is out of SOL. Try later.");
-  }
-
   async function readLeaf(setId: number, leafIndex: number): Promise<Leaf> {
     const [r] = await deps.dataset`
       SELECT outcome, meta_hash, salt, proof FROM card_set_leaves
@@ -185,62 +163,6 @@ export function createRelayer(deps: RelayerDeps) {
     return d.exists && d.programAddress === programId ? d.data : null;
   }
 
-  async function confirm(tx: Transaction, label: string): Promise<Signature> {
-    const wire = getBase64EncodedWireTransaction(
-      tx as Parameters<typeof getBase64EncodedWireTransaction>[0],
-    );
-    const sim = await rpc
-      .simulateTransaction(wire, { encoding: "base64", commitment: "confirmed", sigVerify: true })
-      .send();
-    if (sim.value.err)
-      throw new RelayError(
-        422,
-        "simulation_failed",
-        `The program refused this transaction: ${programError(sim.value.logs, sim.value.err)}.`,
-      );
-    const signature = getSignatureFromTransaction(
-      tx as Parameters<typeof getSignatureFromTransaction>[0],
-    );
-    const deadline = Date.now() + limits.confirmTimeoutMs;
-    let sentAt = 0;
-    while (Date.now() < deadline) {
-      if (Date.now() - sentAt > 4_000) {
-        sentAt = Date.now();
-        await rpc
-          .sendTransaction(wire, { encoding: "base64", skipPreflight: true, maxRetries: 0n })
-          .send()
-          .catch((e: unknown) => log(`relay ${label}: send retry: ${(e as Error).message}`));
-      }
-      await sleep(500);
-      const status = await rpc
-        .getSignatureStatuses([signature])
-        .send()
-        .catch((e: unknown) => {
-          log(`relay ${label}: status retry: ${(e as Error).message}`);
-          return null;
-        });
-      const s = status?.value[0];
-      if (s?.err)
-        throw new RelayError(422, "simulation_failed", `The transaction failed: ${json(s.err)}.`);
-      if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized"))
-        return signature;
-    }
-    throw new RelayError(502, "send_failed", `The ${label} transaction did not land in time.`);
-  }
-
-  async function sendOwn(ixs: Instruction[], label: string): Promise<Signature> {
-    const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
-    const tx = await signTransactionMessageWithSigners(
-      pipe(
-        createTransactionMessage({ version: 0 }),
-        (m) => setTransactionMessageFeePayerSigner(deps.relayer, m),
-        (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
-        (m) => appendTransactionMessageInstructions(ixs, m),
-      ),
-    );
-    return confirm(tx, label);
-  }
-
   async function waitForSlot(seed: bigint) {
     if (deps.waitForSlot) return deps.waitForSlot(seed);
     const deadline = Date.now() + limits.confirmTimeoutMs;
@@ -249,24 +171,6 @@ export function createRelayer(deps: RelayerDeps) {
       await sleep(300);
     }
     throw new RelayError(502, "send_failed", "The draw slot did not arrive in time.");
-  }
-
-  async function retry<T>(label: string, f: () => Promise<T>, tries = 4): Promise<T> {
-    for (let i = 1; ; i++) {
-      try {
-        return await f();
-      } catch (e) {
-        if (i >= tries) throw e;
-        log(`relay ${label}: attempt ${i} failed: ${(e as Error).message}`);
-        await sleep(500 * i);
-      }
-    }
-  }
-
-  async function cosign(tx: Transaction, label: string): Promise<Signature> {
-    await requireSol();
-    const signed = await partiallySignTransaction([deps.relayer.keyPair], tx);
-    return confirm(signed, label);
   }
 
   async function recordDeal(
