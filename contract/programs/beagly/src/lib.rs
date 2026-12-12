@@ -99,4 +99,8 @@ pub mod beagly {
     pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         withdraw_handler(ctx, amount)
     }
+
+    pub fn close_player_account(ctx: Context<ClosePlayerAccount>) -> Result<()> {
+        close_player_account_handler(ctx)
+    }
 }

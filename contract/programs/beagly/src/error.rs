@@ -46,4 +46,6 @@ pub enum BeaglyError {
     ZeroAmount,
     #[msg("Invalid session parameters")]
     InvalidSession,
+    #[msg("Player account still has a balance, open deals or open rooms")]
+    PlayerAccountInUse,
 }

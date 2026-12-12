@@ -179,3 +179,25 @@ pub fn withdraw_handler(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- close ----
+
+#[derive(Accounts)]
+pub struct ClosePlayerAccount<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, seeds = [PLAYER_SEED, owner.key().as_ref()], bump = player_account.bump,
+        has_one = owner, has_one = rent_payer, close = rent_payer)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    /// CHECK: receives the rent back; must match `player_account.rent_payer`.
+    #[account(mut)]
+    pub rent_payer: UncheckedAccount<'info>,
+}
+
+pub fn close_player_account_handler(ctx: Context<ClosePlayerAccount>) -> Result<()> {
+    let p = &ctx.accounts.player_account;
+    require!(
+        p.balance == 0 && p.open_deals == 0 && p.open_rooms == 0,
+        BeaglyError::PlayerAccountInUse
+    );
+    Ok(())
+}
