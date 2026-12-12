@@ -5,6 +5,7 @@ pub mod error;
 pub mod hashing;
 pub mod instructions;
 pub mod state;
+pub mod transfer;
 
 use anchor_lang::prelude::*;
 
@@ -109,5 +110,10 @@ pub mod beagly {
     /// Admin moves tokens into the house vault.
     pub fn fund_house(ctx: Context<FundHouse>, amount: u64) -> Result<()> {
         fund_house_handler(ctx, amount)
+    }
+
+    /// Authority takes out free house balance (never the reserved part).
+    pub fn withdraw_house(ctx: Context<WithdrawHouse>, amount: u64) -> Result<()> {
+        withdraw_house_handler(ctx, amount)
     }
 }

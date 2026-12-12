@@ -48,4 +48,6 @@ pub enum BeaglyError {
     InvalidSession,
     #[msg("Player account still has a balance, open deals or open rooms")]
     PlayerAccountInUse,
+    #[msg("House vault does not hold that much free balance")]
+    InsufficientHouseFunds,
 }

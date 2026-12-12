@@ -7,6 +7,7 @@ use anchor_spl::token_interface::{self, Mint, TokenAccount, TokenInterface, Tran
 use crate::constants::*;
 use crate::error::BeaglyError;
 use crate::state::*;
+use crate::transfer::transfer_from_program;
 
 // ---- fund_house ----
 
@@ -56,5 +57,56 @@ pub fn fund_house_handler(ctx: Context<FundHouse>, amount: u64) -> Result<()> {
         admin: ctx.accounts.admin.key(),
         amount,
     });
+    Ok(())
+}
+
+// ---- withdraw_house ----
+
+#[event]
+pub struct HouseWithdrawn {
+    pub amount: u64,
+}
+
+#[derive(Accounts)]
+pub struct WithdrawHouse<'info> {
+    pub authority: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = authority @ BeaglyError::Unauthorized,
+        has_one = mint, has_one = house_token)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [HOUSE_SEED], bump = house.bump)]
+    pub house: Box<Account<'info, HouseVault>>,
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(mut, token::mint = mint, token::token_program = token_program)]
+    pub destination: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(mut)]
+    pub house_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+}
+
+/// Authority only; can never touch the amount reserved for open predictions.
+pub fn withdraw_house_handler(ctx: Context<WithdrawHouse>, amount: u64) -> Result<()> {
+    require!(amount > 0, BeaglyError::ZeroAmount);
+    let free = ctx
+        .accounts
+        .house_token
+        .amount
+        .saturating_sub(ctx.accounts.house.reserved);
+    require!(amount <= free, BeaglyError::InsufficientHouseFunds);
+    let a = &ctx.accounts;
+    transfer_from_program(
+        &a.token_program,
+        &a.house_token,
+        &a.destination,
+        &a.mint,
+        a.config.to_account_info(),
+        a.config.bump,
+        amount,
+    )?;
+    let h = &mut ctx.accounts.house;
+    h.total_withdrawn = h
+        .total_withdrawn
+        .checked_add(amount)
+        .ok_or(BeaglyError::MathOverflow)?;
+    emit!(HouseWithdrawn { amount });
     Ok(())
 }
