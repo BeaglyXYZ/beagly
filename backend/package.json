@@ -8,7 +8,10 @@
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "start": "tsx --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --test 'src/**/*.test.ts'"
+    "test": "node --test 'src/**/*.test.ts'",
+    "test:integration": "node --env-file-if-exists=.env --test --test-concurrency=1 'test/integration/**/*.test.ts'",
+    "test:e2e": "node --env-file-if-exists=.env --test test/e2e/pipeline.e2e.test.ts",
+    "data:migrate": "node --env-file-if-exists=.env src/data/cli.ts migrate"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",
@@ -16,6 +19,7 @@
     "@hono/node-server": "^2.1.11",
     "@solana/kit": "^8.6.0",
     "hono": "^5.0.1",
+    "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

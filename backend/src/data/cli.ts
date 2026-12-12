@@ -1,0 +1,60 @@
+// Dataset pipeline CLI: `pnpm --filter @beagly/backend data:<step> [--flag value ...]`.
+// Settings come from src/env.ts (backend/.env, or BEAGLY_ENV_FILE=/path/to/.env).
+import { env } from "../env.ts";
+import { type Ctx, createCtx } from "./context.ts";
+import { openDb, type Sql } from "./db.ts";
+import { migrate } from "./migrate.ts";
+
+export type Flags = Record<string, string>;
+
+export function parseFlags(argv: string[]): Flags {
+  const out: Flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] as string;
+    if (!a.startsWith("--")) continue;
+    const [k, inline] = a.slice(2).split("=", 2) as [string, string | undefined];
+    if (inline !== undefined) out[k] = inline;
+    else if (argv[i + 1] && !(argv[i + 1] as string).startsWith("--")) out[k] = argv[++i] as string;
+    else out[k] = "true";
+  }
+  return out;
+}
+
+type Command = (a: { sql: Sql; flags: Flags; ctx: () => Promise<Ctx> }) => Promise<void>;
+
+const commands: Record<string, Command> = {
+  migrate: async ({ sql }) => {
+    const applied = await migrate(sql, env.DATASET_SCHEMA);
+    console.log(applied.length ? `applied: ${applied.join(", ")}` : "up to date");
+  },
+};
+
+async function main() {
+  const [name, ...rest] = process.argv.slice(2);
+  const cmd = name ? commands[name] : undefined;
+  if (!cmd) {
+    console.error(`usage: cli.ts <${Object.keys(commands).join("|")}> [--flags]`);
+    process.exit(2);
+  }
+  if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required for the dataset pipeline");
+  const sql = openDb(env.DATABASE_URL, env.DATASET_SCHEMA);
+  try {
+    if (name !== "migrate") await migrate(sql, env.DATASET_SCHEMA);
+    await cmd({
+      sql,
+      flags: parseFlags(rest),
+      ctx: () =>
+        createCtx({
+          sql,
+          apiKey: env.COINGECKO_API_KEY,
+          baseUrl: env.COINGECKO_BASE_URL,
+          rpm: env.COINGECKO_RPM,
+          maxCallsTotal: env.DATA_MAX_CALLS,
+        }),
+    });
+  } finally {
+    await sql.end();
+  }
+}
+
+if (import.meta.main) await main();
