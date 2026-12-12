@@ -177,3 +177,18 @@ test("claim_timeout pays a prediction whose reveal was withheld", async () => {
     100n * USDC - STAKE + payout,
   );
 });
+
+test("predict + settle at depth 14 fits one transaction", async () => {
+  const big = testSetWithRugs(2, 16_384, 9_830, 14);
+  const bigSet = await publish(env, env.authority, big, CardSetKind.Quick, USDC);
+  const p = await newPlayer(env, 100n * USDC, 100n * USDC, 50n * USDC);
+  const quickDeal = await deal(p, 1, bigSet);
+  const sent = await env.send(
+    [await predictIx(p, quickDeal, 0, 1, bigSet), await settleIx(p, quickDeal, 0, big, bigSet)],
+    env.relayer,
+  );
+  console.log(
+    `CU quick_predict + quick_settle (depth 14, surfnet): ${sent.computeUnits}, ${sent.size} bytes`,
+  );
+  assert.ok(sent.size <= 1232);
+});
