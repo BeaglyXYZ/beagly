@@ -74,9 +74,17 @@ pnpm --filter @beagly/backend test:e2e           # 5 pools end to end in dataset
 | `ohlcv_fetches`, `ohlcv_hourly` | hourly candles per card pool (own series + migration destination) |
 | `trades_24h_features` | trade features over [T0, T0+24h), sampled as 4 × 6h slices of ≤ 300 |
 | `liquidity_fetches`, `liquidity_events` | LP removes between T0 and T0+30d |
-| `cards` | leak-checked T0+24h features, canonical snapshot bytes + sha256, sources |
+| `cards` | leak-checked T0+24h features, canonical snapshot bytes + sha256, sources (full request path + fetch time: **reveal-only**, see below) |
 | `outcomes` | label per rule version with the metrics it came from |
 | `card_sets`, `card_set_leaves` | sets with Merkle root; per leaf: meta, salt, leaf hash, proof |
+
+**Card sources before the reveal (#69).** `cards.sources[].endpoint` is the exact request path, with the
+pool address and `before_timestamp` / `from` / `to`; with `fetched_at` it names the token and dates
+its launch. Serve it only after the reveal. Before the reveal serve `publicSources(sources)`
+(`src/data/sources.ts`): part, endpoint template (`/onchain/networks/solana/pools/{pool}/ohlcv/hour`),
+the window in words relative to launch, and the provider. `assertPublicSource` only accepts fixed
+texts and known path words, so no value from the data can pass. Tested over every card in the
+published sets (`test/integration/public-sources.test.ts`).
 
 ## Live recorder (`src/live/`, issue #15)
 
