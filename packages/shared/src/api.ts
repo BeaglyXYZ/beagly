@@ -221,7 +221,7 @@ export interface CardSetInfo {
 //        reveals the pick once the pick window closes (no second signature from the player).
 //        Room errors: the relay errors plus 403 `wrong_code` | `commitment_mismatch` | `not_royale_set` |
 //        `bad_room_id`; 404 `no_room`; 409 `not_open` | `not_picking`; 429 `too_many_rooms`.
-// Admin (#25), wallets in Config.admins only. Every route but auth needs `Authorization: Bearer <token>`.
+// Admin (#25), Config.authority and wallets in Config.admins only. Every route but auth needs `Authorization: Bearer <token>`.
 // POST /v1/admin/auth/challenge { wallet }          → AdminChallengeResponse (403 `not_admin`)
 // POST /v1/admin/auth/verify { wallet, message, signature (base58) } → AdminSessionResponse
 //        401 `bad_challenge` | `bad_signature`; 403 `not_admin`. Sessions end when the wallet is
@@ -231,6 +231,7 @@ export interface CardSetInfo {
 //        action = schedule_room { entry, startTs, setId? } | set_royale_settings | set_pause { paused } |
 //        update_config | set_card_set_stake { setId, stake } | fund_house { amount }; u64 values as
 //        strings. `tx` is unsigned, fee payer = the admin: the admin's wallet signs and sends it.
+//        update_config and set_card_set_stake: Config.authority only (403 `authority_only`).
 //        400 `bad_params`; 404 `unknown_action`.
 // POST /v1/admin/actions/:id/confirm { signature }  → AdminConfirmResponse
 //        404 `no_prepared`; 409 `already_recorded` | `not_found` (not confirmed yet, retry);
