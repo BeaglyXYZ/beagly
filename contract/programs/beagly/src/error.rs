@@ -64,4 +64,6 @@ pub enum BeaglyError {
     NotPredicted,
     #[msg("Prediction already settled")]
     AlreadySettled,
+    #[msg("Reveal timeout not reached yet")]
+    RevealTimeoutNotReached,
 }

@@ -481,3 +481,33 @@ pub fn quick_settle_handler(
     });
     Ok(())
 }
+
+// ---- quick_claim_timeout ----
+
+/// Permissionless: if no reveal arrived within the timeout, the prediction is paid as right.
+/// Withholding a reveal therefore only ever costs the house.
+pub fn quick_claim_timeout_handler(ctx: Context<QuickResolve>, card_index: u8) -> Result<()> {
+    let a = ctx.accounts;
+    let i = pending_index(&a.quick_deal, card_index)?;
+    let due = a.quick_deal.predicted_at[i]
+        .checked_add(a.config.params.quick_reveal_timeout_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    require!(
+        Clock::get()?.unix_timestamp >= due,
+        BeaglyError::RevealTimeoutNotReached
+    );
+    let credited = resolve(a, i, true, true)?;
+    emit!(QuickSettled {
+        deal: a.quick_deal.key(),
+        player_account: a.player_account.key(),
+        card_index,
+        leaf_index: a.quick_deal.cards[i],
+        outcome: u8::MAX,
+        side: a.quick_deal.sides[i],
+        stake: a.quick_deal.stakes[i],
+        credited,
+        meta_hash: [0u8; 32],
+        timeout: true,
+    });
+    Ok(())
+}

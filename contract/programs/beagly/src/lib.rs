@@ -148,4 +148,9 @@ pub mod beagly {
     ) -> Result<()> {
         quick_settle_handler(ctx, card_index, outcome, meta_hash, salt, proof)
     }
+
+    /// Permissionless: pays a prediction as right when no reveal arrived in time.
+    pub fn quick_claim_timeout(ctx: Context<QuickResolve>, card_index: u8) -> Result<()> {
+        quick_claim_timeout_handler(ctx, card_index)
+    }
 }
