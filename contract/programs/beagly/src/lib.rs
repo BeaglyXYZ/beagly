@@ -116,4 +116,9 @@ pub mod beagly {
     pub fn withdraw_house(ctx: Context<WithdrawHouse>, amount: u64) -> Result<()> {
         withdraw_house_handler(ctx, amount)
     }
+
+    /// Requests a deal of `DEAL_SIZE` Quick cards (owner or session key).
+    pub fn quick_deal(ctx: Context<QuickDealRequest>) -> Result<()> {
+        quick_deal_handler(ctx)
+    }
 }

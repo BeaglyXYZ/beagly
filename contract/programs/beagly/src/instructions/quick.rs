@@ -110,3 +110,70 @@ pub fn withdraw_house_handler(ctx: Context<WithdrawHouse>, amount: u64) -> Resul
     emit!(HouseWithdrawn { amount });
     Ok(())
 }
+
+// ---- quick_deal ----
+
+#[event]
+pub struct QuickDealRequested {
+    pub deal: Pubkey,
+    pub player_account: Pubkey,
+    pub card_set: Pubkey,
+    pub draw_id: u64,
+    pub seed_slot: u64,
+}
+
+#[derive(Accounts)]
+pub struct QuickDealRequest<'info> {
+    /// The owner or its session key.
+    pub signer: Signer<'info>,
+    /// Pays the deal's rent (the relayer).
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [PLAYER_SEED, player_account.owner.as_ref()], bump = player_account.bump)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+    #[account(mut, seeds = [CARD_SET_SEED, card_set.set_id.to_le_bytes().as_ref()], bump = card_set.bump,
+        constraint = card_set.kind == CardSetKind::Quick @ BeaglyError::WrongCardSetKind)]
+    pub card_set: Box<Account<'info, CardSet>>,
+    #[account(init, payer = payer, space = 8 + QuickDeal::INIT_SPACE,
+        seeds = [QUICK_DEAL_SEED, player_account.key().as_ref(), player_account.deal_seq.to_le_bytes().as_ref()], bump)]
+    pub quick_deal: Box<Account<'info, QuickDeal>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Requests a deal. The cards are drawn later by `quick_draw` from the hash of a slot that does
+/// not exist yet, so neither the player nor the relayer can choose them.
+pub fn quick_deal_handler(ctx: Context<QuickDealRequest>) -> Result<()> {
+    ctx.accounts.config.require_not_paused(PAUSE_QUICK)?;
+    let clock = Clock::get()?;
+    let p = &mut ctx.accounts.player_account;
+    p.authorize_prediction(&ctx.accounts.signer.key(), 0, clock.unix_timestamp)?;
+    let set = &mut ctx.accounts.card_set;
+    require!(
+        set.remaining() as usize >= DEAL_SIZE,
+        BeaglyError::CardsExhausted
+    );
+    let d = &mut ctx.accounts.quick_deal;
+    d.player_account = p.key();
+    d.card_set = set.key();
+    d.seq = p.deal_seq;
+    d.draw_id = set.next_draw_id()?;
+    d.seed_slot = clock.slot.checked_add(1).ok_or(BeaglyError::MathOverflow)?;
+    d.status = DealStatus::AwaitingDraw;
+    d.rent_payer = ctx.accounts.payer.key();
+    d.bump = ctx.bumps.quick_deal;
+    p.deal_seq = p.deal_seq.checked_add(1).ok_or(BeaglyError::MathOverflow)?;
+    p.open_deals = p
+        .open_deals
+        .checked_add(1)
+        .ok_or(BeaglyError::MathOverflow)?;
+    emit!(QuickDealRequested {
+        deal: d.key(),
+        player_account: d.player_account,
+        card_set: d.card_set,
+        draw_id: d.draw_id,
+        seed_slot: d.seed_slot,
+    });
+    Ok(())
+}
