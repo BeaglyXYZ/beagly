@@ -1,7 +1,7 @@
 // Collection summary: calls per task, and qualifying cards (one per token) by venue and label.
 import type { Sql } from "./db.ts";
 
-export async function stats(sql: Sql, ruleVersion = "R7v1") {
+export async function stats(sql: Sql, ruleVersion = "R6v1") {
   const calls = await sql`
     SELECT task, count(*)::int AS calls, sum(credits)::int AS credits,
       sum((status <> 200)::int)::int AS non_200, round(avg(ms))::int AS avg_ms

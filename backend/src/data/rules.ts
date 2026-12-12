@@ -35,7 +35,7 @@ export const R7_V1: Rule = {
   minDailyVolumeUsd: 100,
 };
 
-/** Live mode / 7-day horizon. */
+/** 7-day horizon: the rule card sets use (DEFAULT_RULE). */
 export const R6_V1: Rule = {
   version: "R6v1",
   code: 2,
@@ -46,6 +46,11 @@ export const R6_V1: Rule = {
 };
 
 export const RULES: readonly Rule[] = [R7_V1, R6_V1];
+
+/** Rule for card sets: 7-day horizon (docs/research/horizon-study.md). R7v1 is still computed. */
+export const DEFAULT_RULE = R6_V1;
+/** Deck balance: 50:50 so no always-one-side strategy wins (horizon-study.md). */
+export const DEFAULT_RUG_SHARE = 0.5;
 
 const H = 3600;
 const D = 24 * H;
