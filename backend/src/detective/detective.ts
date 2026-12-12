@@ -4,7 +4,8 @@
 // - Statistics come only from cards that are already revealed: a label is set AND revealedAt ≤ asOf
 //   AND the card used the same rule version. Unrevealed cards are ignored even if a label is
 //   passed in.
-// - The card in play is never in the statistics, even if the caller passes it in the history.
+// - The card in play is never in the statistics, even if the caller passes it in the history, and
+//   neither is any other card of the same base token when both carry `token`.
 // - The card in play is read only through its six T0+24h values (detectiveVector); its outcome is
 //   not an input to hints(). explainReveal() takes the true label only to pick which hints pointed
 //   toward it, and still computes every number without the card itself.
@@ -22,11 +23,15 @@ import {
 export interface CardInPlay {
   /** Caller's opaque id (e.g. "set:leaf"); used only to keep the card out of the statistics. */
   id: string;
+  /** Base token mint: every history card of the same token is left out too (same answer). */
+  token?: string;
   x: Vector;
 }
 
 export interface HistoryCard {
   id: string;
+  /** Base token mint, to leave out every card of the card in play's token. */
+  token?: string;
   /** Card set the card was played in, for the source line. */
   setId: number | null;
   x: Vector;
@@ -113,13 +118,14 @@ const nId = (n: number) => n.toLocaleString("id-ID");
 
 /** The revealed cards the statistics may use for this card in play. */
 export function revealedPool(
-  card: { id: string },
+  card: { id: string; token?: string },
   history: HistoryCard[],
   o: Options,
 ): HistoryCard[] {
   return history.filter(
     (h) =>
       h.id !== card.id &&
+      !(card.token !== undefined && h.token === card.token) &&
       h.ruleVersion === o.ruleVersion &&
       h.label !== null &&
       h.revealedAt !== null &&
