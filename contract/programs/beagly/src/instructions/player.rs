@@ -66,3 +66,64 @@ pub fn deposit_handler(ctx: Context<Deposit>, amount: u64) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- session ----
+
+#[event]
+pub struct SessionSet {
+    pub owner: Pubkey,
+    pub session_key: Pubkey,
+    pub expiry: i64,
+    pub limit: u64,
+}
+
+#[derive(Accounts)]
+pub struct OwnerOnly<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, seeds = [PLAYER_SEED, owner.key().as_ref()], bump = player_account.bump, has_one = owner)]
+    pub player_account: Box<Account<'info, PlayerAccount>>,
+}
+
+pub fn set_session_handler(
+    ctx: Context<OwnerOnly>,
+    session_key: Pubkey,
+    expiry: i64,
+    limit: u64,
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let p = &mut ctx.accounts.player_account;
+    require!(
+        session_key != Pubkey::default() && session_key != p.owner,
+        BeaglyError::InvalidSession
+    );
+    let max = now
+        .checked_add(MAX_SESSION_SECS)
+        .ok_or(BeaglyError::MathOverflow)?;
+    require!(expiry > now && expiry <= max, BeaglyError::InvalidSession);
+    p.session_key = session_key;
+    p.session_expiry = expiry;
+    p.session_limit = limit;
+    p.session_spent = 0;
+    emit!(SessionSet {
+        owner: p.owner,
+        session_key,
+        expiry,
+        limit,
+    });
+    Ok(())
+}
+
+pub fn revoke_session_handler(ctx: Context<OwnerOnly>) -> Result<()> {
+    let p = &mut ctx.accounts.player_account;
+    p.session_key = Pubkey::default();
+    p.session_expiry = 0;
+    p.session_limit = 0;
+    p.session_spent = 0;
+    emit!(SessionSet {
+        owner: p.owner,
+        session_key: Pubkey::default(),
+        expiry: 0,
+        limit: 0,
+    });
+    Ok(())
+}

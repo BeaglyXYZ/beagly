@@ -44,4 +44,6 @@ pub enum BeaglyError {
     SessionLimitExceeded,
     #[msg("Amount must be greater than zero")]
     ZeroAmount,
+    #[msg("Invalid session parameters")]
+    InvalidSession,
 }

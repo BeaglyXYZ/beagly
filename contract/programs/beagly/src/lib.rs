@@ -80,4 +80,18 @@ pub mod beagly {
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         deposit_handler(ctx, amount)
     }
+
+    /// Registers a browser session key that may only place predictions.
+    pub fn set_session(
+        ctx: Context<OwnerOnly>,
+        session_key: Pubkey,
+        expiry: i64,
+        limit: u64,
+    ) -> Result<()> {
+        set_session_handler(ctx, session_key, expiry, limit)
+    }
+
+    pub fn revoke_session(ctx: Context<OwnerOnly>) -> Result<()> {
+        revoke_session_handler(ctx)
+    }
 }
