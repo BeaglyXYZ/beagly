@@ -12,6 +12,7 @@ import { env } from "./env.ts";
 import { createFaucet, faucetApi } from "./faucet/index.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
+import { createSweeper, sweeperApi } from "./relay/sweeper.ts";
 
 const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
@@ -50,24 +51,28 @@ if (env.DATABASE_URL && dataset)
 if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
   if ((env.BEAGLY_PROGRAM_ID ?? BEAGLY_PROGRAM_ADDRESS) !== BEAGLY_PROGRAM_ADDRESS)
     throw new Error("the relayer only serves the program in @beagly/client");
-  app.route(
-    "/",
-    relayApi(
-      createRelayer({
-        rpc: createRetryingRpc(env.SOLANA_RPC_URL),
-        relayer: await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY),
-        dataset,
-        game: openDb(env.DATABASE_URL, env.GAME_SCHEMA),
-        limits: {
-          perMinute: env.RELAY_PER_MINUTE,
-          perIpPerMinute: env.RELAY_PER_IP_PER_MINUTE,
-          maxOpenDeals: env.RELAY_MAX_OPEN_DEALS,
-          maxSkippedPerHour: env.RELAY_MAX_SKIPPED_PER_HOUR,
-          minRelayerLamports: BigInt(Math.round(env.RELAYER_MIN_SOL * 1e9)),
-        },
-      }),
-    ),
-  );
+  const rpc = createRetryingRpc(env.SOLANA_RPC_URL);
+  const relayer = createRelayer({
+    rpc,
+    relayer: await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY),
+    dataset,
+    game: openDb(env.DATABASE_URL, env.GAME_SCHEMA),
+    limits: {
+      perMinute: env.RELAY_PER_MINUTE,
+      perIpPerMinute: env.RELAY_PER_IP_PER_MINUTE,
+      maxOpenDeals: env.RELAY_MAX_OPEN_DEALS,
+      maxSkippedPerHour: env.RELAY_MAX_SKIPPED_PER_HOUR,
+      minRelayerLamports: BigInt(Math.round(env.RELAYER_MIN_SOL * 1e9)),
+    },
+  });
+  app.route("/", relayApi(relayer));
+  // Settles every Quick prediction on chain, relayed or not, before quick_claim_timeout can pay
+  // it. In this process so it shares the relayer's per-card locks (no double settle fees).
+  if (env.SWEEPER) {
+    const sweeper = createSweeper({ rpc, relayer, intervalMs: env.SWEEPER_INTERVAL_MS });
+    app.route("/", sweeperApi(sweeper, env.SWEEPER_INTERVAL_MS));
+    sweeper.start();
+  }
 }
 
 if (env.DATABASE_URL && env.FAUCET_SECRET_KEY)
