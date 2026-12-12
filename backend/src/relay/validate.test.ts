@@ -219,3 +219,9 @@ test("matches the canonical quick_predict and refuses any change to its accounts
   });
   assert.equal(matchInstructions(dl.instructions, [exp3], longer.relayer, dl.signers), false);
 });
+
+test("rejects a compute unit price without a compute unit limit", async () => {
+  await rejects(decode(await build({ cuPrice: 1n })), "compute_limit");
+  const ok = await decode(await build({ cuPrice: 0n }));
+  assert.equal(ok.instructions.length, 1);
+});

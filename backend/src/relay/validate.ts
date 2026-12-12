@@ -100,6 +100,9 @@ export async function decodeRelayTx(
   const limit = getTransactionMessageComputeUnitLimit(message);
   if (limit !== undefined && limit > limits.maxComputeUnits)
     throw new RelayError(403, "compute_limit", "The compute unit limit is too high.");
+  const price = message.version === 1 ? undefined : getTransactionMessageComputeUnitPrice(message);
+  if (price !== undefined && price > 0n && limit === undefined)
+    throw new RelayError(403, "compute_limit", "Set a compute unit limit with a priority fee.");
   const priority =
     message.version === 1
       ? (getTransactionMessagePriorityFeeLamports(message) ?? 0n)
