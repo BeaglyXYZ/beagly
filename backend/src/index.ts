@@ -10,12 +10,23 @@ import { cg } from "./coingecko/client.ts";
 import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
 import { createFaucet, faucetApi } from "./faucet/index.ts";
+import { bodyLimitJson } from "./http.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
 import { createSweeper, sweeperApi } from "./relay/sweeper.ts";
 
+if (env.DATABASE_URL && env.DAILY_SET_ID === undefined) {
+  console.error("DAILY_SET_ID is required when DATABASE_URL is set (the Daily Challenge set id)");
+  process.exit(1);
+}
+if (env.DAILY_SET_ID !== undefined && env.DAILY_SET_ID === env.PRACTICE_SET_ID) {
+  console.error("DAILY_SET_ID must differ from PRACTICE_SET_ID");
+  process.exit(1);
+}
+
 const app = new Hono();
 app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
+app.use("/v1/*", bodyLimitJson);
 
 const dataset = env.DATABASE_URL
   ? openDb(env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: true })
@@ -45,6 +56,8 @@ if (env.DATABASE_URL && dataset)
       chain: rpcChainReader(env.SOLANA_RPC_URL, env.BEAGLY_PROGRAM_ID),
       programId: env.BEAGLY_PROGRAM_ID ?? BEAGLY_PROGRAM_ADDRESS,
       practiceSetId: env.PRACTICE_SET_ID,
+      dailySetId: env.DAILY_SET_ID as number,
+      chainReadsPerIpPerMinute: env.CHAIN_READS_PER_IP_PER_MINUTE,
     }),
   );
 

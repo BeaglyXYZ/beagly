@@ -28,6 +28,7 @@ export interface StoreOptions {
   game: Sql;
   programId: string;
   practiceSetId: number;
+  dailySetId: number;
   now?: () => number;
 }
 
@@ -46,10 +47,9 @@ export function createStore(o: StoreOptions) {
       SELECT set_id, kind, rule_version, merkle_root, leaf_count, published_tx,
         extract(epoch FROM created_at)::bigint AS created
       FROM card_sets WHERE published_tx IS NOT NULL ORDER BY set_id`;
-    const daily = rows.filter((r) => r.kind === "practice").at(-1);
     const out = new Map<number, SetRow>();
     for (const r of rows) {
-      if (r === daily) continue;
+      if (Number(r.set_id) === o.dailySetId) continue;
       out.set(Number(r.set_id), {
         setId: Number(r.set_id),
         kind: r.kind as SetRow["kind"],

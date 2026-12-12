@@ -125,7 +125,8 @@ dataset and game schemas; devnet reads through `rpcChainReader`). Types: `packag
 | `GET /v1/rooms/:room/round` | `Room` on a Royale set; the card only while `Picking` (phase `picking`, then `revealing` after `pickDeadline`) |
 | `GET /v1/cards/:setId/:leaf/hints` | Practice: any leaf. Quick: `?deal=` holding the leaf unpredicted. Royale: `?room=` playing the leaf |
 
-- **Sets served**: published sets only, never the Daily Challenge set (the newest published Practice set, the one `dbDailySource` plays). Every route answers 404 for it.
+- **Sets served**: published sets only, never the Daily Challenge set (`DAILY_SET_ID`, the one `dbDailySource` plays; the server refuses to start without it when `DATABASE_URL` is set, or when it equals `PRACTICE_SET_ID`). Every route answers 404 for it.
+- **Limits**: `CHAIN_READS_PER_IP_PER_MINUTE` (default 300) on the routes that read devnet (`quick/deal`, `rooms/round`, hints with `?deal=` / `?room=`), 429 `rate_limited`. A `QuickDeal` / `Room` is decoded only when the account is owned by the program, carries the account discriminator and has the full size; anything else is 404. Every `/v1` body is capped at 16 KB (`src/http.ts`), 413 `payload_too_large`.
 - **Before the reveal** a card is `cards.features` (leak-checked at build), `publicSources(cards.sources)`, and an alias `Token #NNNN` from `sha256(set|leaf)`. Each card is checked again before it is cached: the pool, mint, pool name, symbol or T0 in its JSON throws.
 - **The reveal** adds identity and links (rule 4), the chart from the launch hour to T0+7d (`chartToAnswer`) and T0+7d to T0+30d (`chartAfter`), indexed to the outcome's `p0` = 100 (live cards: `live_outcomes.series`), the rule inputs, the exact sources, the Detective clues, and the leaf + proof + root + `CardSet` PDA + publish tx.
 - **Caches**: sets 60 s; card and reveal bodies per leaf for the process life (the data is frozen once a set is built); Detective history: the Practice set once, `revealed_leaves` every 30 s; room reads 1 s.
@@ -391,7 +392,7 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
   `noDailySource` ("no challenge today"). `rpcCardSetReader` checks root, leaf count and kind
   against the `CardSet` PDA. The challenge opens the UTC day after the set's devnet publish time
   (set 1: 13 Dec 2026). Test: `test/integration/daily-source.test.ts` (real dataset + devnet).
-  Set `PUBLIC_API_URL` to the public https origin when deployed.
+  Set `PUBLIC_API_URL` to the public https origin when deployed; with `NODE_ENV=production` the server refuses to start without it.
 - **Share links**: Blink URL `solana-action:https://<api>/api/actions/daily`; interstitial
   `https://dial.to/?action=solana-action:<url-encoded>` (the `action` param from the spec helpers; devnet is declared by `X-Blockchain-Ids`). For the app domain to unfurl,
   `frontend/app` serves `/daily` with `og:image` = `<api>/api/actions/daily/image.png?layout=wide`
