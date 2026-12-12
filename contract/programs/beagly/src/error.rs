@@ -104,4 +104,6 @@ pub enum BeaglyError {
     CannotCancel,
     #[msg("Already claimed")]
     AlreadyClaimed,
+    #[msg("Room has not ended or not every player has claimed")]
+    RoomNotClosable,
 }

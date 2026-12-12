@@ -686,3 +686,26 @@ pub fn royale_claim_handler(ctx: Context<RoyaleClaim>) -> Result<()> {
     });
     Ok(())
 }
+
+// ---- close_room ----
+
+#[derive(Accounts)]
+pub struct CloseRoom<'info> {
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump,
+        has_one = rent_payer, close = rent_payer)]
+    pub room: Box<Account<'info, Room>>,
+    /// CHECK: receives the room's rent; must match `room.rent_payer`.
+    #[account(mut)]
+    pub rent_payer: UncheckedAccount<'info>,
+}
+
+/// Permissionless once the room ended and every player claimed.
+pub fn close_room_handler(ctx: Context<CloseRoom>) -> Result<()> {
+    let room = &ctx.accounts.room;
+    require!(
+        matches!(room.status, RoomStatus::Finished | RoomStatus::Cancelled)
+            && room.claimed == room.all_players(),
+        BeaglyError::RoomNotClosable
+    );
+    Ok(())
+}

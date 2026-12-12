@@ -239,4 +239,8 @@ pub mod beagly {
     pub fn royale_claim(ctx: Context<RoyaleClaim>) -> Result<()> {
         royale_claim_handler(ctx)
     }
+
+    pub fn close_room(ctx: Context<CloseRoom>) -> Result<()> {
+        close_room_handler(ctx)
+    }
 }
