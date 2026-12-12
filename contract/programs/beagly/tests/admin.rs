@@ -55,6 +55,34 @@ fn init_config_rejects_non_upgrade_authority() {
     assert_beagly_err(env.send(&[i], &mallory, &[]), BeaglyError::Unauthorized);
 }
 
+/// The upgrade authority gates `init_config` only. Afterwards the config authority and the
+/// upgrade authority are separate roles: moving the upgrade authority (e.g. to a multisig)
+/// changes nothing in `Config`, and the new upgrade authority gets no admin rights from it.
+#[test]
+fn config_authority_is_independent_of_the_upgrade_authority() {
+    let mut env = Env::new();
+    let multisig = env.new_wallet();
+    let pd = program_data_pda();
+    let mut acc = env.svm.get_account(&pd).unwrap();
+    acc.data[13..45].copy_from_slice(multisig.pubkey().as_ref());
+    env.svm.set_account(pd, acc).unwrap();
+
+    assert_eq!(env.config().authority, env.authority.pubkey());
+    let admin = env.new_wallet();
+    let i = env.authority_ix(
+        &multisig.pubkey(),
+        bix::AddAdmin {
+            admin: admin.pubkey(),
+        },
+    );
+    assert_beagly_err(env.send(&[i], &multisig, &[]), BeaglyError::Unauthorized);
+    env.add_admin(&admin.pubkey());
+    assert_eq!(env.config().admin_count, 1);
+    // init_config cannot run again, whoever holds the upgrade authority.
+    let i = env.init_config_ix(&multisig.pubkey(), default_params());
+    assert!(env.send(&[i], &multisig, &[]).is_err());
+}
+
 #[test]
 fn init_config_rejects_bad_params() {
     let mut env = Env::bare();
