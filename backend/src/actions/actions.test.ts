@@ -9,7 +9,7 @@ import {
   getTransactionDecoder,
 } from "@solana/kit";
 import { Hono } from "hono";
-import { usd } from "./card-text.ts";
+import { activeHoursText, cardFacts, usd } from "./card-text.ts";
 import { makeFixture } from "./fixture.ts";
 import { actionsApp } from "./routes.ts";
 import {
@@ -207,6 +207,35 @@ describe("GET /api/actions/daily", () => {
     assert.match(d4, /Trades that sold: unknown/);
     assert.match(d4, /Wallets trading: unknown/);
     void req;
+  });
+
+  test("hours with trades count out of the card window (up to 25 candles), not 24", async () => {
+    const { fx } = setup();
+    const base = fx.cards[0]?.safe.features;
+    assert.ok(base);
+    const hours = (active: number | null) =>
+      cardFacts({ ...base, volume: { ...base.volume, active_hours: active as number } }).find(
+        (f) => f.label === "Hours with trades",
+      )?.value;
+    // A real card showed "25 of 24": T0 at 04:36 gives candles 04:00 … 04:00 next day.
+    assert.equal(hours(25), "25 of 25");
+    assert.equal(hours(21), "21 of 25");
+    assert.equal(hours(null), "unknown");
+    assert.equal(activeHoursText(undefined), "unknown");
+    assert.equal(activeHoursText(Number.NaN), "unknown");
+    for (let n = 0; n <= 25; n++) {
+      const [a, b] = activeHoursText(n).split(" of ").map(Number);
+      assert.ok(a !== undefined && b !== undefined && a <= b, `${n}: numerator ≤ denominator`);
+    }
+    // The served description says the same for every card of the set.
+    for (const c of fx.cards) {
+      const v = cardFacts(c.safe.features).find((f) => f.label === "Hours with trades")?.value;
+      assert.equal(v, `${c.safe.features.volume.active_hours} of 25`);
+    }
+    const res = await setup().req("/api/actions/daily");
+    const d = ((await res.json()) as { description: string }).description;
+    assert.match(d, /Hours with trades: \d+ of 25/);
+    assert.doesNotMatch(d, /of 24/);
   });
 
   test("no published set: a disabled action with a non-fatal error", async () => {
@@ -446,11 +475,15 @@ describe("no answer leaks before the reveal", () => {
       ...Object.values(secret.today).flatMap((v) => [String(v), usd(v)]),
     ];
     for (const body of bodies)
-      for (const b of banned)
+      for (const b of banned) {
+        // PNG bytes are compressed: a short value such as "$0" shows up in them by chance (any
+        // 2-byte string is about once per 64 KiB). The SVG of the same render is scanned in full.
+        if (body.startsWith("\x89PNG") && b.length < 8) continue;
         assert.ok(
           !body.toLowerCase().includes(b.toLowerCase()),
           `pre-reveal response leaks "${b}"`,
         );
+      }
   });
 
   test("pre-reveal responses are the same whatever the answer is", async () => {
@@ -711,6 +744,11 @@ describe("card image", () => {
     assert.ok(svg.includes(ATTRIBUTION.api.text), "CoinGecko API attribution");
     assert.match(svg, /RUG or RUN\?/);
     assert.match(svg, /Volume day 1/);
+    assert.match(svg, /Hours with trades/);
+    assert.match(svg, /\d+ of 25/);
+    assert.doesNotMatch(svg, /of 24|hour 24/);
+    // The x axis ends at the last candle of the chart (hours since the first candle).
+    assert.match(svg, />hour 23</);
   });
 
   test("a closed day's reveal image names the token, escaped", async () => {

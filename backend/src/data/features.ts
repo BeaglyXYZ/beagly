@@ -36,6 +36,12 @@ export interface ChartPoint {
 const round = (x: number, d = 4) => Math.round(x * 10 ** d) / 10 ** d;
 const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
 
+/**
+ * Hourly candles the card window can hold: [floor_hour(T0), T0+24h) spans 25 clock hours, or 24
+ * when T0 falls exactly on the hour. The upper bound of `active_hours`.
+ */
+export const CARD_WINDOW_MAX_CANDLES = 25;
+
 /** Candles of the card window: starting in [floor_hour(T0), T0+24h). */
 export function cardWindow(series: Candle[], t0: number): Candle[] {
   const start = Math.floor(t0 / H) * H;
