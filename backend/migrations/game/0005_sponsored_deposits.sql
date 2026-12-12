@@ -7,7 +7,9 @@ CREATE TABLE sponsored_deposits (
   creates_account boolean        NOT NULL,
   signature       text           NOT NULL UNIQUE,
   status          text           NOT NULL CHECK (status IN ('pending', 'confirmed', 'failed', 'unknown', 'rejected')),
-  created_at      bigint         NOT NULL
+  created_at      bigint         NOT NULL,
+  -- Upper bound of the tx blockhash's last valid block height: after it, a tx not seen never lands.
+  last_valid_block_height bigint NOT NULL
 );
 CREATE UNIQUE INDEX sponsored_deposits_one_creation ON sponsored_deposits (wallet)
   WHERE creates_account AND status IN ('pending', 'confirmed', 'unknown');

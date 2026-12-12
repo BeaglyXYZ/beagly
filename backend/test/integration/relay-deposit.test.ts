@@ -24,6 +24,7 @@ import {
   type Instruction,
   type KeyPairSigner,
   partiallySignTransaction,
+  type Signature,
   signBytes,
   type Transaction,
 } from "@solana/kit";
@@ -47,6 +48,7 @@ import {
 
 const ROUTE = "/v1/relay/deposit";
 const FUNDED = 100n * USDC;
+const TOPUP_CAP = 3;
 
 describe("sponsored deposit on a surfnet running the Beagly program", {
   skip: haveProgram ? false : `no program binary at ${PROGRAM_SO}`,
@@ -61,6 +63,7 @@ describe("sponsored deposit on a surfnet running the Beagly program", {
         depositIpMaxPerDay: 3,
         depositWalletMaxPerDay: 2,
         depositMaxCreationsPerDay: 50,
+        depositMaxTopUpsPerDay: TOPUP_CAP,
       },
     });
   });
@@ -100,6 +103,57 @@ describe("sponsored deposit on a surfnet running the Beagly program", {
 
   const solOf = async (a: Address) =>
     (await r.env.rpc.getBalance(a, { commitment: "confirmed" }).send()).value;
+
+  /** The surfnet RPC with some methods answering like a 429 / hiccup. */
+  const flakyRpc = (methods: string[]) =>
+    new Proxy(r.env.rpc, {
+      get: (t, k) =>
+        methods.includes(String(k))
+          ? () => ({ send: () => Promise.reject(new Error("HTTP error (429): Too Many Requests")) })
+          : Reflect.get(t, k),
+    }) as typeof r.env.rpc;
+
+  /** A deposit relay over this surfnet with its own RPC, cosign and limits. */
+  async function customRelay(o: {
+    rpc?: typeof r.env.rpc;
+    cosign?: (tx: Transaction, label: string) => Promise<Signature>;
+    limits?: Partial<typeof DEFAULT_DEPOSIT_LIMITS>;
+  }) {
+    const [configPda] = await findConfigPda();
+    const c = (await fetchConfig(r.env.rpc, configPda, { commitment: "confirmed" })).data;
+    return createDepositRelay({
+      rpc: o.rpc ?? r.env.rpc,
+      relayer: r.env.relayer,
+      game: r.gs,
+      limits: { ...DEFAULT_DEPOSIT_LIMITS, minRelayerLamports: 0n, ...o.limits },
+      now: () => Math.floor(Date.now() / 1000),
+      log: () => {},
+      decode: (w) =>
+        decodeRelayTx(w, r.env.relayer.address, {
+          programId: BEAGLY_PROGRAM_ADDRESS,
+          maxPriorityLamports: 10_000n,
+          maxComputeUnits: 400_000,
+        }),
+      config: async () => ({ mint: c.mint, poolToken: c.poolToken }),
+      cosign: o.cosign ?? (async () => Promise.reject(new Error("no cosign in this test"))),
+    });
+  }
+
+  const fakeSignature = async () =>
+    getBase58Decoder().decode(
+      await signBytes((await generateKeyPairSigner()).keyPair.privateKey, new Uint8Array([1])),
+    );
+
+  const insertRow = async (signature: string, status: string, lastValid: bigint) => {
+    const w = (await generateKeyPairSigner()).address;
+    await r.gs`
+      INSERT INTO sponsored_deposits (wallet, ip, player_account, amount, creates_account, signature,
+        status, created_at, last_valid_block_height)
+      VALUES (${w}, '203.0.113.250', ${w}, 1, true, ${signature}, ${status},
+        ${Math.floor(Date.now() / 1000)}, ${lastValid.toString()})`;
+  };
+  const statusOf = async (signature: string) =>
+    (await r.gs`SELECT status FROM sponsored_deposits WHERE signature = ${signature}`)[0]?.status;
 
   test("a wallet with 0 SOL deposits and sets its session key; the relayer pays fee and rent", async () => {
     const { owner, ata } = await wallet();
@@ -283,15 +337,13 @@ describe("sponsored deposit on a surfnet running the Beagly program", {
     assert.equal(rows.length, 0);
   });
 
-  test("a tx that passes the checks but fails onchain costs a fee and counts toward every limit", async () => {
+  test("a tx that lands and fails costs a fee and counts toward every limit, even when status reads fail", async () => {
     // Stands in for any change between simulation and landing (an expiring session, a drained
     // token account): the owner's tUSDC leaves the ATA right before the relayer sends, unsimulated.
     const { owner, ata } = await wallet(0n);
     const thief = await generateKeyPairSigner();
     const thiefAta = await r.env.usdcAccount(thief.address, 0n);
     const funder = await r.env.wallet(1);
-    const [configPda] = await findConfigPda();
-    const c = (await fetchConfig(r.env.rpc, configPda, { commitment: "confirmed" })).data;
     const landFailing = async (tx: Transaction) => {
       await r.env.send(
         [
@@ -310,27 +362,18 @@ describe("sponsored deposit on a surfnet running the Beagly program", {
       await r.env.rpc.sendTransaction(wire, { encoding: "base64", skipPreflight: true }).send();
       for (let i = 0; i < 40; i++) {
         const s = (await r.env.rpc.getSignatureStatuses([sig]).send()).value[0];
-        if (s?.err) throw new RelayError(422, "simulation_failed", "The transaction failed.");
+        if (s?.err)
+          throw new RelayError(422, "simulation_failed", "The transaction failed.", "landed");
         if (s && s.confirmationStatus !== "processed") return sig;
         await new Promise((x) => setTimeout(x, 250));
       }
       throw new RelayError(502, "send_failed", "did not land");
     };
-    const relay = createDepositRelay({
-      rpc: r.env.rpc,
-      relayer: r.env.relayer,
-      game: r.gs,
-      limits: { ...DEFAULT_DEPOSIT_LIMITS, depositWalletMaxPerDay: 2, minRelayerLamports: 0n },
-      now: () => Math.floor(Date.now() / 1000),
-      log: () => {},
-      decode: (w) =>
-        decodeRelayTx(w, r.env.relayer.address, {
-          programId: BEAGLY_PROGRAM_ADDRESS,
-          maxPriorityLamports: 10_000n,
-          maxComputeUnits: 400_000,
-        }),
-      config: async () => ({ mint: c.mint, poolToken: c.poolToken }),
+    // The relay's own status reads fail: the landed failure must be counted without them.
+    const relay = await customRelay({
+      rpc: flakyRpc(["getSignatureStatuses"]),
       cosign: landFailing,
+      limits: { depositWalletMaxPerDay: 2 },
     });
     const before = await solOf(r.env.relayer.address);
     const codes: string[] = [];
@@ -359,27 +402,88 @@ describe("sponsored deposit on a surfnet running the Beagly program", {
     assert.equal(before - (await solOf(r.env.relayer.address)), 2n * 10_000n);
   });
 
-  test("unknown and stale pending rows are settled from the chain later", async () => {
+  test("reconcile: a landed tx is confirmed; a tx not seen is rejected only after its last valid block height", async () => {
     const { owner, ata } = await wallet();
     const ok = await send(await depositIxs(owner, ata, USDC));
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
-    await r.gs`UPDATE sponsored_deposits SET status = 'unknown', created_at = created_at - 600 WHERE signature = ${ok.body.signature}`;
+    await r.gs`UPDATE sponsored_deposits SET status = 'unknown' WHERE signature = ${ok.body.signature}`;
     await r.gs`DELETE FROM players WHERE wallet = ${owner.address}`;
-    const ghost = await generateKeyPairSigner();
-    const fakeSig = getBase58Decoder().decode(
-      await signBytes(ghost.keyPair.privateKey, new Uint8Array([1])),
-    );
-    await r.gs`
-      INSERT INTO sponsored_deposits (wallet, ip, player_account, amount, creates_account, signature, status, created_at)
-      VALUES (${ghost.address}, '203.0.113.200', ${ghost.address}, 1, true, ${fakeSig}, 'pending', ${Math.floor(Date.now() / 1000) - 600})`;
+    const expired = await fakeSignature();
+    const live = await fakeSignature();
+    await insertRow(expired, "pending", 0n);
+    await insertRow(live, "unknown", 1n << 60n);
+
+    // RPC errors: nothing moves, nothing becomes rejected.
+    await (await customRelay({ rpc: flakyRpc(["getSignatureStatuses"]) })).reconcile();
+    assert.equal(await statusOf(ok.body.signature), "unknown");
+    assert.equal(await statusOf(expired), "pending");
+    assert.equal(await statusOf(live), "unknown");
+    // Status reads work but the block height does not: the landed tx settles, the others wait.
+    await (await customRelay({ rpc: flakyRpc(["getBlockHeight"]) })).reconcile();
+    assert.equal(await statusOf(ok.body.signature), "confirmed");
+    assert.equal(await statusOf(expired), "pending");
+    assert.equal(await statusOf(live), "unknown");
+    await r.gs`UPDATE sponsored_deposits SET status = 'unknown' WHERE signature = ${ok.body.signature}`;
+    await r.gs`DELETE FROM players WHERE wallet = ${owner.address}`;
+
     await r.relayer.reconcileDeposits();
-    const rows = await r.gs`
-      SELECT signature, status FROM sponsored_deposits WHERE signature IN (${ok.body.signature}, ${fakeSig})`;
-    const by = Object.fromEntries(rows.map((x) => [x.signature, x.status]));
-    assert.equal(by[ok.body.signature], "confirmed");
-    assert.equal(by[fakeSig], "rejected");
+    assert.equal(await statusOf(ok.body.signature), "confirmed");
+    assert.equal(await statusOf(expired), "rejected");
+    assert.equal(await statusOf(live), "unknown");
     const [player] = await r.gs`SELECT player_account FROM players WHERE wallet = ${owner.address}`;
     assert.equal(player?.player_account, ok.body.playerAccount);
+    await r.gs`UPDATE sponsored_deposits SET status = 'rejected' WHERE signature = ${live}`;
+  });
+
+  test("a refusal before sending is rejected at once; a send that times out stays unknown", async () => {
+    const a = await wallet();
+    const unsent = await customRelay({
+      cosign: async () => {
+        throw new RelayError(422, "simulation_failed", "refused", "unsent");
+      },
+    });
+    await assert.rejects(
+      unsent.deposit(await wireOf(r, await depositIxs(a.owner, a.ata, USDC)), "203.0.113.31"),
+    );
+    const [ra] =
+      await r.gs`SELECT status FROM sponsored_deposits WHERE wallet = ${a.owner.address}`;
+    assert.equal(ra?.status, "rejected");
+
+    const b = await wallet();
+    const timeout = await customRelay({
+      rpc: flakyRpc(["getSignatureStatuses"]),
+      cosign: async () => {
+        throw new RelayError(502, "send_failed", "did not land in time");
+      },
+    });
+    await assert.rejects(
+      timeout.deposit(await wireOf(r, await depositIxs(b.owner, b.ata, USDC)), "203.0.113.32"),
+    );
+    const [rb] =
+      await r.gs`SELECT status FROM sponsored_deposits WHERE wallet = ${b.owner.address}`;
+    assert.equal(rb?.status, "unknown");
+    await r.gs`UPDATE sponsored_deposits SET status = 'rejected' WHERE wallet = ${b.owner.address}`;
+  });
+
+  test("sponsored top-ups stop at the global daily cap", async () => {
+    const [n] = await r.gs`
+      SELECT count(*)::int AS n FROM sponsored_deposits
+      WHERE NOT creates_account AND status <> 'rejected'`;
+    const room = TOPUP_CAP - Number(n?.n ?? 0);
+    assert.ok(room >= 1, `top-ups already used: ${n?.n}`);
+    const { owner, ata } = await wallet();
+    const created = await send(await depositIxs(owner, ata, USDC));
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    for (let i = 0; i < room; i++) {
+      const w = await wallet();
+      assert.equal((await send(await depositIxs(w.owner, w.ata, USDC))).status, 200);
+      const up = await send(await depositIxs(w.owner, w.ata, USDC));
+      assert.equal(up.status, 200, JSON.stringify(up.body));
+      assert.equal(up.body.createdAccount, false);
+    }
+    const over = await send(await depositIxs(owner, ata, USDC));
+    assert.equal(over.status, 429, JSON.stringify(over.body));
+    assert.equal(over.body.error.code, "daily_cap");
   });
 
   test("a deposit the program refuses is not counted against the wallet", async () => {

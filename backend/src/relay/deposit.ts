@@ -37,6 +37,7 @@ export interface DepositLimits {
   depositIpMaxPerDay: number;
   depositWalletMaxPerDay: number;
   depositMaxCreationsPerDay: number;
+  depositMaxTopUpsPerDay: number;
   minRelayerLamports: bigint;
 }
 
@@ -44,6 +45,7 @@ export const DEFAULT_DEPOSIT_LIMITS: DepositLimits = {
   depositIpMaxPerDay: 10,
   depositWalletMaxPerDay: 3,
   depositMaxCreationsPerDay: 300,
+  depositMaxTopUpsPerDay: 1000,
   minRelayerLamports: 50_000_000n,
 };
 
@@ -62,8 +64,11 @@ export interface DepositArgs {
 const DAY = 86_400;
 /** A session must outlive the trip to the chain, or the program refuses it after the fee is paid. */
 export const MIN_SESSION_SECS = 60;
-/** After this, a pending / unknown tx cannot land any more (its blockhash has expired). */
-const SETTLE_AFTER_SECS = 180;
+/**
+ * A blockhash is valid for 150 blocks after the block that made it. The client's blockhash is no
+ * newer than the current height, so `height + 150` at reservation is a safe upper bound.
+ */
+const BLOCKHASH_BLOCKS = 150n;
 const FEE_MARGIN = 20_000n;
 
 const unexpected = (message: string) => new RelayError(403, "unexpected_instruction", message);
@@ -156,18 +161,22 @@ export function createDepositRelay(deps: DepositDeps) {
     return rentCache;
   };
 
-  const isTimeout = (e: unknown) => !(e instanceof RelayError) || e.status === 502;
-
-  /** What the chain says about a signature: null when it never landed (or is not seen yet). */
+  /** What the chain says about a signature; null = not seen (yet). Throws on an RPC error. */
   async function onchain(signature: string): Promise<Status | null> {
     const s = (
       await rpc
         .getSignatureStatuses([signature as Signature], { searchTransactionHistory: true })
         .send()
-        .catch(() => null)
-    )?.value[0];
+    ).value[0];
     if (!s) return null;
     return s.err ? "failed" : "confirmed";
+  }
+
+  /** The status after cosign threw: only what is certain, else `unknown` for reconcile. */
+  async function afterError(e: unknown, signature: string): Promise<Status> {
+    if (e instanceof RelayError && e.stage === "landed") return "failed";
+    if (e instanceof RelayError && e.stage === "unsent") return "rejected";
+    return (await onchain(signature).catch(() => null)) ?? "unknown";
   }
 
   async function settle(signature: string, status: Status, wallet: string, playerAccount: string) {
@@ -179,21 +188,32 @@ export function createDepositRelay(deps: DepositDeps) {
   }
 
   /**
-   * Rows left `pending` (process died) or `unknown` (confirm timed out) are settled once their
-   * blockhash can no longer land: `confirmed` writes the players row, `failed` keeps counting,
-   * `rejected` frees the wallet's creation and the rent reserve.
+   * Rows left `pending` (process died) or `unknown` (confirm timed out) are settled from the
+   * chain: a landed tx becomes `confirmed` (and writes the players row) or `failed` (keeps
+   * counting); a tx not seen becomes `rejected` only once the block height has passed its
+   * `last_valid_block_height`, so it can never land. An RPC error leaves the row as it is.
    */
   async function reconcile(): Promise<number> {
     const rows = await game`
-      SELECT signature, wallet, player_account FROM sponsored_deposits
-      WHERE status IN ('pending', 'unknown') AND created_at < ${deps.now() - SETTLE_AFTER_SECS}
-      ORDER BY id LIMIT 50`;
+      SELECT signature, wallet, player_account, last_valid_block_height FROM sponsored_deposits
+      WHERE status IN ('pending', 'unknown') ORDER BY id LIMIT 50`;
+    let settled = 0;
     for (const r of rows) {
-      const status = (await onchain(r.signature)) ?? "rejected";
-      await settle(r.signature, status, r.wallet, r.player_account);
-      deps.log(`relay deposit: reconciled ${r.signature} as ${status}`);
+      try {
+        let status = await onchain(r.signature);
+        if (!status) {
+          const height = await rpc.getBlockHeight({ commitment: "finalized" }).send();
+          if (height <= BigInt(r.last_valid_block_height)) continue;
+          status = (await onchain(r.signature)) ?? "rejected";
+        }
+        await settle(r.signature, status, r.wallet, r.player_account);
+        settled++;
+        deps.log(`relay deposit: reconciled ${r.signature} as ${status}`);
+      } catch (e) {
+        deps.log(`relay deposit: reconcile ${r.signature} skipped: ${(e as Error).message}`);
+      }
     }
-    return rows.length;
+    return settled;
   }
 
   let lastReconcile = 0;
@@ -213,6 +233,8 @@ export function createDepositRelay(deps: DepositDeps) {
     const at = deps.now();
     const rent = creates ? await accountRent() : 0n;
     const { value: lamports } = await rpc.getBalance(relayer, { commitment: "confirmed" }).send();
+    const lastValid =
+      (await rpc.getBlockHeight({ commitment: "confirmed" }).send()) + BLOCKHASH_BLOCKS;
     await game.begin(async (sql) => {
       await sql`SELECT pg_advisory_xact_lock(hashtext('beagly:relay-deposit'))`;
       const [n] = await sql`
@@ -222,6 +244,7 @@ export function createDepositRelay(deps: DepositDeps) {
           count(*) FILTER (WHERE wallet = ${row.wallet} AND created_at > ${at - DAY})::int AS wallet,
           count(*) FILTER (WHERE ip = ${row.ip} AND created_at > ${at - DAY})::int AS ip,
           count(*) FILTER (WHERE creates_account AND created_at > ${at - DAY})::int AS day,
+          count(*) FILTER (WHERE NOT creates_account AND created_at > ${at - DAY})::int AS topups,
           count(*) FILTER (WHERE creates_account AND status IN ('pending', 'unknown'))::int AS open
         FROM sponsored_deposits WHERE status <> 'rejected'`;
       if (creates && Number(n?.created) > 0)
@@ -248,14 +271,21 @@ export function createDepositRelay(deps: DepositDeps) {
           "daily_cap",
           "Today's sponsored player accounts are used up. Try again tomorrow.",
         );
+      if (!creates && Number(n?.topups) >= limits.depositMaxTopUpsPerDay)
+        throw new RelayError(
+          429,
+          "daily_cap",
+          "Today's sponsored deposits are used up. Try again tomorrow.",
+        );
       const open = creates ? BigInt(Number(n?.open) + 1) * rent : 0n;
       if (lamports < open + FEE_MARGIN + limits.minRelayerLamports)
         throw new RelayError(503, "relayer_low_sol", "The game sponsor is out of SOL. Try later.");
       await sql`
         INSERT INTO sponsored_deposits
-          (wallet, ip, player_account, amount, creates_account, signature, status, created_at)
+          (wallet, ip, player_account, amount, creates_account, signature, status, created_at,
+           last_valid_block_height)
         VALUES (${row.wallet}, ${row.ip}, ${row.playerAccount}, ${row.amount.toString()},
-          ${creates}, ${signature}, 'pending', ${at})`;
+          ${creates}, ${signature}, 'pending', ${at}, ${lastValid.toString()})`;
     });
   }
 
@@ -311,7 +341,7 @@ export function createDepositRelay(deps: DepositDeps) {
       await deps.cosign(decoded.transaction, "deposit");
       status = "confirmed";
     } catch (e) {
-      status = (await onchain(signature)) ?? (isTimeout(e) ? "unknown" : "rejected");
+      status = await afterError(e, signature);
       throw e;
     } finally {
       await settle(signature, status, d.owner, playerAccount);

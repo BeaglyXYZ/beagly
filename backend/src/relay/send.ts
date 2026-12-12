@@ -52,7 +52,12 @@ export function createSender(deps: SenderDeps) {
       solCheck = { at: Date.now(), ok: value >= deps.minLamports };
     }
     if (!solCheck.ok)
-      throw new RelayError(503, "relayer_low_sol", "The game sponsor is out of SOL. Try later.");
+      throw new RelayError(
+        503,
+        "relayer_low_sol",
+        "The game sponsor is out of SOL. Try later.",
+        "unsent",
+      );
   }
 
   const wireOf = (tx: Transaction) =>
@@ -74,6 +79,7 @@ export function createSender(deps: SenderDeps) {
         422,
         "simulation_failed",
         `The program refused this transaction: ${programError(sim.value.logs, sim.value.err)}.`,
+        "unsent",
       );
   }
 
@@ -119,7 +125,12 @@ export function createSender(deps: SenderDeps) {
         });
       const s = status?.value[0];
       if (s?.err)
-        throw new RelayError(422, "simulation_failed", `The transaction failed: ${json(s.err)}.`);
+        throw new RelayError(
+          422,
+          "simulation_failed",
+          `The transaction failed: ${json(s.err)}.`,
+          "landed",
+        );
       if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized"))
         return signature;
       if (Date.now() >= deadline && ((await expired(tx, label)) || Date.now() >= hardStop)) {
