@@ -198,4 +198,9 @@ pub mod beagly {
     pub fn start_room(ctx: Context<StartRoom>) -> Result<()> {
         start_room_handler(ctx)
     }
+
+    /// Permissionless: draws the round's card from SlotHashes and opens the pick window.
+    pub fn royale_draw(ctx: Context<RoyaleDraw>) -> Result<()> {
+        royale_draw_handler(ctx)
+    }
 }

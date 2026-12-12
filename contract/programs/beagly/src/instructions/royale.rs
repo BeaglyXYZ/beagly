@@ -7,6 +7,7 @@ use anchor_lang::prelude::*;
 
 use crate::constants::*;
 use crate::error::BeaglyError;
+use crate::hashing;
 use crate::state::*;
 
 // ---- set_royale_settings ----
@@ -322,4 +323,68 @@ pub fn start_room_handler(ctx: Context<StartRoom>) -> Result<()> {
     require!(room.player_count >= 2, BeaglyError::NotEnoughPlayers);
     room.alive = room.all_players();
     queue_draw(room, &mut ctx.accounts.card_set, now)
+}
+
+// ---- royale_draw ----
+
+#[event]
+pub struct RoundCardDrawn {
+    pub room_id: u64,
+    pub round: u8,
+    pub card: u32,
+    pub seed: [u8; 32],
+    pub pick_deadline: i64,
+    pub reveal_deadline: i64,
+}
+
+#[derive(Accounts)]
+pub struct RoyaleDraw<'info> {
+    #[account(mut, seeds = [ROOM_SEED, room.room_id.to_le_bytes().as_ref()], bump = room.bump, has_one = card_set)]
+    pub room: Box<Account<'info, Room>>,
+    #[account(mut)]
+    pub card_set: Box<Account<'info, CardSet>>,
+    /// CHECK: the SlotHashes sysvar, read by address.
+    #[account(address = SLOT_HASHES_ID)]
+    pub slot_hashes: UncheckedAccount<'info>,
+}
+
+/// Permissionless crank: draws this round's card and opens the pick window.
+pub fn royale_draw_handler(ctx: Context<RoyaleDraw>) -> Result<()> {
+    let clock = Clock::get()?;
+    let room = &mut ctx.accounts.room;
+    require!(
+        room.status == RoomStatus::AwaitingDraw,
+        BeaglyError::WrongRoomStatus
+    );
+    require!(clock.slot > room.seed_slot, BeaglyError::SeedSlotNotReached);
+    let slot_hash = find_slot_hash(&ctx.accounts.slot_hashes.try_borrow_data()?, room.seed_slot)?;
+    let set = &mut ctx.accounts.card_set;
+    let seed = hashing::draw_seed(room.draw_id, room.seed_slot, &slot_hash, &set.merkle_root);
+    room.card = set.draw_unused(hashing::draw_rand(&seed, 0))?;
+    room.status = RoomStatus::Picking;
+    room.pick_deadline = clock
+        .unix_timestamp
+        .checked_add(room.pick_time_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    room.reveal_deadline = room
+        .pick_deadline
+        .checked_add(room.reveal_time_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    room.deadline = room
+        .reveal_deadline
+        .checked_add(room.stuck_timeout_secs)
+        .ok_or(BeaglyError::MathOverflow)?;
+    room.commits = [[0u8; 32]; MAX_ROOM_PLAYERS];
+    room.committed = 0;
+    room.revealed = 0;
+    room.picks = 0;
+    emit!(RoundCardDrawn {
+        room_id: room.room_id,
+        round: room.round,
+        card: room.card,
+        seed,
+        pick_deadline: room.pick_deadline,
+        reveal_deadline: room.reveal_deadline,
+    });
+    Ok(())
 }
