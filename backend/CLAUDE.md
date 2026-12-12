@@ -188,7 +188,7 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
   token data for `reveal`, and pass it as `source`. `rpcCardSetReader` already checks root, leaf
   count and kind against the `CardSet` PDA. Set `PUBLIC_API_URL` to the public https origin.
 - **Share links**: Blink URL `solana-action:https://<api>/api/actions/daily`; interstitial
-  `https://dial.to/?action=solana-action:<url-encoded>&cluster=devnet`. For the app domain to unfurl,
+  `https://dial.to/?action=solana-action:<url-encoded>` (the `action` param from the spec helpers; devnet is declared by `X-Blockchain-Ids`). For the app domain to unfurl,
   `frontend/app` serves `/daily` with `og:image` = `<api>/api/actions/daily/image.png?layout=wide`
   and its own `/actions.json` rule `/daily` → `https://<api>/api/actions/daily`.
 - **Not provable locally**: an X unfurl needs a public https deploy and the domain in the Dialect
