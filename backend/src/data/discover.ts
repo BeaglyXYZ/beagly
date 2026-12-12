@@ -200,10 +200,20 @@ export interface DiscoverOptions {
   minAgeDays?: number;
   maxAgeDays?: number;
   windowHours?: number;
+  /** Page to fetch. Page n > 1 is only fetched for windows whose page n−1 was full (20 pools). */
+  page?: number;
+  /** Only windows starting in these launch weeks (ISO Monday dates). */
+  weeks?: string[];
   now?: number;
 }
 
-/** Fetches page 1 of the next `windows` unvisited windows for one DEX. Returns pools kept. */
+const PAGE_SIZE = 20;
+
+/**
+ * Fetches one page of the next `windows` windows for one DEX that do not have it yet. Sparse venues
+ * use wide windows (e.g. 168 h) and further pages; busy ones narrow windows and page 1.
+ * Returns the number of pools kept.
+ */
 export async function discover(ctx: Ctx, o: DiscoverOptions): Promise<number> {
   const now = o.now ?? Date.now();
   const all = orderWindows(
@@ -211,12 +221,24 @@ export async function discover(ctx: Ctx, o: DiscoverOptions): Promise<number> {
     o.seed,
     o.dex,
   );
-  const visited = new Set(
-    (await ctx.sql`SELECT window_start FROM discovery_pages WHERE dex = ${o.dex} AND page = 1`).map(
-      (r) => new Date(r.window_start as string).getTime(),
-    ),
+  const pageNo = o.page ?? 1;
+  const key = (start: unknown, end: unknown) =>
+    `${new Date(start as string).getTime()}-${new Date(end as string).getTime()}`;
+  const rows = await ctx.sql`
+    SELECT window_start, window_end, page, n_pools FROM discovery_pages WHERE dex = ${o.dex}`;
+  const have = new Set(
+    rows.filter((r) => r.page === pageNo).map((r) => key(r.window_start, r.window_end)),
   );
-  const todo = all.filter((w) => !visited.has(w.start)).slice(0, o.windows);
+  const fullPrev = new Set(
+    rows
+      .filter((r) => r.page === pageNo - 1 && r.n_pools >= PAGE_SIZE)
+      .map((r) => key(r.window_start, r.window_end)),
+  );
+  const todo = all
+    .filter((w) => !o.weeks || o.weeks.includes(w.week))
+    .filter((w) => !have.has(key(w.start, w.end)))
+    .filter((w) => pageNo === 1 || fullPrev.has(key(w.start, w.end)))
+    .slice(0, o.windows);
   let kept = 0;
   await Promise.all(
     todo.map(async (w) => {
@@ -231,11 +253,15 @@ export async function discover(ctx: Ctx, o: DiscoverOptions): Promise<number> {
           pool_created_hour_max: rel.hour_max,
           sort: "pool_created_at_desc",
           include: "base_token,quote_token,dex",
-          page: 1,
+          page: pageNo,
         },
       });
       const page = r.ok && r.data ? filterPage(r.data, w, r.fetchedAt) : { all: 0, kept: [] };
-      const pick = samplePools(page.kept, o.perWindow, `${o.seed}|${w.start}`);
+      const pick = samplePools(
+        page.kept,
+        o.perWindow,
+        pageNo === 1 ? `${o.seed}|${w.start}` : `${o.seed}|${w.start}|${pageNo}`,
+      );
       await ctx.sql.begin(async (tx) => {
         for (const p of pick) {
           await tx`
@@ -251,13 +277,13 @@ export async function discover(ctx: Ctx, o: DiscoverOptions): Promise<number> {
         await tx`
           INSERT INTO discovery_pages (dex, window_start, window_end, page, hour_min, hour_max,
             status, n_pools, n_kept, source_endpoint, fetched_at)
-          VALUES (${o.dex}, ${new Date(w.start)}, ${new Date(w.end)}, 1, ${rel.hour_min},
+          VALUES (${o.dex}, ${new Date(w.start)}, ${new Date(w.end)}, ${pageNo}, ${rel.hour_min},
             ${rel.hour_max}, ${r.status}, ${page.all}, ${pick.length}, ${r.path}, ${r.fetchedAt})
           ON CONFLICT DO NOTHING`;
       });
       kept += pick.length;
     }),
   );
-  ctx.log(`discover ${o.dex}: ${todo.length} windows, ${kept} pools kept`);
+  ctx.log(`discover ${o.dex} page ${pageNo}: ${todo.length} windows, ${kept} pools kept`);
   return kept;
 }

@@ -31,7 +31,8 @@ const commands: Record<string, Command> = {
     const applied = await migrate(sql, env.DATASET_SCHEMA);
     console.log(applied.length ? `applied: ${applied.join(", ")}` : "up to date");
   },
-  // --dex pumpswap --windows 10 --per-window 10 --seed beagly-v1
+  // --dex pumpswap --windows 10 --per-window 10 [--window-hours 6] [--page 1]
+  // [--weeks 2026-07-06,2026-07-13] [--seed beagly-v1]
   discover: async ({ flags, ctx }) => {
     const c = await ctx();
     await discover(c, {
@@ -39,6 +40,9 @@ const commands: Record<string, Command> = {
       windows: Number(flags.windows ?? 10),
       perWindow: Number(flags["per-window"] ?? 10),
       seed: flags.seed ?? "beagly-v1",
+      windowHours: Number(flags["window-hours"] ?? 6),
+      page: Number(flags.page ?? 1),
+      ...(flags.weeks ? { weeks: flags.weeks.split(",") } : {}),
     });
   },
   // No API calls: recompute every card and outcome from stored data.
