@@ -41,3 +41,6 @@ coverage/
 # ---------- internal planning (Indonesian), kept out of the public repo ----------
 /brief.md
 /human-api-panduan.md
+
+# Claude Code agent worktrees and local state
+.claude/worktrees/
