@@ -199,8 +199,11 @@ export interface CardSetInfo {
 //        `in_flight` | `deal_not_open` | `last_deal_unplayed`; 422 `simulation_failed` (program error name in message);
 //        429 `rate_limited` | `too_many_deals` | `too_many_skips`; 502 `send_failed` | `settle_failed`; 503
 //        `relayer_low_sol` | `no_proof`.
-// POST /v1/faucet { wallet }                        → { signature; amount; nextClaimAt }
-// GET  /v1/faucet/status?wallet=                   → { nextClaimAt: number | null }
+// POST /v1/faucet { wallet }                        → FaucetResponse  (devnet tUSDC, creates the ATA)
+//        One claim per wallet per cooldown and a few per IP per day; a double click gets the same
+//        signature. Errors: 400 `bad_wallet`; 429 `cooldown` | `ip_limit` | `daily_cap`; 503 `not_devnet` |
+//        `faucet_low_sol` (message links https://faucet.solana.com); 502 `send_failed`.
+// GET  /v1/faucet/status?wallet=                   → FaucetStatusResponse
 // GET  /v1/rooms                                   → { rooms: RoomSummary[] }
 // GET  /v1/rooms/:address/round                    → RoundResponse  (card only while picking / revealing)
 // GET  /v1/leaderboard?mode=practice|quick|royale  → { rows: { wallet: string; score: number }[] }
@@ -284,4 +287,20 @@ export interface RelayPredictResponse {
   correct: boolean;
   /** Credited to the internal balance by the settle, base units (0 when wrong). */
   credited: string;
+}
+
+export interface FaucetRequest {
+  wallet: string;
+}
+
+export interface FaucetResponse {
+  signature: string;
+  /** tUSDC base units minted. */
+  amount: string;
+  nextClaimAt: number;
+}
+
+export interface FaucetStatusResponse {
+  /** Null when the wallet can claim now. */
+  nextClaimAt: number | null;
 }

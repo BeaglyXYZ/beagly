@@ -105,6 +105,7 @@ dataset; the dataset runner never reads the `game/` folder).
 | (picks) | `game.predictions`: one settled Quick / Royale pick per wallet and card, side and outcome (1 = RUG) |
 | (reveals) | `game.revealed_leaves`: answers made public by a confirmed tx; the only gate for a Quick / Royale reveal and the per-leaf `revealedAt` for the Detective |
 | `admin_log` | `game.admin_log`: append-only (a trigger refuses UPDATE / DELETE); `prepared` then `confirmed` / `failed` rows |
+| (faucet) | `game.faucet_claims`: one row per tUSDC faucet claim (wallet, IP, signature, `pending` / `confirmed` / `failed`) |
 | `leaderboard` | `game.leaderboard`: view per mode, wallet and UTC day: picks and correct from `predictions`; PnL in base units from Quick `payout - stake` and, for finished rooms, Royale `room_players.payout - entry` on the day the room finished (cancelled rooms refund, PnL 0) |
 
 Encryption at rest comes from the managed Postgres host (D7); local Postgres is not encrypted. Test:
@@ -169,6 +170,32 @@ signs it with the session key and leaves the relayer signature empty.
   `contract/target/deploy/beagly.so` (skipped without it; on a box without Anchor dump the devnet
   program: ProgramData bytes after offset 45); `pnpm --filter @beagly/backend load:relayer`
   (`RELAY_LOAD_PLAYERS`, default 32): N players request deals and swipe in parallel.
+
+## tUSDC faucet (`src/faucet/`, issue #57)
+
+Devnet tUSDC for new players without leaving the app. Mounted when `DATABASE_URL` and
+`FAUCET_SECRET_KEY` (the tUSDC mint authority `7aNx…`, JSON 64 bytes, read only in `src/env.ts`)
+are set. The faucet key signs `create_associated_token_account_idempotent` + `mint_to` and pays the
+fee and the ATA rent itself.
+
+- `POST /v1/faucet { wallet }` → `{ signature, amount, nextClaimAt }`; `GET /v1/faucet/status?wallet=`
+  → `{ nextClaimAt | null }`. Amount `FAUCET_AMOUNT` (100 tUSDC), cooldown `FAUCET_COOLDOWN_HOURS`
+  (24), `FAUCET_IP_MAX_PER_DAY` (5) claims per IP (last `X-Forwarded-For` hop, the one Caddy adds).
+- Every claim is reserved under one Postgres advisory lock (`beagly:faucet`): the tx is built,
+  signed and simulated first, then inside the locked transaction the wallet cooldown, the per-IP
+  count, the global `FAUCET_MAX_PER_DAY` (300) and the SOL reserve (`FAUCET_MIN_SOL` 0.1 plus one ATA
+  rent per claim still open) are recounted, and only then the `pending` row is inserted and the tx
+  sent. Parallel requests cannot all see count 0. A double click also shares the in-flight claim.
+- Claims live in `game.faucet_claims`: `pending` → `confirmed` | `failed` | `unknown`. `failed` only
+  once the blockhash has expired without the tx (it does not count); `unknown` when confirmation timed
+  out while it might still land (it counts toward every limit).
+- Refused wallets: the faucet key, the mint, the token / Token-2022 / ATA / system / Beagly programs,
+  and any off-curve address (PDAs). `FAUCET_AMOUNT` is capped at 1000 tUSDC.
+- Refuses with 503 `not_devnet` unless the RPC genesis hash is devnet's, and 503 `faucet_low_sol`
+  (message links https://faucet.solana.com) below the reserve. The balance in the admin API is for #25.
+- No SOL drip: the issue's optional item is not built; the error links the Solana faucet.
+- Tests: `test/integration/faucet.test.ts` (Surfpool: fresh ATA, cooldown, double click, IP limit,
+  bad wallet, not devnet, no SOL), `src/faucet/ip.test.ts`, `pnpm --filter @beagly/backend load:faucet`.
 
 ## Live recorder (`src/live/`, issue #15)
 
