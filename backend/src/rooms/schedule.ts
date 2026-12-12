@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { PRIVATE_ROOM_ID_MIN } from "@beagly/client";
 
-export const PRIVATE_ROOM_ID_MIN = 1n << 63n;
+export { PRIVATE_ROOM_ID_MIN };
 
 export const isPrivateRoomId = (id: bigint) => id >= PRIVATE_ROOM_ID_MIN;
 

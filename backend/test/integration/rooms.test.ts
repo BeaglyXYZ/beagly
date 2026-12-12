@@ -299,6 +299,7 @@ describe("Battle Royale rooms on a surfnet running the Beagly program", {
       chain: rpcChainReader(env.surfnet.rpcUrl, undefined, 0),
       programId: (await import("@beagly/client")).BEAGLY_PROGRAM_ADDRESS,
       practiceSetId: 999,
+      dailySetId: 998,
     });
     for (let i = 0; i < 4; i++) ps.push(await newPlayer(env, 20n * USDC, 20n * USDC, 20n * USDC));
   });
