@@ -93,6 +93,63 @@ Store `rule_version` with every outcome (`R7v1` = meta-hash code 1, `R6v1` = cod
 last hourly candle may close up to 59 minutes after T0+24h. Sampling: ≥ $10k volume and ≥ 12 active hours in the
 first 24h. Details: docs/research/dataset-feasibility.md.
 
+## Detective (`src/detective/`, no LLM)
+
+Its own folder, not `src/data/`: it runs at play and reveal time for the card API, not while the
+dataset is built. It reads `src/data/rules.ts` and the card's features, and nothing else.
+
+- `detective.ts` is pure: `hints(card, history, opts)` and `explainReveal(card, label, history, opts)`
+  take rows and return data; no DB, no API, no clock.
+- `features.ts` holds the features and their buckets, versioned as `DETECTIVE_VERSION` (`D1v1`).
+- `load.ts` + `report.ts` are only for the dev CLI.
+
+| Feature (T0+24h) | R6v1 AUC | Buckets `[lo, hi)` |
+| --- | --- | --- |
+| `last6h_volume_share` | 0.304 | < 0.001 · 0.001–0.01 · 0.01–0.1 · ≥ 0.1 |
+| `active_hours` | 0.322 | ≤ 20 · 21–23 · ≥ 24 |
+| `price_change_pct` | 0.342 | < −93 · −93 to −80 · −80 to −10 · −10 to 100 · ≥ 100 |
+| `first6h_volume_share` | 0.648 | < 0.6 · 0.6–0.93 · 0.93–0.99 · ≥ 0.99 |
+| `drawdown_from_high_pct` | 0.357 | < −97 · −97 to −93 · −93 to −80 · −80 to −55 · ≥ −55 |
+| `sell_share` (trade sample) | 0.626 | < 0.42 · 0.42–0.51 · 0.51–0.59 · ≥ 0.59 |
+
+- **Where the buckets come from:** the cut points are the R6v1 quintile boundaries from
+  `docs/research/signal-check.md` (n = 1,013), rounded. They are fixed for every card. Moving one
+  needs a new `DETECTIVE_VERSION`.
+- **Which cards count:** only revealed cards. A card counts if it has a label, `revealedAt ≤ asOf`,
+  the same `rule_version`, and an id different from the card in play.
+  - The card in play is never counted, whatever label it carries.
+  - Cards with an unknown value for a feature are left out of that feature's buckets.
+- **When a hint is shown:**
+  - The card's own value must be known. An unknown value is skipped, never read as 0.
+  - The bucket must hold at least `minN` cards (default 30).
+  - The bucket's RUG rate must differ from the overall rate by at least `minLift` (default 5 points).
+  - Up to 3 hints, strongest lean first; ties follow the AUC order above.
+- **Sources:** every hint carries `source`, so the UI can "tap a number". It holds:
+  - the rule version and horizon, and the rule text in EN and ID;
+  - the feature's definition, data and window;
+  - the bucket's bounds;
+  - the ids of the revealed cards in the bucket, and how many came from each card set.
+- **Text:** EN and ID templates, for example "Of 397 earlier cards where the price fell more than 93%
+  in the first day, 75% were RUG by day 7 and 25% were still trading after 7 days."
+  - No advice wording.
+  - RUN is "still trading after 7 days", never "safe". A test bans words like safe, buy, invest
+    and bet.
+- **Reveal:** `explainReveal` names the clues that leaned toward the true label and the ones that
+  leaned away, with the same statistics. It always adds a note on what RUG and RUN mean.
+
+```sh
+pnpm --filter @beagly/backend data:detective --pool <address> [--rule R6v1] [--min-n 30] [--json]
+```
+
+The CLI is a dev aid. It treats every OTHER qualifying card (one per token) as revealed and leaves
+out every pool of the card's own token. It runs on a read-only connection
+(`default_transaction_read_only`) and skips migrations.
+
+Tests:
+- `src/detective/detective.test.ts`: fixtures, no DB.
+- `test/integration/detective.test.ts`: real `dataset` rows on a read-only connection. Skips with
+  the reason when Postgres is not running.
+
 ## Rules
 
 - No current value ever reaches an unrevealed card. Write a test that fails if one does.
