@@ -11,12 +11,16 @@ export function assertSchemaName(schema: string): string {
   return schema;
 }
 
-export function openDb(url: string, schema = "dataset"): Sql {
+/** `readOnly` makes Postgres refuse every write on the connection (read-only commands, tests). */
+export function openDb(url: string, schema = "dataset", o: { readOnly?: boolean } = {}): Sql {
   assertSchemaName(schema);
   return postgres(url, {
     max: 8,
     onnotice: () => {},
-    connection: { search_path: schema },
+    connection: {
+      search_path: schema,
+      ...(o.readOnly ? { default_transaction_read_only: true } : {}),
+    },
     // Bigint columns (unix seconds) come back as JS numbers; they fit well within 2^53.
     types: {
       bigint: {
