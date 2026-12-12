@@ -20,7 +20,8 @@
     "data:collect": "node --env-file-if-exists=.env src/data/cli.ts collect",
     "data:sets": "node --env-file-if-exists=.env src/data/cli.ts sets",
     "data:signal": "node --env-file-if-exists=.env src/data/cli.ts signal",
-    "data:stats": "node --env-file-if-exists=.env src/data/cli.ts stats"
+    "data:stats": "node --env-file-if-exists=.env src/data/cli.ts stats",
+    "data:horizons": "node --env-file-if-exists=.env src/data/cli.ts horizons"
   },
   "dependencies": {
     "@beagly/client": "workspace:*",
