@@ -198,3 +198,53 @@ test("four players play to a single survivor who takes the pot minus the fee", a
   await env.send([getCloseRoomInstruction({ room: r, rentPayer: admin.address })], env.relayer);
   assert.equal((await fetchMaybeRoom(env.rpc, r)).exists, false);
 });
+
+test("a private room needs the relayer's co-signature to join", async () => {
+  const roomId = 2n;
+  const creator = await newPlayer(env, 50n * USDC, 20n * USDC, 20n * USDC);
+  const friend = await newPlayer(env, 50n * USDC, 20n * USDC, 20n * USDC);
+  const start = (await env.clock()).unixTimestamp + 120n;
+  await env.send(
+    [
+      await getCreatePrivateRoomInstructionAsync({
+        signer: creator.session,
+        payer: env.relayer,
+        playerAccount: creator.account,
+        cardSet,
+        roomId,
+        entry: 10n * USDC,
+        startTs: start,
+      }),
+    ],
+    env.relayer,
+  );
+  const r = await room(roomId);
+  assert.equal((await fetchRoom(env.rpc, r)).data.private, true);
+  // Without the relayer (which checks the room code offchain) the join is refused.
+  const payer = await env.wallet();
+  await expectProgramError(
+    (async () =>
+      env.send(
+        [
+          await getJoinRoomInstructionAsync({
+            signer: friend.session,
+            playerAccount: friend.account,
+            room: r,
+          }),
+        ],
+        payer,
+      ))(),
+    BEAGLY_ERROR__COSIGNER_REQUIRED,
+  );
+  await join(creator, roomId);
+  await join(friend, roomId);
+  await startAndDraw(roomId);
+  await playRound(roomId, [creator, friend], ["wrong", "right"]);
+  await env.send(
+    [getRoyaleClaimInstruction({ room: r, playerAccount: friend.account })],
+    env.relayer,
+  );
+  // Pot 20, fee 2% = 0.4: the friend gets 19.6.
+  assert.equal(await balance(friend), 10n * USDC + 19_600_000n);
+  assert.equal(await balance(creator), 10n * USDC);
+});
