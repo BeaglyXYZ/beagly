@@ -20,7 +20,7 @@ export const SLICES = 4;
  * A slice with fewer than 300 trades is complete; when every slice is complete the features are
  * exact, otherwise they describe a sample spread evenly over the day and counts are lower bounds.
  */
-export async function fetchTrades24h(ctx: Ctx, pool: string, t0: number) {
+export async function fetchTrades24h(ctx: Ctx, pool: string, t0: number, task = "trades") {
   const step = D / SLICES;
   const trades: Trade[] = [];
   const slices: { from: number; to: number; status: number; n: number; complete: boolean }[] = [];
@@ -30,7 +30,7 @@ export async function fetchTrades24h(ctx: Ctx, pool: string, t0: number) {
     const from = t0 + k * step;
     const to = from + step - 1;
     const r: Response<TradesBody> = await ctx.cg.request<TradesBody>({
-      task: "trades",
+      task,
       endpoint: TRADES_RANGE,
       params: { pool },
       query: { from, to, per_page: 300 },
@@ -59,7 +59,7 @@ export async function fetchTrades24h(ctx: Ctx, pool: string, t0: number) {
       ${SLICES}, ${trades.length}, ${complete}, ${features ? ctx.sql.json(features as never) : null},
       ${firstPath}, ${fetchedAt}, ${"slices4x300"}, ${ctx.sql.json(slices as never)})
     ON CONFLICT (pool_address) DO NOTHING`;
-  return { pages: SLICES, trades: trades.length, complete };
+  return { pages: SLICES, trades: trades.length, complete, features, path: firstPath, fetchedAt };
 }
 
 /** Enriches up to `limit` qualifying cards that have no trades row yet. */
