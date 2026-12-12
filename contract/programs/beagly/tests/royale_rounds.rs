@@ -152,3 +152,100 @@ fn royale_cards_are_drawn_once_and_outcomes_stay_hidden_until_settle() {
         "picks reset for the new round"
     );
 }
+
+#[test]
+fn commit_and_reveal_rules() {
+    let (mut env, set, ps) = room_with(3);
+    let relayer = env.relayer.insecure_clone();
+    let r = env.room(1);
+    let truth = set.outcomes[r.card as usize];
+    let salt = pick_salt(1, 0, 0);
+    let c0 = beagly::hashing::picks_hash(r.draw_id, &r.players[0].to_bytes(), truth as u16, &salt);
+    // A stranger key cannot commit for a player.
+    let mallory = env.new_wallet();
+    let i = env.commit_ix(&mallory.pubkey(), &ps[0], 1, c0);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&mallory]),
+        BeaglyError::Unauthorized,
+    );
+    let i = env.commit_ix(&ps[0].session.pubkey(), &ps[0], 1, c0);
+    ok(env.send(&[i.clone()], &relayer, &[&ps[0].session]));
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&ps[0].session]),
+        BeaglyError::AlreadyCommitted,
+    );
+    // Not everyone committed and the window is open: no reveal yet (nobody can copy a pick).
+    assert_beagly_err(
+        env.crank(env.reveal_pick_ix(1, 0, truth, salt)),
+        BeaglyError::RevealNotOpen,
+    );
+    // Card cannot be revealed before the picks.
+    assert_beagly_err(
+        env.crank(env.settle_round_ix(1, 3, &set.reveal(r.card))),
+        BeaglyError::RoundNotReady,
+    );
+    env.set_time(r.pick_deadline);
+    let c1 = beagly::hashing::picks_hash(r.draw_id, &r.players[1].to_bytes(), 0, &salt);
+    let i = env.commit_ix(&ps[1].session.pubkey(), &ps[1], 1, c1);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&ps[1].session]),
+        BeaglyError::PickWindowClosed,
+    );
+    assert_beagly_err(
+        env.crank(env.reveal_pick_ix(1, 0, truth ^ 1, salt)),
+        BeaglyError::PickHashMismatch,
+    );
+    assert_beagly_err(
+        env.crank(env.reveal_pick_ix(1, 1, truth, salt)),
+        BeaglyError::NotCommitted,
+    );
+    ok(env.crank(env.reveal_pick_ix(1, 0, truth, salt)));
+    assert_beagly_err(
+        env.crank(env.reveal_pick_ix(1, 0, truth, salt)),
+        BeaglyError::AlreadyRevealed,
+    );
+    // Wrong card proof is rejected.
+    let mut bad = set.reveal(r.card);
+    bad.outcome ^= 1;
+    assert_beagly_err(
+        env.crank(env.settle_round_ix(1, 3, &bad)),
+        BeaglyError::CommitmentMismatch,
+    );
+    let m = ok(env.crank(env.settle_round_ix(1, 3, &set.reveal(r.card))));
+    assert_eq!(events::<RoundSettled>(&m.logs)[0].right, 0b001);
+    assert_eq!(env.room(1).status, RoomStatus::Finished);
+}
+
+#[test]
+fn eliminated_players_cannot_commit() {
+    let (mut env, set, ps) = room_with(3);
+    env.play_round(1, &set, &refs(&ps), &[Right, Right, Wrong]);
+    let r = env.room(1);
+    assert_eq!(r.alive, 0b011);
+    let relayer = env.relayer.insecure_clone();
+    let i = env.commit_ix(&ps[2].session.pubkey(), &ps[2], 1, [1u8; 32]);
+    assert_beagly_err(
+        env.send(&[i], &relayer, &[&ps[2].session]),
+        BeaglyError::PlayerNotInRoom,
+    );
+}
+
+#[test]
+fn reveal_window_closes() {
+    let (mut env, set, ps) = room_with(2);
+    let relayer = env.relayer.insecure_clone();
+    let r = env.room(1);
+    let salt = pick_salt(1, 0, 0);
+    let c = beagly::hashing::picks_hash(r.draw_id, &r.players[0].to_bytes(), 1, &salt);
+    ok(env.send(
+        &[env.commit_ix(&ps[0].session.pubkey(), &ps[0], 1, c)],
+        &relayer,
+        &[&ps[0].session],
+    ));
+    env.set_time(r.reveal_deadline);
+    assert_beagly_err(
+        env.crank(env.reveal_pick_ix(1, 0, 1, salt)),
+        BeaglyError::RevealNotOpen,
+    );
+    ok(env.crank(env.settle_round_ix(1, 3, &set.reveal(r.card))));
+}
