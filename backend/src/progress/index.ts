@@ -15,7 +15,10 @@ const boardQuery = z.object({
   day: z
     .string()
     .regex(DAY)
-    .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && d >= "2026-01-01")
+    .refine((d) => {
+      const t = new Date(`${d}T00:00:00Z`);
+      return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d >= "2026-01-01";
+    })
     .optional(),
   limit: z.coerce.number().int().min(1).max(100).default(100),
 });

@@ -171,6 +171,11 @@ describe("progress and leaderboard from recorded results", () => {
     assert.equal((await get(`/v1/players/not-a-wallet/progress`)).status, 400);
     assert.equal((await get("/v1/leaderboard?period=week")).status, 400);
     assert.equal((await get("/v1/leaderboard?period=day&day=13-12-2026")).status, 400);
+    for (const day of ["2026-02-31", "2026-04-31", "2026-13-01", "2026-00-10"]) {
+      const r = await get(`/v1/leaderboard?period=day&day=${day}`);
+      assert.equal(r.status, 400, `${day}: ${JSON.stringify(r.body)}`);
+    }
+    assert.equal((await get("/v1/leaderboard?period=day&day=2028-02-29")).status, 200);
     assert.equal((await get("/v1/leaderboard?mode=practice")).status, 400);
     const top1 = await get<LeaderboardResponse>("/v1/leaderboard?period=all&limit=1");
     assert.equal(top1.body.rows.length, 1);

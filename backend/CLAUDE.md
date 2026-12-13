@@ -296,7 +296,7 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   then PnL, then wallet.
 - `GET /v1/leaderboard?period=day|all&mode=all|quick|royale&day=&limit=` (cached 10 s per query);
   `GET /v1/players/:wallet/progress` (cached 5 s; rank from a 10 s cached ranking). 120 requests per
-  IP per minute. Read-only DB connection. Index `0005_progress.sql`.
+  IP per minute. Read-only DB connection. Index `0006_progress.sql`.
 - Tests: `src/progress/streak.test.ts`, `test/integration/progress.test.ts`,
   `pnpm --filter @beagly/backend load:progress`.
 
