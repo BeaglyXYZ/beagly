@@ -71,16 +71,6 @@ export function HowItWorks({ card, reveal }: { card: DisguisedCard; reveal: Reve
 
   return (
     <section ref={trackRef} id="how-it-works" className={styles.track} aria-labelledby="how-title">
-      {/* Scroll stops (ScrollStops): the middle of each step's stretch of the track. */}
-      {STEPS.map((s, i) => (
-        <span
-          key={s.title}
-          data-stop
-          className={styles.stop}
-          style={{ top: `calc((100% - 100svh) * ${(i + 0.5) / STEPS.length})` }}
-          aria-hidden="true"
-        />
-      ))}
       <div className={styles.stage}>
         <div className={styles.text}>
           <p className={styles.eyebrow}>How it works</p>
@@ -119,15 +109,15 @@ export function HowItWorks({ card, reveal }: { card: DisguisedCard; reveal: Reve
 
         <div className={styles.phoneCol}>
           <div className={styles.phone}>
-            {/* Beagly peeks from behind the phone: the full image sits behind it, and a copy clipped
-                to his paw sits in front, so the paw grips the frame. */}
+            {/* Beagly peeks out from behind the phone: the image sits behind it, and a copy clipped
+                to his paw sits in front, so the paw grips the phone's edge. */}
             {/* biome-ignore lint/performance/noImgElement: two stacked copies of one decorative image; next/image adds nothing here */}
             <img
               className={styles.peekBack}
               src="/how/beagly-peek.webp"
               alt=""
-              width={928}
-              height={1152}
+              width={1000}
+              height={1250}
               loading="lazy"
               decoding="async"
             />
@@ -141,8 +131,8 @@ export function HowItWorks({ card, reveal }: { card: DisguisedCard; reveal: Reve
               className={styles.peekPaw}
               src="/how/beagly-peek.webp"
               alt=""
-              width={928}
-              height={1152}
+              width={1000}
+              height={1250}
               loading="lazy"
               decoding="async"
             />

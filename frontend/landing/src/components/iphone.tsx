@@ -1,7 +1,8 @@
 // Phone frame from Magic UI (https://magicui.design/docs/components/iphone),
 // MIT License, Copyright (c) Magic UI. Copied from magicuidesign/magicui, apps/www/registry/magicui/iphone.tsx.
 // Beagly changes: `children` as live screen content, dark palette only (the landing is always dark),
-// the frame ignores pointer events so the screen stays interactive; the unused `src` image prop is removed.
+// the frame ignores pointer events so the screen stays interactive; the unused `src` image prop is removed;
+// the bezel is black glass and the grey ring around the screen is gone, so the screen meets the bezel with no seam.
 import type { HTMLAttributes, ReactNode } from "react";
 
 const PHONE_WIDTH = 433;
@@ -65,11 +66,12 @@ export function Iphone({ videoSrc, className, style, children, ...props }: Iphon
       {children != null && (
         <div
           className="absolute z-0 overflow-hidden"
+          // 1.5px bleed under the bezel: no anti-aliased seam where the screen meets the frame.
           style={{
-            left: `${LEFT_PCT}%`,
-            top: `${TOP_PCT}%`,
-            width: `${WIDTH_PCT}%`,
-            height: `${HEIGHT_PCT}%`,
+            left: `calc(${LEFT_PCT}% - 1.5px)`,
+            top: `calc(${TOP_PCT}% - 1.5px)`,
+            width: `calc(${WIDTH_PCT}% + 3px)`,
+            height: `calc(${HEIGHT_PCT}% + 3px)`,
             borderRadius: `${RADIUS_H}% / ${RADIUS_V}%`,
           }}
         >
@@ -108,7 +110,7 @@ export function Iphone({ videoSrc, className, style, children, ...props }: Iphon
           />
           <path
             d="M6 74C6 35.3401 37.3401 4 76 4H356C394.66 4 426 35.3401 426 74V808C426 846.66 394.66 878 356 878H76C37.3401 878 6 846.66 6 808V74Z"
-            className="fill-[#262626]"
+            className="fill-[#121216]"
           />
         </g>
 
@@ -116,12 +118,6 @@ export function Iphone({ videoSrc, className, style, children, ...props }: Iphon
           opacity="0.5"
           d="M174 5H258V5.5C258 6.60457 257.105 7.5 256 7.5H176C174.895 7.5 174 6.60457 174 5.5V5Z"
           className="fill-[#404040]"
-        />
-
-        <path
-          d={`M${SCREEN_X} 75C${SCREEN_X} 44.2101 46.2101 ${SCREEN_Y} 77 ${SCREEN_Y}H355C385.79 ${SCREEN_Y} 410.75 44.2101 410.75 75V807C410.75 837.79 385.79 862.75 355 862.75H77C46.2101 862.75 ${SCREEN_X} 837.79 ${SCREEN_X} 807V75Z`}
-          className="fill-[#404040] stroke-[#404040] stroke-[0.5]"
-          mask={hasMedia ? "url(#screenPunch)" : undefined}
         />
 
         <path

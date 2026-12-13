@@ -4,11 +4,6 @@
   height: 340svh;
 }
 
-.stop {
-  position: absolute;
-  height: 0;
-}
-
 /* One screen, never more: the navbar band on top, everything else fits below it. */
 .stage {
   --nav: 88px;
@@ -137,16 +132,16 @@
   font-size: 0.9rem;
 }
 
-/* Phone width from the height left on screen: Beagly's head (0.92 of the width) + the phone
-   (2.04) + the attribution line must fit under the navbar. */
+/* Phone width from the height left on screen: the phone (2.04 of the width) + the attribution
+   line must fit under the navbar. */
 .phoneCol {
-  --pw: min(300px, calc((100svh - var(--nav) - 6rem) / 2.96));
+  --pw: min(300px, calc((100svh - var(--nav) - 6rem) / 2.15));
   display: flex;
   flex-direction: column;
   /* Phone + Beagly against the right edge of the content (in line with "Play now"); Beagly sticks
-     out ~0.77 of the phone width to the right of the phone. */
+     out ~0.7 of the phone width to the right of the phone. */
   align-items: flex-end;
-  padding-right: calc(var(--pw) * 0.55);
+  padding-right: calc(var(--pw) * 0.72);
 }
 
 .phone {
@@ -154,17 +149,17 @@
   isolation: isolate;
   container-type: inline-size;
   width: var(--pw);
-  margin-top: calc(var(--pw) * 0.92);
 }
 
-/* Beagly image, sized and placed in units of the phone width (cqw), so it scales with the phone.
-   His paw (centre ~48.7% / 71% of the image) lands on the phone's right edge. */
+/* Beagly image (peek-hp from AI Studio, drawn peeking round a wall), sized and placed in units of
+   the phone width (cqw), so it scales with the phone. The wall's edge (32.6% across the image)
+   sits just inside the phone's right edge, and his feet stand near the phone's bottom. */
 .peekBack,
 .peekPaw {
   position: absolute;
-  left: 27cqw;
-  top: -92cqw;
-  width: 150cqw;
+  left: 51cqw;
+  top: 30cqw;
+  width: 144cqw;
   max-width: none;
   height: auto;
   pointer-events: none;
@@ -173,7 +168,6 @@
 .peekBack {
   z-index: 0;
   filter: drop-shadow(0 30px 40px rgb(0 0 0 / 0.45));
-  mask-image: linear-gradient(to bottom, #000 78%, transparent 98%);
 }
 
 .device {
@@ -182,9 +176,10 @@
   filter: drop-shadow(0 40px 60px rgb(0 0 0 / 0.55));
 }
 
+/* Only the band with his paw, which reaches past the wall's edge onto the phone. */
 .peekPaw {
   z-index: 2;
-  clip-path: ellipse(7.4% 7% at 48.7% 71%);
+  clip-path: inset(25% 0 55% 0);
 }
 
 /* (.phoneCol prefix: outranks the shared Attribution styles, whatever order the CSS loads in.) */
@@ -231,12 +226,18 @@
   }
   .phoneCol {
     grid-row: 3;
-    /* Height left for Beagly's head + the phone + the attribution. */
-    --pw: min(46vw, calc((100svh - 23.5rem) / 2.96));
+    /* Height left for the phone + the attribution; at most 40vw so Beagly, who sticks out ~0.7 of
+       the phone width to its right, stays on screen with the phone centred. */
+    --pw: min(40vw, calc((100svh - 23.5rem) / 2.15));
     justify-content: center;
     align-items: center;
     padding-right: 0;
     min-height: 0;
+  }
+  /* The image's empty right margin must not widen the page: clipped at the screen edge (the
+     full-width track, not the inset stage), past his ear. */
+  .track {
+    overflow-x: clip;
   }
   .phone {
     /* The phone itself in the middle of the screen; Beagly sticks out to its right. */
