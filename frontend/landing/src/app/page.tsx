@@ -1,9 +1,10 @@
 import { Attribution } from "@/components/attribution";
 import { Hero } from "@/components/hero";
 import { HowItWorks } from "@/components/how-it-works";
+import { Modes } from "@/components/modes";
 import { RoomBackdrop } from "@/components/room-backdrop";
-import { ScrollStops } from "@/components/scroll-stops";
 import { SiteNav } from "@/components/site-nav";
+import { SmoothScroll } from "@/components/smooth-scroll";
 import { EXAMPLE_CARD, EXAMPLE_REVEAL } from "@/content/example-reveal";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
@@ -13,14 +14,17 @@ export default function Landing() {
   return (
     <>
       <SiteNav appUrl={appUrl} />
-      <ScrollStops />
+      <SmoothScroll />
       <main>
         {/* Hero and How it works share one background: the room, then its evidence board. */}
         <div className="relative">
           <RoomBackdrop />
           <Hero appUrl={appUrl} />
           <HowItWorks card={EXAMPLE_CARD} reveal={EXAMPLE_REVEAL} />
+          {/* A stretch of bare board between How it works and the Modes sheet. */}
+          <div aria-hidden="true" className="h-[28svh]" />
         </div>
+        <Modes />
       </main>
       <footer className="flex justify-center px-6 py-8">
         <Attribution />

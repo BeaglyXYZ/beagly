@@ -1,0 +1,350 @@
+/* A solid black sheet with big rounded top corners that slides up over How it works. */
+.modes {
+  --ink-2: rgb(255 255 255 / 0.62);
+  position: relative;
+}
+
+/* The peek image: the line where his body is cut sits 86.9% down the image, on the sheet's top edge. */
+.peek {
+  position: absolute;
+  top: 0;
+  /* Centred over the heading. */
+  left: 50%;
+  width: clamp(270px, 34vw, 540px);
+  height: auto;
+  translate: -50% -86.9%;
+  pointer-events: none;
+}
+
+.peekBack {
+  z-index: 0;
+}
+
+/* Only what hangs below the cut line (the paw on the edge) sits in front of the sheet. */
+.peekFront {
+  z-index: 2;
+  clip-path: inset(86.9% 0 0 0);
+}
+
+.sheet {
+  position: relative;
+  z-index: 1;
+  border-radius: clamp(28px, 4.5vw, 72px) clamp(28px, 4.5vw, 72px) 0 0;
+  background: var(--background);
+}
+
+/* One screen, never more: the navbar band, the heading, then three equal cards filling the rest. */
+.inner {
+  --nav: 88px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  /* Like hellonear: a short step from heading to description, a long one (about 2.5x) to the cards. */
+  /* Description to cards: the same distance as the top of the sheet to the heading. */
+  gap: var(--nav);
+  height: 100svh;
+  min-height: 560px;
+  width: min(1200px, 100% - 2 * clamp(16px, 5vw, 120px));
+  margin: 0 auto;
+  padding: var(--nav) 0 clamp(16px, 4svh, 40px);
+  box-sizing: border-box;
+}
+
+.head {
+  max-width: 64rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.eyebrow {
+  margin: 0 0 0.6rem;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.head h2 {
+  margin: 0 0 clamp(0.75rem, 2svh, 1.25rem);
+  font-size: clamp(1.8rem, min(3.4vw, 5.5svh), 3rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.lead {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: clamp(0.9rem, 2svh, 1.05rem);
+  line-height: 1.6;
+  text-wrap: balance;
+}
+
+.list {
+  perspective: 1400px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1rem, 2vw, 1.75rem);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mode {
+  --p: 0;
+  --mx: 0;
+  --my: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 28px;
+  background: #15161b;
+  overflow: hidden;
+  /* Tilt toward the pointer, lifted while hovered. */
+  transform: rotateX(calc(var(--my) * -7deg)) rotateY(calc(var(--mx) * 8deg));
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    translate 0.4s ease,
+    box-shadow 0.4s ease,
+    border-color 0.4s ease;
+}
+
+.mode:hover {
+  translate: 0 -8px;
+  border-color: rgb(255 181 71 / 0.35);
+  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.8);
+  transition:
+    transform 0.12s linear,
+    translate 0.4s ease,
+    box-shadow 0.4s ease,
+    border-color 0.4s ease;
+}
+
+/* The scene takes whatever height the text leaves. */
+.scene {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* Inset inside the card: padding left, right and top, its own rounded corners. */
+  margin: 10px 10px 0;
+  border-radius: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  perspective: 900px;
+}
+
+/* Layer 1: each mode's own room (AI Studio), slowest. */
+.bg {
+  position: absolute;
+  inset: -12%;
+  background: center / cover no-repeat;
+  translate: calc(var(--mx) * -6px) calc(var(--p) * 30px + var(--my) * -6px);
+  transition: translate 0.25s ease-out;
+}
+
+[data-mode="practice"] .bg {
+  background-image: url("/modes/bg-practice.webp");
+  background-position: 50% 70%;
+}
+[data-mode="quick"] .bg {
+  background-image: url("/modes/bg-quick.webp");
+  background-position: 50% 45%;
+}
+[data-mode="royale"] .bg {
+  background-image: url("/modes/bg-royale.webp");
+  background-position: 50% 70%;
+}
+
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(11 12 16 / 0.1), rgb(11 12 16 / 0.1) 60%, rgb(11 12 16 / 0.45));
+  pointer-events: none;
+}
+
+/* Layer 2: Beagly, medium. */
+.beagly {
+  position: absolute;
+  z-index: 1;
+  /* Full body, cap to feet, standing on the bottom of the scene. */
+  left: 50%;
+  bottom: 3%;
+  height: 92%;
+  width: auto;
+  max-width: none;
+  translate: calc(-50% + var(--mx) * -14px) calc(var(--p) * -10px + var(--my) * -8px);
+  transition:
+    translate 0.25s ease-out,
+    opacity 0.35s ease,
+    scale 0.45s cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+
+/* Pose swap: the idle pose fades and settles back, the action pose pops in. */
+.action {
+  opacity: 0;
+  scale: 0.92;
+  transform-origin: 50% 100%;
+}
+
+.mode:hover .idle,
+.mode[data-active] .idle {
+  opacity: 0;
+  scale: 0.96;
+}
+
+.mode:hover .action,
+.mode[data-active] .action {
+  opacity: 1;
+  scale: 1;
+}
+
+/* Same height in all three cards, so the scenes line up. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: clamp(10.5rem, 25svh, 12.5rem);
+  padding: 1rem 1.25rem 1.1rem;
+  box-sizing: border-box;
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.title h3 {
+  margin: 0;
+  font-size: clamp(1.1rem, 2.6svh, 1.35rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.title span {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(255 181 71 / 0.12);
+  color: var(--accent);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.body p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: clamp(0.82rem, 1.9svh, 0.95rem);
+  line-height: 1.45;
+}
+
+.body ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+  color: rgb(255 255 255 / 0.52);
+  font-size: clamp(0.76rem, 1.7svh, 0.85rem);
+}
+
+.body ul li::before {
+  content: "✓";
+  margin-right: 0.5rem;
+  color: var(--accent);
+}
+
+.dots {
+  display: none;
+}
+
+/* Narrow screens: still one screen; the three cards sit side by side and swipe sideways. */
+@media (max-width: 899px) {
+  /* Heading, the carousel, then the dots: a tighter rhythm than desktop. */
+  .inner {
+    --nav: 76px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 1.25rem;
+    width: 100%;
+    min-height: 0;
+    padding-bottom: 20px;
+  }
+  .head {
+    padding-inline: 24px;
+  }
+  .head h2 {
+    margin-bottom: 0.5rem;
+    font-size: clamp(1.45rem, 6.4vw, 1.8rem);
+    text-wrap: balance;
+  }
+  .lead {
+    font-size: 0.9rem;
+  }
+  .dots {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+  .dots button {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.25);
+    cursor: pointer;
+    transition:
+      width 0.3s ease,
+      background 0.3s ease;
+  }
+  .dots button[aria-current="true"] {
+    width: 22px;
+    background: var(--accent);
+  }
+  .list {
+    display: flex;
+    gap: 12px;
+    padding: 0 9vw;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 9vw;
+    scrollbar-width: none;
+  }
+  .list::-webkit-scrollbar {
+    display: none;
+  }
+  .mode {
+    flex: 0 0 82vw;
+    scroll-snap-align: center;
+  }
+  /* One card on screen at a time: let its text take what it needs. */
+  .body {
+    height: auto;
+    min-height: 10rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode,
+  .mode:hover {
+    transform: none;
+    translate: none;
+    transition: none;
+  }
+  .action {
+    transition: none;
+  }
+  .bg,
+  .beagly {
+    translate: none;
+    rotate: none;
+    transition: none;
+  }
+  .beagly {
+    translate: -50% 0;
+  }
+}

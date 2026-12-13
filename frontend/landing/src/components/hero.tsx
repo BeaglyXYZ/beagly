@@ -11,7 +11,10 @@ export function Hero({ appUrl }: { appUrl: string }) {
           <br />
           <span className={styles.accent}>not in your wallet.</span>
         </h1>
-        <p>Beagly is a free swipe game that teaches you to spot rugs, using real Solana tokens.</p>
+        <p>
+          Beagly is a RUG/RUN prediction market on real Solana tokens. Learn to spot rugs for free
+          in Practice.
+        </p>
         <div className={styles.buttons}>
           <a className={styles.primary} href={appUrl}>
             <span>Play Beagly</span>
