@@ -6,7 +6,14 @@ import {
   getQuickDealEncoder,
   type QuickDeal,
 } from "@beagly/client";
-import { type Address, address, type Rpc, type SolanaRpcApi } from "@solana/kit";
+import {
+  type Address,
+  address,
+  type Rpc,
+  SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,
+  SolanaError,
+  type SolanaRpcApi,
+} from "@solana/kit";
 import { createSweeper, pendingCards, sweeperApi } from "./sweeper.ts";
 
 const A = address("11111111111111111111111111111111");
@@ -38,13 +45,24 @@ function deal(o: Partial<QuickDeal>): QuickDeal {
   return getQuickDealDecoder().decode(bytes);
 }
 
-function fakeRpc(deals: { address: Address; data: QuickDeal }[], fail?: Error) {
+const busy = () =>
+  new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
+    headers: new Headers(),
+    message: "Too Many Requests",
+    statusCode: 429,
+  });
+
+function fakeRpc(
+  deals: { address: Address; data: QuickDeal }[],
+  fail?: Error | (() => Error | null),
+) {
   const calls: unknown[] = [];
   const rpc = {
     getProgramAccounts: (...args: unknown[]) => ({
       send: async () => {
         calls.push(args);
-        if (fail) throw fail;
+        const err = typeof fail === "function" ? fail() : fail;
+        if (err) throw err;
         return deals.map((d) => ({
           pubkey: d.address,
           account: {
@@ -131,6 +149,62 @@ test("a failed scan is reported in the status", async () => {
   assert.equal(s.status().lastSweepAt, null);
 });
 
+test("a rate-limited scan backs off exponentially, logs once, and recovers on success", async () => {
+  let limited = true;
+  const { rpc } = fakeRpc([], () => (limited ? busy() : null));
+  const lines: string[] = [];
+  let t = 1_000;
+  const s = createSweeper({
+    rpc,
+    relayer: { settle: async () => null },
+    intervalMs: 5_000,
+    log: (l) => lines.push(l),
+    now: () => t,
+  });
+  assert.equal(s.nextDelayMs(), 5_000);
+  const delays: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(s.sweepOnce());
+    delays.push(s.nextDelayMs());
+  }
+  assert.deepEqual(delays, [10_000, 20_000, 30_000, 30_000, 30_000]);
+  assert.equal(lines.filter((l) => /rate limited/.test(l)).length, 1);
+  assert.equal(s.status().consecutiveFailures, 5);
+  limited = false;
+  t = 1_100;
+  await s.sweepOnce();
+  assert.equal(s.nextDelayMs(), 5_000);
+  assert.equal(s.status().consecutiveFailures, 0);
+  assert.equal(s.status().lastSweepAt, 1_100);
+  assert.equal(lines.filter((l) => /recovered/.test(l)).length, 1);
+});
+
+test("a scan error that is not a 429 keeps the normal interval", async () => {
+  const { rpc } = fakeRpc([], new Error("fetch failed"));
+  const s = createSweeper({ rpc, relayer: { settle: async () => null }, log: () => {} });
+  await assert.rejects(s.sweepOnce());
+  assert.equal(s.nextDelayMs(), 5_000);
+  assert.equal(s.status().consecutiveFailures, 1);
+});
+
+test("the status reports the age of the last good scan", async () => {
+  let t = 1_000;
+  let fail = false;
+  const { rpc } = fakeRpc([], () => (fail ? busy() : null));
+  const s = createSweeper({
+    rpc,
+    relayer: { settle: async () => null },
+    log: () => {},
+    now: () => t,
+  });
+  assert.equal(s.status().lastGoodScanAgeSecs, null);
+  await s.sweepOnce();
+  fail = true;
+  t = 1_042;
+  await assert.rejects(s.sweepOnce());
+  assert.equal(s.status().lastGoodScanAgeSecs, 42);
+});
+
 test("GET /v1/health/sweeper is 200 after a fresh scan and 503 when it goes stale", async () => {
   const status = {
     running: true,
@@ -140,6 +214,8 @@ test("GET /v1/health/sweeper is 200 after a fresh scan and 503 when it goes stal
     oldestPendingSecs: 7,
     settledTotal: 3,
     failedTotal: 0,
+    consecutiveFailures: 0,
+    lastGoodScanAgeSecs: 30,
   };
   const fresh = await sweeperApi({ status: () => status }, 5000, () => 1_030_000).request(
     "/v1/health/sweeper",
@@ -150,4 +226,27 @@ test("GET /v1/health/sweeper is 200 after a fresh scan and 503 when it goes stal
     "/v1/health/sweeper",
   );
   assert.equal(stale.status, 503);
+});
+
+test("GET /v1/health/sweeper is 503 past 60 s at 5 s scans, and allows two intervals at 60 s scans", async () => {
+  const status = {
+    running: true,
+    lastSweepAt: 1_000,
+    lastError: "scan: Too Many Requests",
+    outstanding: 0,
+    oldestPendingSecs: 0,
+    settledTotal: 0,
+    failedTotal: 0,
+    consecutiveFailures: 7,
+    lastGoodScanAgeSecs: 61,
+  };
+  const res = await sweeperApi({ status: () => status }, 5_000, () => 1_061_000).request(
+    "/v1/health/sweeper",
+  );
+  assert.equal(res.status, 503);
+  assert.equal(((await res.json()) as { consecutiveFailures: number }).consecutiveFailures, 7);
+  const slow = await sweeperApi({ status: () => status }, 60_000, () => 1_100_000).request(
+    "/v1/health/sweeper",
+  );
+  assert.equal(slow.status, 200);
 });
