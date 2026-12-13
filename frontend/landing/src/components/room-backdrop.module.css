@@ -1,0 +1,128 @@
+/* Pinned for the whole scene; the negative margin lets the sections scroll over it. */
+.backdrop {
+  /* Left edge of the navbar content (same as the hero copy). */
+  --copy-left: max(clamp(16px, 5vw, 120px), calc((100vw - 1200px) / 2));
+  position: sticky;
+  top: 0;
+  z-index: 0;
+  height: 100svh;
+  margin-bottom: -100svh;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The camera: oversized so the cursor parallax never shows an edge, and scaled toward the board. */
+.room {
+  position: absolute;
+  inset: -3% -3% 0;
+  container-type: size;
+  /* Ease in: slow at first, faster into the board. */
+  scale: calc(1 + var(--zs, 2) * var(--zp, 0) * var(--zp, 0));
+  transform: translate3d(0, calc(var(--zq, 0) * -7%), 0);
+  will-change: transform;
+}
+
+/* The room photo laid out like background-size: cover, positioned 0% 25% (50% 25% on phones),
+   as a real box so the board layer can sit exactly on top of it. */
+.photo {
+  --pw: max(100cqw, 100cqh * 5440 / 3060);
+  --ph: calc(var(--pw) * 3060 / 5440);
+  --px: 0;
+  position: absolute;
+  left: calc((100cqw - var(--pw)) * var(--px));
+  top: calc((100cqh - var(--ph)) * 0.25);
+  width: var(--pw);
+  height: var(--ph);
+  background:
+    #0d0e12
+    image-set(
+      url("/hero/room-2560.avif") type("image/avif"),
+      url("/hero/room-2560.webp") type("image/webp")
+    )
+    center / 100% 100% no-repeat;
+}
+
+/* The evidence board in full detail (source crop 1568,686 2315x1697), for the close-up. */
+.board {
+  position: absolute;
+  left: calc(1568 / 5440 * 100%);
+  top: calc(686 / 3060 * 100%);
+  width: calc(2315 / 5440 * 100%);
+  height: calc(1697 / 3060 * 100%);
+  background: center / 100% 100% no-repeat;
+}
+
+.backdrop[data-hd="true"] .board {
+  background-image: image-set(
+    url("/hero/board-2400.avif") type("image/avif"),
+    url("/hero/board-2400.webp") type("image/webp")
+  );
+}
+
+.backdrop[data-still="true"] .room {
+  scale: 1;
+  transform: none;
+  filter: none;
+}
+
+/* The hero's scrim (keeps its copy readable) and vignette; fades out as the hero scrolls away. */
+.vignette {
+  position: absolute;
+  inset: 0;
+  opacity: calc(1 - var(--zp, 0));
+  background:
+    linear-gradient(
+      90deg,
+      rgb(8 9 13 / 0.82) 0,
+      rgb(8 9 13 / 0.68) calc(var(--copy-left) + 24rem),
+      rgb(8 9 13 / 0.25) calc(var(--copy-left) + 38rem),
+      transparent calc(var(--copy-left) + 48rem)
+    ),
+    radial-gradient(ellipse 80% 75% at 45% 40%, transparent 55%, rgb(0 0 0 / 0.55));
+}
+
+/* Dims the board behind How it works: darker on the left, where the text is. */
+.shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgb(11 12 16 / 0.72) 0,
+    rgb(11 12 16 / 0.55) 45%,
+    rgb(11 12 16 / 0.25) 70%,
+    rgb(11 12 16 / 0.35)
+  );
+  opacity: calc(var(--zp, 0) * var(--zp, 0));
+}
+
+@media (max-width: 899px) {
+  /* Text is centred over the board on narrow screens: dim the top (heading) and bottom (panel). */
+  .shade {
+    background: linear-gradient(
+      rgb(11 12 16 / 0.85) 0,
+      rgb(11 12 16 / 0.5) 22%,
+      rgb(11 12 16 / 0.4) 60%,
+      rgb(11 12 16 / 0.8)
+    );
+  }
+}
+
+@media (max-width: 760px) {
+  .photo {
+    /* The board in the middle of a narrow screen (posXPhone in room-backdrop.tsx). */
+    --px: 0.5;
+    background-image: image-set(
+      url("/hero/room-1600.avif") type("image/avif"),
+      url("/hero/room-1600.webp") type("image/webp")
+    );
+  }
+  .backdrop[data-hd="true"] .board {
+    background-image: image-set(
+      url("/hero/board-1400.avif") type("image/avif"),
+      url("/hero/board-1400.webp") type("image/webp")
+    );
+  }
+  .vignette {
+    background: linear-gradient(rgb(8 9 13 / 0.75) 0, rgb(8 9 13 / 0.5) 45%, transparent 60%);
+  }
+}

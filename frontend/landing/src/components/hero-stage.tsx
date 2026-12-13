@@ -5,7 +5,7 @@ import type { BeaglyScene } from "@/lib/beagly-scene";
 import styles from "./hero.module.css";
 
 // Cursor parallax depth per layer, in px at the screen edge (far layers move little, near ones more).
-const PARALLAX = { room: 8, beagly: 28, copy: 5 };
+const PARALLAX = { beagly: 28, copy: 5 };
 const PARALLAX_MIN_WIDTH = 1024;
 // Phones get a still render of Beagly instead of the 3D scene (no three.js, no 1.4 MB model).
 const PHONE = "(max-width: 759px)";
@@ -13,12 +13,12 @@ const PHONE = "(max-width: 759px)";
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 /**
- * The hero's layered stage: evidence-room photo, the live 3D Beagly, a vignette, and the copy on top.
+ * The hero's layered stage: the live 3D Beagly and the copy on top. The evidence-room
+ * photo behind it is the shared RoomBackdrop (it carries on behind How it works).
  * The 3D scene (three.js + the model) loads only after the page is idle, so it never delays the first paint.
  */
 export function HeroStage({ children }: { children: ReactNode }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const roomRef = useRef<HTMLDivElement>(null);
   const beaglyRef = useRef<HTMLDivElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
   const [beaglyReady, setBeaglyReady] = useState(false);
@@ -86,7 +86,6 @@ export function HeroStage({ children }: { children: ReactNode }) {
       current.x += ((on ? target.x : 0) - current.x) * 0.06;
       current.y += ((on ? target.y : 0) - current.y) * 0.06;
       const shift = (k: number) => `translate3d(${-current.x * k}px, ${-current.y * k * 0.5}px, 0)`;
-      if (roomRef.current) roomRef.current.style.transform = shift(PARALLAX.room);
       if (beaglyRef.current) beaglyRef.current.style.transform = shift(PARALLAX.beagly);
       if (copyRef.current) copyRef.current.style.transform = shift(PARALLAX.copy);
       frame = requestAnimationFrame(tick);
@@ -101,7 +100,6 @@ export function HeroStage({ children }: { children: ReactNode }) {
 
   return (
     <div ref={stageRef} className={styles.stage}>
-      <div ref={roomRef} className={styles.room} />
       <div
         ref={beaglyRef}
         className={styles.beagly}
@@ -115,7 +113,6 @@ export function HeroStage({ children }: { children: ReactNode }) {
           <img src="/hero/beagly-still.webp" alt="" width={900} height={1200} decoding="async" />
         </picture>
       </div>
-      <div className={styles.vignette} />
       <div ref={copyRef} className={styles.copy}>
         {children}
       </div>
