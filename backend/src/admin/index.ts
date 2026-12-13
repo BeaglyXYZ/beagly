@@ -27,6 +27,17 @@ const verifyBody = z.object({
 });
 const prepareBody = z.object({ params: z.unknown() });
 const confirmBody = z.object({ signature: z.string().max(128) });
+const int = (min: number, max: number, dflt: number) =>
+  z.coerce.number().int().min(min).max(max).default(dflt);
+const playersQuery = z.object({ limit: int(1, 200, 50), offset: int(0, 1_000_000, 0) });
+const logQuery = z.object({ limit: int(1, 500, 100) });
+const badQuery = (c: Context) =>
+  c.json(
+    { error: { code: "bad_query", message: "limit and offset must be whole numbers in range." } },
+    400,
+  );
+const bearer = (c: Context) =>
+  /^Bearer ([0-9a-f]{64})$/.exec(c.req.header("authorization") ?? "")?.[1];
 
 type Env = { Variables: { admin: Address } };
 
@@ -44,7 +55,7 @@ export function adminApi(admin: Admin, auth: AdminAuth, o: { perIpPerMinute?: nu
         );
       return next();
     }
-    const token = /^Bearer ([0-9a-f]{64})$/.exec(c.req.header("authorization") ?? "")?.[1];
+    const token = bearer(c);
     const wallet = token ? await auth.session(token).catch(() => null) : null;
     if (!wallet)
       return c.json({ error: { code: "unauthorized", message: "Sign in as an admin." } }, 401);
@@ -57,7 +68,7 @@ export function adminApi(admin: Admin, auth: AdminAuth, o: { perIpPerMinute?: nu
     if (!p.success)
       return c.json({ error: { code: "bad_wallet", message: "Send { wallet }." } }, 400);
     try {
-      return c.json(await auth.challenge(p.data.wallet));
+      return c.json(await auth.challenge(p.data.wallet, clientIp(c)));
     } catch (e) {
       return fail(c, e);
     }
@@ -77,6 +88,13 @@ export function adminApi(admin: Admin, auth: AdminAuth, o: { perIpPerMinute?: nu
     }
   });
 
+  app.post("/v1/admin/auth/logout", async (c) => {
+    const token = bearer(c);
+    if (!token || !(await auth.logout(token)))
+      return c.json({ error: { code: "unauthorized", message: "Sign in as an admin." } }, 401);
+    return c.json({ ok: true });
+  });
+
   const read = (path: string, f: (c: Context<Env>) => Promise<unknown>) =>
     app.get(path, async (c) => {
       try {
@@ -90,16 +108,24 @@ export function adminApi(admin: Admin, auth: AdminAuth, o: { perIpPerMinute?: nu
   read("/v1/admin/overview", () => admin.overview());
   read("/v1/admin/rooms", async () => ({ rooms: await admin.rooms() }));
   read("/v1/admin/sets", async () => ({ sets: await admin.sets() }));
-  read("/v1/admin/players", async (c) => {
-    const limit = Math.min(200, Math.max(1, Number(c.req.query("limit") ?? 50) || 50));
-    const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
-    return admin.players(limit, offset);
+  app.get("/v1/admin/players", async (c) => {
+    const q = playersQuery.safeParse(c.req.query());
+    if (!q.success) return badQuery(c);
+    try {
+      return c.json(await admin.players(q.data.limit, q.data.offset));
+    } catch (e) {
+      return fail(c, e);
+    }
   });
-  read("/v1/admin/log", async (c) => ({
-    entries: await admin.log(
-      Math.min(500, Math.max(1, Number(c.req.query("limit") ?? 100) || 100)),
-    ),
-  }));
+  app.get("/v1/admin/log", async (c) => {
+    const q = logQuery.safeParse(c.req.query());
+    if (!q.success) return badQuery(c);
+    try {
+      return c.json({ entries: await admin.log(q.data.limit) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
 
   app.post("/v1/admin/actions/:action", async (c) => {
     const p = prepareBody.safeParse(await c.req.json().catch(() => null));

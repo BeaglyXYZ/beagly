@@ -404,7 +404,10 @@ export function createAdmin(deps: AdminDeps) {
     if (AUTHORITY_ONLY.has(action) && (await config()).authority !== admin)
       throw new AdminError(403, "authority_only", "Only the Config authority can do this.");
     const { ixs, params } = await build(admin, action as AdminAction, raw);
-    const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+    const {
+      context: { slot },
+      value: blockhash,
+    } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
     const message = pipe(
       createTransactionMessage({ version: 0 }),
       (m) => setTransactionMessageFeePayer(admin, m),
@@ -432,6 +435,7 @@ export function createAdmin(deps: AdminDeps) {
         accounts: (ix.accounts ?? []).map((a) => a.address),
       })),
       messageSha256: sha256(new Uint8Array(compiled.messageBytes)),
+      slot: String(slot),
       simulation: simError ?? "ok",
     };
     const [row] = await game`
@@ -458,6 +462,9 @@ export function createAdmin(deps: AdminDeps) {
       throw new AdminError(409, "already_recorded", `This action is already ${done.status}.`);
     if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature))
       throw new AdminError(400, "bad_signature", "Send the transaction signature.");
+    const [used] = await game`SELECT 1 FROM admin_log WHERE tx = ${signature}`;
+    if (used)
+      throw new AdminError(409, "signature_used", "This transaction already confirmed an action.");
     const tx = await rpc
       .getTransaction(signature as Signature, {
         commitment: "confirmed",
@@ -477,7 +484,14 @@ export function createAdmin(deps: AdminDeps) {
     );
     const params = row.params as {
       instructions: { program: string; data: string; accounts: string[] }[];
+      slot?: string;
     } & Record<string, unknown>;
+    if (!params.slot || BigInt(tx.slot) <= BigInt(params.slot))
+      throw new AdminError(
+        422,
+        "tx_too_old",
+        "This transaction was sent before the action was prepared.",
+      );
     const expected: Instruction[] = params.instructions.map((ix) => ({
       programAddress: address(ix.program),
       data: new Uint8Array(Buffer.from(ix.data, "hex")),
@@ -495,22 +509,32 @@ export function createAdmin(deps: AdminDeps) {
     if (!signedBy || !contains || foreign)
       throw new AdminError(422, "tx_mismatch", "This transaction is not the prepared action.");
     const status = tx.meta?.err ? "failed" : "confirmed";
-    await game.begin(async (sql) => {
-      await sql`
+    await game
+      .begin(async (sql) => {
+        await sql`
         INSERT INTO admin_log (admin_wallet, action, params, status, tx)
         VALUES (${admin}, ${row.action}, ${sql.json({ prepared: String(id), ...(tx.meta?.err ? { error: JSON.stringify(json(tx.meta.err)) } : {}) } as never)}, ${status}, ${signature})`;
-      if (status === "confirmed" && row.action === "schedule_room") {
-        const s = await scheduled(params.room as string);
-        if (s)
-          await sql`
+        if (status === "confirmed" && row.action === "schedule_room") {
+          const s = await scheduled(params.room as string);
+          if (s)
+            await sql`
             INSERT INTO rooms (room_address, room_id, set_id, private, creator, entry, max_players,
               rounds_max, pick_time_secs, starts_at, status, create_tx)
             VALUES (${params.room as string}, ${String(params.roomId)}, ${Number(params.setId)}, false,
               ${admin}, ${s.entry}, ${s.maxPlayers}, ${s.roundsMax}, ${s.pickTimeSecs}, ${s.startTs},
               'open', ${signature})
             ON CONFLICT DO NOTHING`;
-      }
-    });
+        }
+      })
+      .catch((e: { code?: string }) => {
+        if (e.code === "23505")
+          throw new AdminError(
+            409,
+            "already_recorded",
+            "This action or transaction is already recorded.",
+          );
+        throw e;
+      });
     return { id, status, signature };
   }
 

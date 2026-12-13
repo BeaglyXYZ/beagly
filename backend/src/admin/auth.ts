@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   type Address,
   address,
@@ -7,6 +7,7 @@ import {
   type SignatureBytes,
   verifySignature,
 } from "@solana/kit";
+import { createLimiter } from "../relay/limiter.ts";
 
 export class AdminAuthError extends Error {
   readonly status: 400 | 401 | 403 | 429;
@@ -25,7 +26,11 @@ export interface AdminAuthDeps {
   now?: () => number;
   challengeTtlSecs?: number;
   sessionTtlSecs?: number;
+  challengesPerWallet?: number;
+  challengesPerIp?: number;
 }
+
+const tokenKey = (token: string) => createHash("sha256").update(token).digest("hex");
 
 const iso = (s: number) => new Date(s * 1000).toISOString();
 
@@ -56,13 +61,28 @@ export function createAdminAuth(deps: AdminAuthDeps) {
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
   const challengeTtl = deps.challengeTtlSecs ?? 300;
   const sessionTtl = deps.sessionTtlSecs ?? 12 * 3600;
+  const perWallet = deps.challengesPerWallet ?? 5;
   const challenges = new Map<string, { wallet: string; message: string; expiresAt: number }>();
+  const byWallet = new Map<string, string[]>();
   const sessions = new Map<string, { wallet: Address; expiresAt: number }>();
+  const ipLimit = createLimiter({
+    max: deps.challengesPerIp ?? 10,
+    windowMs: challengeTtl * 1000,
+    now: () => now() * 1000,
+  });
 
   const sweep = () => {
     const t = now();
-    for (const [k, v] of challenges) if (v.expiresAt <= t) challenges.delete(k);
     for (const [k, v] of sessions) if (v.expiresAt <= t) sessions.delete(k);
+  };
+
+  const dropChallenge = (nonce: string) => {
+    const c = challenges.get(nonce);
+    challenges.delete(nonce);
+    if (!c) return;
+    const left = (byWallet.get(c.wallet) ?? []).filter((n) => n !== nonce);
+    if (left.length) byWallet.set(c.wallet, left);
+    else byWallet.delete(c.wallet);
   };
 
   const parse = (wallet: string): Address => {
@@ -73,13 +93,15 @@ export function createAdminAuth(deps: AdminAuthDeps) {
     }
   };
 
-  async function challenge(wallet: string) {
+  async function challenge(wallet: string, ip = "") {
     const w = parse(wallet);
+    if (!ipLimit.take(ip))
+      throw new AdminAuthError(429, "rate_limited", "Too many sign-in attempts. Try later.");
     if (!(await deps.isAdmin(w)))
       throw new AdminAuthError(403, "not_admin", "This wallet is not on the admin list.");
-    if (challenges.size > 1_000) sweep();
-    if (challenges.size > 1_000)
-      throw new AdminAuthError(429, "rate_limited", "Too many sign-in attempts. Try later.");
+    const open = (byWallet.get(w) ?? []).filter((n) => (challenges.get(n)?.expiresAt ?? 0) > now());
+    for (const n of byWallet.get(w) ?? []) if (!open.includes(n)) challenges.delete(n);
+    while (open.length >= perWallet) challenges.delete(open.shift() as string);
     const nonce = randomBytes(16).toString("hex");
     const issuedAt = now();
     const expiresAt = issuedAt + challengeTtl;
@@ -92,6 +114,7 @@ export function createAdminAuth(deps: AdminAuthDeps) {
       expiresAt,
     });
     challenges.set(nonce, { wallet: w, message, expiresAt });
+    byWallet.set(w, [...open, nonce]);
     return { message, nonce, expiresAt };
   }
 
@@ -115,27 +138,34 @@ export function createAdminAuth(deps: AdminAuthDeps) {
         new TextEncoder().encode(message),
       ));
     if (!ok) throw new AdminAuthError(401, "bad_signature", "The signature is not valid.");
-    challenges.delete(nonce);
+    dropChallenge(nonce);
     if (!(await deps.isAdmin(w)))
       throw new AdminAuthError(403, "not_admin", "This wallet is not on the admin list.");
     if (sessions.size > 10_000) sweep();
     const token = randomBytes(32).toString("hex");
     const expiresAt = now() + sessionTtl;
-    sessions.set(token, { wallet: w, expiresAt });
+    sessions.set(tokenKey(token), { wallet: w, expiresAt });
     return { token, wallet: w, expiresAt };
   }
 
   async function session(token: string): Promise<Address | null> {
-    const s = sessions.get(token);
+    const key = tokenKey(token);
+    const s = sessions.get(key);
     if (!s) return null;
     if (s.expiresAt <= now()) {
-      sessions.delete(token);
+      sessions.delete(key);
       return null;
     }
     return (await deps.isAdmin(s.wallet)) ? s.wallet : null;
   }
 
-  return { challenge, verify, session };
+  async function logout(token: string) {
+    return sessions.delete(tokenKey(token));
+  }
+
+  const sessionKeys = () => [...sessions.keys()];
+
+  return { challenge, verify, session, logout, sessionKeys };
 }
 
 export type AdminAuth = ReturnType<typeof createAdminAuth>;

@@ -78,3 +78,40 @@ test("an expired challenge or session is refused, and removing the admin ends th
   assert.equal(await auth.session(s.token), null);
   assert.equal(await auth.session("nope"), null);
 });
+
+test("a flood of challenges for other wallets or from other IPs never locks an admin out", async () => {
+  const second = await generateKeyPairSigner();
+  const { admin, admins, auth } = await setup();
+  admins.add(second.address);
+  for (let i = 0; i < 2_000; i++) await auth.challenge(second.address, `10.0.${i >> 8}.${i & 255}`);
+  const c = await auth.challenge(admin.address, "10.9.9.9");
+  const s = await auth.verify(admin.address, c.message, await sign(admin, c.message));
+  assert.equal(await auth.session(s.token), admin.address);
+});
+
+test("one wallet keeps a few open challenges: a new one drops its oldest; one IP is capped", async () => {
+  const { admin, auth } = await setup();
+  const first = await auth.challenge(admin.address, "10.1.0.1");
+  for (let i = 0; i < 5; i++) await auth.challenge(admin.address, `10.1.1.${i}`);
+  await assert.rejects(
+    auth.verify(admin.address, first.message, await sign(admin, first.message)),
+    /bad_challenge/,
+  );
+  const last = await auth.challenge(admin.address, "10.1.2.1");
+  await auth.verify(admin.address, last.message, await sign(admin, last.message));
+  const { admin: a2, auth: auth2 } = await setup();
+  for (let i = 0; i < 10; i++) await auth2.challenge(a2.address, "10.2.0.1").catch(() => {});
+  await assert.rejects(auth2.challenge(a2.address, "10.2.0.1"), /rate_limited/);
+  await auth2.challenge(a2.address, "10.2.0.2");
+});
+
+test("logout ends the session; sessions are kept by token hash, not the token", async () => {
+  const { admin, auth } = await setup();
+  const c = await auth.challenge(admin.address, "10.3.0.1");
+  const s = await auth.verify(admin.address, c.message, await sign(admin, c.message));
+  assert.equal(auth.sessionKeys().includes(s.token), false);
+  assert.equal(auth.sessionKeys().length, 1);
+  assert.equal(await auth.logout(s.token), true);
+  assert.equal(await auth.session(s.token), null);
+  assert.equal(await auth.logout(s.token), false);
+});

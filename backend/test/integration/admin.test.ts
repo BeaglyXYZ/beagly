@@ -307,6 +307,76 @@ describe("admin API on a surfnet running the Beagly program", {
     );
   });
 
+  test("a confirm needs a transaction sent after the prepare, and one signature confirms one action", async () => {
+    const prep = async () =>
+      (
+        await call<{ id: number; tx: string }>(
+          "POST",
+          "/v1/admin/actions/set_pause",
+          { params: { paused: 2 } },
+          token,
+        )
+      ).body;
+    const a = await prep();
+    const sigA = await signAndSend(admin, a.tx);
+    const b = await prep();
+    const old = await call("POST", `/v1/admin/actions/${b.id}/confirm`, { signature: sigA }, token);
+    assert.equal(old.status, 422, JSON.stringify(old.body));
+    assert.equal(old.body.error?.code, "tx_too_old");
+    const okA = await call("POST", `/v1/admin/actions/${a.id}/confirm`, { signature: sigA }, token);
+    assert.equal(okA.status, 200, JSON.stringify(okA.body));
+    const c = await prep();
+    const d = await prep();
+    const sigC = await signAndSend(admin, c.tx);
+    assert.equal(
+      (await call("POST", `/v1/admin/actions/${c.id}/confirm`, { signature: sigC }, token)).status,
+      200,
+    );
+    const reused = await call(
+      "POST",
+      `/v1/admin/actions/${d.id}/confirm`,
+      { signature: sigC },
+      token,
+    );
+    assert.equal(reused.status, 409);
+    assert.equal(reused.body.error?.code, "signature_used");
+    await assert.rejects(
+      gs`INSERT INTO admin_log (admin_wallet, action, params, status, tx)
+         VALUES (${admin.address}, 'set_pause', ${gs.json({ prepared: String(d.id) })}, 'confirmed', ${sigC})`,
+      /unique/,
+    );
+  });
+
+  test("players paging takes bounded integers only", async () => {
+    for (const q of [
+      "offset=1e400",
+      "offset=-1",
+      "offset=1.5",
+      "limit=0",
+      "limit=201",
+      "limit=abc",
+    ]) {
+      const r = await call("GET", `/v1/admin/players?${q}`, undefined, token);
+      assert.equal(r.status, 400, `${q}: ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.error?.code, "bad_query");
+    }
+    assert.equal(
+      (await call("GET", "/v1/admin/players?limit=10&offset=0", undefined, token)).status,
+      200,
+    );
+    assert.equal((await call("GET", "/v1/admin/log?limit=1e400", undefined, token)).status, 400);
+  });
+
+  test("logout ends the session", async () => {
+    const t = await signIn(second);
+    assert.equal((await call("GET", "/v1/admin/me", undefined, t)).status, 200);
+    const out = await call("POST", "/v1/admin/auth/logout", undefined, t);
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.equal((await call("GET", "/v1/admin/me", undefined, t)).status, 401);
+    assert.equal((await call("POST", "/v1/admin/auth/logout", undefined, t)).status, 401);
+    assert.equal((await call("GET", "/v1/admin/me", undefined, token2)).status, 200);
+  });
+
   test("authority-only actions: an admin is refused, the Config authority prepares, signs and confirms", async () => {
     const before = (await fetchConfig(env.rpc, (await findConfigPda())[0])).data.params;
     const params = {

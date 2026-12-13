@@ -222,11 +222,14 @@ export interface CardSetInfo {
 //        Room errors: the relay errors plus 403 `wrong_code` | `commitment_mismatch` | `not_royale_set` |
 //        `bad_room_id`; 404 `no_room`; 409 `not_open` | `not_picking`; 429 `too_many_rooms`.
 // Admin (#25), Config.authority and wallets in Config.admins only. Every route but auth needs `Authorization: Bearer <token>`.
-// POST /v1/admin/auth/challenge { wallet }          → AdminChallengeResponse (403 `not_admin`)
+// POST /v1/admin/auth/challenge { wallet }          → AdminChallengeResponse (403 `not_admin`;
+//        429 `rate_limited`: 10 per IP per 5 min; a wallet keeps its 5 newest open challenges)
 // POST /v1/admin/auth/verify { wallet, message, signature (base58) } → AdminSessionResponse
 //        401 `bad_challenge` | `bad_signature`; 403 `not_admin`. Sessions end when the wallet is
 //        removed from Config.admins.
-// GET  /v1/admin/me | overview | rooms | sets | players?limit=&offset= | log?limit=
+// POST /v1/admin/auth/logout (Bearer)               → { ok: true } (401 `unauthorized`)
+// GET  /v1/admin/me | overview | rooms | sets | players?limit=1..200&offset=0..1000000 | log?limit=1..500
+//        400 `bad_query` when limit / offset is not a whole number in range.
 // POST /v1/admin/actions/:action { params }         → AdminPrepareResponse
 //        action = schedule_room { entry, startTs, setId? } | set_royale_settings | set_pause { paused } |
 //        update_config | set_card_set_stake { setId, stake } | fund_house { amount }; u64 values as
@@ -234,8 +237,8 @@ export interface CardSetInfo {
 //        update_config and set_card_set_stake: Config.authority only (403 `authority_only`).
 //        400 `bad_params`; 404 `unknown_action`.
 // POST /v1/admin/actions/:id/confirm { signature }  → AdminConfirmResponse
-//        404 `no_prepared`; 409 `already_recorded` | `not_found` (not confirmed yet, retry);
-//        422 `tx_mismatch`. A confirmed schedule_room is handed to the room worker.
+//        404 `no_prepared`; 409 `already_recorded` | `signature_used` | `not_found` (not confirmed
+//        yet, retry); 422 `tx_mismatch` | `tx_too_old` (landed before the prepare). A confirmed schedule_room is handed to the room worker.
 // GET  /v1/leaderboard?mode=practice|quick|royale  → { rows: { wallet: string; score: number }[] }
 //
 // Errors: HTTP 4xx/5xx with `{ error: { code: string; message: string } }` (message is plain

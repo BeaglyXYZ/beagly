@@ -36,12 +36,18 @@ const app = adminApi(
   },
 );
 
-const call = async (method: string, path: string, body?: unknown, token?: string) => {
+const call = async (
+  method: string,
+  path: string,
+  body?: unknown,
+  token?: string,
+  ip = "100.81.0.1",
+) => {
   const res = await app.request(path, {
     method,
     headers: {
       "content-type": "application/json",
-      "x-forwarded-for": "100.81.0.1",
+      "x-forwarded-for": ip,
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -70,27 +76,36 @@ async function burst(label: string, n: number, f: () => Promise<number>) {
   console.log(`${label}: ${ok}/${n} in ${Math.round(performance.now() - t0)} ms (${stats(ms)})`);
 }
 
-await burst("sign in (challenge + verify)", 20, async () => {
-  const c = await call("POST", "/v1/admin/auth/challenge", { wallet: admin.address });
+let n = 0;
+async function signIn() {
+  const ip = `100.82.${n >> 8}.${n++ & 255}`;
+  const c = await call(
+    "POST",
+    "/v1/admin/auth/challenge",
+    { wallet: admin.address },
+    undefined,
+    ip,
+  );
   const message = c.body.message as string;
   const signature = getBase58Decoder().decode(
     await signBytes(admin.keyPair.privateKey, new TextEncoder().encode(message)),
   );
-  return (
-    await call("POST", "/v1/admin/auth/verify", { wallet: admin.address, message, signature })
-  ).status;
+  return call(
+    "POST",
+    "/v1/admin/auth/verify",
+    { wallet: admin.address, message, signature },
+    undefined,
+    ip,
+  );
+}
+await burst("sign in (challenge + verify), 5 at once", 5, async () => (await signIn()).status);
+await burst("challenge flood, 1000 IPs", 1_000, async () => {
+  const ip = `100.83.${n >> 8}.${n++ & 255}`;
+  return (await call("POST", "/v1/admin/auth/challenge", { wallet: admin.address }, undefined, ip))
+    .status;
 });
-const c = await call("POST", "/v1/admin/auth/challenge", { wallet: admin.address });
-const sig = getBase58Decoder().decode(
-  await signBytes(admin.keyPair.privateKey, new TextEncoder().encode(c.body.message as string)),
-);
-const token = (
-  await call("POST", "/v1/admin/auth/verify", {
-    wallet: admin.address,
-    message: c.body.message,
-    signature: sig,
-  })
-).body.token as string;
+await burst("sign in after the flood", 1, async () => (await signIn()).status);
+const token = (await signIn()).body.token as string;
 
 for (const path of [
   "/v1/admin/overview",

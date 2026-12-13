@@ -38,7 +38,8 @@ note explains the rules behind it.
   the settle tx is confirmed.
 - **Admin (#25):** Sign In With Solana for `Config.authority` and wallets in `Config.admins` only:
   `POST /v1/admin/auth/challenge { wallet }` → `{ message }`, sign it, `POST /v1/admin/auth/verify
-  { wallet, message, signature }` → `{ token }` (12 h), then `Authorization: Bearer <token>`. Reads:
+  { wallet, message, signature }` → `{ token }` (12 h), then `Authorization: Bearer <token>`;
+  `POST /v1/admin/auth/logout` ends it. Reads:
   `/v1/admin/overview` (vault PnL, config, Royale settings, relayer / faucet / scheduler SOL),
   `/rooms`, `/sets` (Quick cards left), `/players`, `/log`. Actions are never signed by the server:
   `POST /v1/admin/actions/:action { params }` returns an unsigned tx with fee payer = the admin; the
