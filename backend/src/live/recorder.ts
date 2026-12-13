@@ -365,7 +365,9 @@ export async function tick(
 ): Promise<TickResult> {
   const rows = await ctx.sql`
     SELECT * FROM live_pools WHERE next_due_at IS NOT NULL AND next_due_at <= ${o.now}
-    ORDER BY next_due_at LIMIT ${o.limit ?? 200}`;
+    ORDER BY CASE stage WHEN 'recorded_24h' THEN 0 WHEN 'carded' THEN 1 WHEN 'settled_7d' THEN 1
+      WHEN 'waiting_24h' THEN 2 ELSE 3 END, next_due_at
+    LIMIT ${o.limit ?? 200}`;
   const res: TickResult = { done: {}, failed: 0, skippedForBudget: 0 };
   const bump = (k: string) => {
     res.done[k] = (res.done[k] ?? 0) + 1;

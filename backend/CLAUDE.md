@@ -387,6 +387,11 @@ pnpm --filter @beagly/backend live:status [--schema dataset]   # read-only: pool
 - **Budget.** Every call is in `api_calls` with a `live_*` task. A tick never starts an action whose
   worst-case cost would pass `--max-calls-day` (calls with a `live_*` task in the last 24 h).
   Estimate: 2 calls per dropped pool, 9 per card, +2 to settle.
+- **Order under the budget.** Pools already under way go first (cards, then settles), then the new
+  T0+24h reads, oldest due first (`prioritize` and the `tick` query). New pools arrive at about
+  250 an hour (13 Dec 2026, WebSocket), far more than `--max-calls-day 3000` can pre-check, so the
+  reads that the budget cannot reach in their one-hour window end `missed`; a pool that passed its
+  pre-check is never starved by newer ones.
 - **Restart.** All state is in Postgres; a restart loses only the WebSocket events while it was down
   (the start-up poll covers part of that). Every write is `ON CONFLICT DO NOTHING` and every stage
   change is guarded by the stage it leaves, so re-runs never record twice.
