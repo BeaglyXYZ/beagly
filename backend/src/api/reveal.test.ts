@@ -36,7 +36,79 @@ test("cardAlias is stable per set and leaf and differs across leaves", () => {
   assert.ok(all.size > 40);
 });
 
-test("assertNoIdentity throws when a secret value is in the card", () => {
-  assert.throws(() => assertNoIdentity('{"x":"PoolAddr123"}', ["PoolAddr123"]), /leak/);
-  assert.doesNotThrow(() => assertNoIdentity('{"x":1}', ["PoolAddr123", null, "ab"]));
+const card = (venue: string, extra: Record<string, unknown> = {}) => ({
+  setId: 3,
+  leafIndex: 400,
+  alias: "Token #0400",
+  features: { v: 1, venue, graduated_in_window: null, liquidity: { lp_removes: 0 }, ...extra },
+  sources: [
+    {
+      part: "price,volume,chart",
+      endpoint: "/onchain/networks/solana/pools/{pool}/ohlcv/hour",
+      window: "hourly candles from the launch hour to 24 hours after launch",
+      provider: "GeckoTerminal (CoinGecko API)",
+    },
+    {
+      part: "liquidity",
+      endpoint: "/onchain/networks/solana/pools/{pool}/liquidity_events",
+      window: "liquidity events in the first 24 hours",
+      provider: "GeckoTerminal (CoinGecko API)",
+    },
+  ],
+});
+const ids = (symbol: string, poolName = `${symbol} / SOL`) => ({
+  pool: "PoolAddr1111111111111111111111111111111111",
+  mint: "MintAddr1111111111111111111111111111111111",
+  t0: "1760000400",
+  symbol,
+  poolName,
+});
+
+test("assertNoIdentity: symbols that are part of keys, enum values or fixed texts pass", () => {
+  for (const [symbol, venue] of [
+    ["enu", "pumpswap"],
+    ["ray", "raydium"],
+    ["win", "pumpswap"],
+    ["liq", "meteora-damm-v2"],
+    ["Token", "pumpswap"],
+    ["launch", "pumpswap"],
+    ["GeckoTerminal", "pumpswap"],
+    ["pumpswap", "pumpswap"],
+    ["solana", "pumpswap"],
+  ] as const)
+    assert.doesNotThrow(() => assertNoIdentity(card(venue), ids(symbol)), symbol);
+});
+
+test("assertNoIdentity: addresses and T0 are caught anywhere in the JSON", () => {
+  const i = ids("ABC");
+  for (const leak of [i.pool, i.mint, i.t0, `x${i.pool}x`])
+    assert.throws(() => assertNoIdentity(card("pumpswap", { note: leak }), i), /leak/, leak);
+  assert.throws(() => assertNoIdentity(card("pumpswap", { [i.mint]: 1 }), i), /leak/);
+  assert.throws(() => assertNoIdentity(card(`raydium ${i.t0}`), i), /leak/);
+});
+
+test("assertNoIdentity: symbol or pool name as a value or a whole word is caught", () => {
+  for (const [symbol, value] of [
+    ["ray", "ray"],
+    ["ray", "RAY"],
+    ["win", "the WIN token"],
+    ["liq", "liq/SOL"],
+    ["$WIF", "buy $wif now"],
+    ["enu", ["x", { deep: "ENU" }]],
+  ] as const)
+    assert.throws(
+      () => assertNoIdentity(card("pumpswap", { note: value }), ids(symbol)),
+      /leak/,
+      `${symbol} in ${JSON.stringify(value)}`,
+    );
+  assert.throws(
+    () => assertNoIdentity(card("pumpswap", { note: "JPM / SOL" }), ids("JPMX", "JPM / SOL")),
+    /leak/,
+  );
+});
+
+test("assertNoIdentity: a name inside a longer word is not a leak, a short one as a value is", () => {
+  assert.doesNotThrow(() => assertNoIdentity(card("pumpswap", { note: "rays" }), ids("ray")));
+  assert.doesNotThrow(() => assertNoIdentity(card("pumpswap"), ids("a", "")));
+  assert.throws(() => assertNoIdentity(card("pumpswap", { note: "AI" }), ids("ai")), /leak/);
 });

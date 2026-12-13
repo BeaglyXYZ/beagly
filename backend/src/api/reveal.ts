@@ -36,8 +36,35 @@ export function cardAlias(setId: number, leafIndex: number): string {
   return `Token #${String(h.readUInt32LE(0) % 10_000).padStart(4, "0")}`;
 }
 
-export function assertNoIdentity(json: string, secrets: readonly (string | null | undefined)[]) {
-  for (const s of secrets)
-    if (s && s.length >= 3 && json.includes(s))
-      throw new Error("card leak: identity value in card");
+const FIXED_TEXT_KEYS = new Set(["alias", "venue", "part", "endpoint", "window", "provider"]);
+
+export interface Identity {
+  pool: string;
+  mint: string;
+  t0: string;
+  symbol: string | null;
+  poolName: string | null;
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function stringValues(v: unknown, out: string[]): string[] {
+  if (typeof v === "string") out.push(v);
+  else if (Array.isArray(v)) for (const x of v) stringValues(x, out);
+  else if (v && typeof v === "object")
+    for (const [k, x] of Object.entries(v)) if (!FIXED_TEXT_KEYS.has(k)) stringValues(x, out);
+  return out;
+}
+
+export function assertNoIdentity(card: object, id: Identity) {
+  const json = JSON.stringify(card);
+  for (const s of [id.pool, id.mint, id.t0])
+    if (s.length >= 3 && json.includes(s)) throw new Error("card leak: identity value in card");
+  const names = [id.symbol, id.poolName].filter((s): s is string => Boolean(s?.trim()));
+  if (names.length === 0) return;
+  const words = names.map(
+    (n) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(n.trim())}(?![\\p{L}\\p{N}])`, "iu"),
+  );
+  for (const v of stringValues(card, []))
+    if (words.some((w) => w.test(v))) throw new Error("card leak: identity value in card");
 }
