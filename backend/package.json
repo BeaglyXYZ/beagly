@@ -24,6 +24,7 @@
     "data:stats": "node --env-file-if-exists=.env src/data/cli.ts stats",
     "data:horizons": "node --env-file-if-exists=.env src/data/cli.ts horizons",
     "data:detective": "node --env-file-if-exists=.env src/data/cli.ts detective",
+    "data:inventory": "node --env-file-if-exists=.env src/data/inventory.ts",
     "live:run": "node --env-file-if-exists=.env src/live/cli.ts run",
     "live:status": "node --env-file-if-exists=.env src/live/cli.ts status",
     "load:relayer": "node --env-file-if-exists=.env test/load/relayer.load.ts",

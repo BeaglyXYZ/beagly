@@ -61,6 +61,7 @@ pnpm --filter @beagly/backend data:sets --plan practice:600,royale:400,quick:120
 pnpm --filter @beagly/backend data:sets --kind practice --size 200 [--rug-share 0.5] [--rule R6v1]
 pnpm --filter @beagly/backend data:signal [--out /tmp/signal.json]
 pnpm --filter @beagly/backend data:horizons            # 3–30 day horizon study, no API calls
+pnpm --filter @beagly/backend data:inventory [--since ISO] [--rule R6v1]   # read-only card supply + runway, exit 2 on WARN
 pnpm --filter @beagly/backend test               # unit (fixtures, no key)
 pnpm --filter @beagly/backend test:integration   # local Postgres + a few live calls
 pnpm --filter @beagly/backend test:e2e           # 5 pools end to end in dataset_e2e (~35 calls)
@@ -77,6 +78,15 @@ pnpm --filter @beagly/backend test:e2e           # 5 pools end to end in dataset
 | `cards` | leak-checked T0+24h features, canonical snapshot bytes + sha256, sources (full request path + fetch time: **reveal-only**, see below) |
 | `outcomes` | label per rule version with the metrics it came from |
 | `card_sets`, `card_set_leaves` | sets with Merkle root; per leaf: meta, salt, leaf hash, proof |
+
+**Card inventory (`src/data/inventory.ts`).** For each published set: DB `leaf_count` vs the devnet
+`CardSet` (`leaf_count`, `used_count`, `draw_nonce`, `published_at`, read by raw offsets), remaining
+and days left at the rate since `--since` (default: earliest publish; `used_count` is cumulative, so
+a later `--since` overstates the rate). Practice is reusable; the Daily set (`DAILY_SET_ID`, default 4)
+counts days with the `src/actions/source.ts` mapping. Spare supply = qualifying cards with an outcome
+whose pool and token are in no set, one per token, and the 50:50 capacity `2 × min(RUG, RUN)`; plus
+live-recorder stages. WARN when remaining < 20% or < 3 days left. Env: `DATABASE_URL` (default local),
+`BEAGLY_DB_SCHEMA`, `BEAGLY_RPC` (default devnet), `BEAGLY_PROGRAM_ID`. Table on stderr, JSON on stdout.
 
 **Card sources before the reveal (#69).** `cards.sources[].endpoint` is the exact request path, with the
 pool address and `before_timestamp` / `from` / `to`; with `fetched_at` it names the token and dates
