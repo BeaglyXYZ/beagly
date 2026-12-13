@@ -178,7 +178,7 @@ signs it with the session key and leaves the relayer signature empty.
   after a 429 scan the pause doubles up to 30 s (never longer than the interval allows), logged
   once per backoff and once on recovery. `GET /v1/health/sweeper`: last scan, outstanding count,
   oldest pending age, `consecutiveFailures`, `lastGoodScanAgeSecs`; 503 when the last good scan is
-  older than 60 s (two intervals if longer). Axel's
+  older than 60 s (two intervals if longer) or a card has waited over 120 s for its settle. Axel's
   standalone `contract/scripts/devnet-settle-sweeper.ts` (#85) is the same scan, run from outside.
 - **Sponsored deposit** (`deposit.ts`, for players with 0 SOL, since the public devnet SOL faucet
   is closed): exactly `deposit` then `set_session`, rebuilt from `Config` (mint, pool token) and the
@@ -207,7 +207,13 @@ signs it with the session key and leaves the relayer signature empty.
   most twice (≤ 1.8 s; scans once). A 429 is never retried again by the relayer: relay, faucet and
   room routes answer 503 `rpc_busy` with `Retry-After: 5`, and a relayer or faucet tx whose every
   send was refused with 429 for 8 s is given up as `rpc_busy` (it cannot land; a faucet claim is
-  marked `failed`). Room txs keep waiting out their confirm timeout (lost-tx rule below).
+  marked `failed`); the room service (join, pick, private room) does the same. The room worker's
+  own txs keep waiting out their confirm timeout (lost-tx rule below).
+- **A deal request that landed is never answered "try again"**: if anything after `quick_request_deal`
+  lands fails (a 429 on the read, the slot wait or the draw), the reply is 502 `deal_not_drawn` with
+  `deal` and `signature`, and the row is recorded. The next deal request from that player finishes
+  the undrawn deal (draw + record) instead of sending its own tx, while its seed slot is still in
+  SlotHashes (512 slots), so no orphan deal holds one of the open-deal slots.
 - Royale `royale_commit` / `royale_reveal_pick` relaying belongs to the room service below.
 - Tests: `src/relay/*.test.ts` (shape, signatures, foreign programs, role/data tampering, sweeper
   backoff and health); `test/integration/sweeper.test.ts` (Surfpool: a wrong guess sent around the
@@ -275,9 +281,11 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
 - **Lost tx**: a sent tx is called lost only after the confirm timeout and once its blockhash has
   expired (`isBlockhashValid`, hard stop 5 min later), so rows deleted on failure never orphan a
   tx that lands late.
-- **Worker** (`worker.ts`, idle tick `ROOMS_TICK_MS`, default 5 s; every 1 s while any room is
-  `AwaitingDraw` / `Picking` or `Open` within 15 s of its start, since pick and reveal windows are
-  15 s; after a 429 the tick doubles up to 30 s, logged once): for every room in `game.rooms` with `closed_at`
+- **Worker** (`worker.ts`, idle tick `ROOMS_TICK_MS`, default 5 s; `ROOMS_URGENT_TICK_MS`, default
+  1 s, whatever `ROOMS_TICK_MS` is, while any room is `AwaitingDraw` / `Picking`, `Open` within 15 s
+  of its start, or still busy with a step, since pick and reveal windows are 15 s and an unrevealed
+  pick counts as wrong; after a 429 the tick doubles, up to 3 s with an urgent room and 30 s
+  otherwise, logged once): for every room in `game.rooms` with `closed_at`
   null it reads the `Room` and the Clock sysvar and takes one step from `step.ts` (pure, mirrors the
   program): start or cancel at the start time; draw after the seed slot; reveal the picks it holds once
   the pick window closes or every alive player committed, and only picks whose hash equals the
