@@ -250,3 +250,28 @@ test("GET /v1/health/sweeper is 503 past 60 s at 5 s scans, and allows two inter
   );
   assert.equal(slow.status, 200);
 });
+
+test("GET /v1/health/sweeper is 503 when a card waits over 120 s, even with fresh scans", async () => {
+  const status = {
+    running: true,
+    lastSweepAt: 1_000,
+    lastError: null,
+    outstanding: 1,
+    oldestPendingSecs: 121,
+    settledTotal: 0,
+    failedTotal: 9,
+    consecutiveFailures: 0,
+    lastGoodScanAgeSecs: 0,
+  };
+  const late = await sweeperApi({ status: () => status }, 5_000, () => 1_000_000).request(
+    "/v1/health/sweeper",
+  );
+  assert.equal(late.status, 503);
+  assert.equal(((await late.json()) as { ok: boolean }).ok, false);
+  const onTime = await sweeperApi(
+    { status: () => ({ ...status, oldestPendingSecs: 120 }) },
+    5_000,
+    () => 1_000_000,
+  ).request("/v1/health/sweeper");
+  assert.equal(onTime.status, 200);
+});

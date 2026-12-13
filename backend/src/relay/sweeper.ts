@@ -70,6 +70,8 @@ export function pendingCards(deals: { address: Address; data: QuickDeal }[]): Pe
 
 const BACKOFF_MAX_MS = 30_000;
 const SCAN_BACKOFF_MAX_MS = 30_000;
+/** Health turns 503 once a predicted card has waited this long (reveal timeout is 300 s). */
+const MAX_PENDING_SECS = 120;
 
 /**
  * Reads every QuickDeal of the program and settles each predicted, unsettled card through the
@@ -215,14 +217,18 @@ export type Sweeper = ReturnType<typeof createSweeper>;
 /**
  * `GET /v1/health/sweeper`: last scan time, outstanding count, failures in a row and the age of
  * the last good scan (also for the admin API). 503 when the last good scan is older than 60 s
- * (two intervals if that is longer), so a monitor can alert well before the 300 s reveal timeout.
+ * (two intervals if that is longer) or a card has waited over 120 s for its settle (scans fine but
+ * settles failing), so a monitor can alert well before the 300 s reveal timeout.
  */
 export function sweeperApi(sweeper: Pick<Sweeper, "status">, intervalMs: number, now = Date.now) {
   const app = new Hono();
   const staleSecs = Math.max(60, Math.ceil((intervalMs * 2) / 1000));
   app.get("/v1/health/sweeper", (c) => {
     const s = sweeper.status();
-    const ok = s.lastSweepAt !== null && now() / 1000 - s.lastSweepAt <= staleSecs;
+    const ok =
+      s.lastSweepAt !== null &&
+      now() / 1000 - s.lastSweepAt <= staleSecs &&
+      s.oldestPendingSecs <= MAX_PENDING_SECS;
     return c.json({ ok, ...s }, ok ? 200 : 503);
   });
   return app;
