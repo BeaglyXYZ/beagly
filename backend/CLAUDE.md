@@ -285,6 +285,21 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
 - Tests: `src/admin/auth.test.ts`, `test/integration/admin.test.ts` (Surfpool), `pnpm --filter
   @beagly/backend load:admin`.
 
+## Progress and leaderboard (`src/progress/`, issue #26)
+
+- Source: only results recorded from devnet, through the `leaderboard` view (0002): Quick and Royale
+  `predictions` (written after the settle is confirmed) and Royale prizes from `room_players` of
+  finished rooms. Practice is offchain and not stored, so it never counts.
+- Points = right picks (1 each, Quick or Royale). Accuracy = correct / predictions (4 decimals, null
+  with none). PnL in tUSDC base units: Quick payout - stake, Royale payout - entry on the day the room
+  finished. Streak = right picks in a row over both modes in settle order (`streak.ts`). Rank: points,
+  then PnL, then wallet.
+- `GET /v1/leaderboard?period=day|all&mode=all|quick|royale&day=&limit=` (cached 10 s per query);
+  `GET /v1/players/:wallet/progress` (cached 5 s; rank from a 10 s cached ranking). 120 requests per
+  IP per minute. Read-only DB connection. Index `0009_progress.sql`.
+- Tests: `src/progress/streak.test.ts`, `test/integration/progress.test.ts`,
+  `pnpm --filter @beagly/backend load:progress`.
+
 ## Live recorder (`src/live/`, issue #15)
 
 Historical cards cannot show holders, security flags or the GT score: CoinGecko only has today's

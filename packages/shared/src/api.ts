@@ -239,7 +239,13 @@ export interface CardSetInfo {
 // POST /v1/admin/actions/:id/confirm { signature }  → AdminConfirmResponse
 //        404 `no_prepared`; 409 `already_recorded` | `signature_used` | `not_found` (not confirmed
 //        yet, retry); 422 `tx_mismatch` | `tx_too_old` (landed before the prepare). A confirmed schedule_room is handed to the room worker.
-// GET  /v1/leaderboard?mode=practice|quick|royale  → { rows: { wallet: string; score: number }[] }
+// GET  /v1/leaderboard?period=day|all&mode=all|quick|royale&day=YYYY-MM-DD&limit=1..100
+//                                                  → LeaderboardResponse (default period=day, today UTC,
+//        mode=all, limit=100). Only results recorded from devnet: Quick and Royale predictions and
+//        Royale prizes; Practice is not stored. Ranked by points, then PnL. Cached 10 s.
+//        400 `bad_query`.
+// GET  /v1/players/:wallet/progress               → ProgressResponse (zeros for an unknown wallet;
+//        400 `bad_wallet`; cached 5 s).
 //
 // Errors: HTTP 4xx/5xx with `{ error: { code: string; message: string } }` (message is plain
 // language, safe to show). Every response that carries CoinGecko data also carries `attribution`
@@ -425,4 +431,43 @@ export interface AdminConfirmResponse {
   id: number;
   status: "confirmed" | "failed";
   signature: string;
+}
+
+export type LeaderboardMode = "all" | "quick" | "royale";
+
+/** One point per right pick (Quick or Royale). PnL in tUSDC base units (6 decimals), as a string. */
+export interface ProgressStats {
+  points: number;
+  predictions: number;
+  correct: number;
+  /** correct / predictions, 4 decimals; null with no predictions. */
+  accuracy: number | null;
+  pnl: string;
+}
+
+export interface LeaderboardRow extends ProgressStats {
+  rank: number;
+  wallet: string;
+}
+
+export interface LeaderboardResponse {
+  period: "day" | "all";
+  mode: LeaderboardMode;
+  /** The UTC day for period=day, else null. */
+  day: string | null;
+  rows: LeaderboardRow[];
+  updatedAt: number;
+}
+
+export interface ProgressResponse {
+  wallet: string;
+  allTime: ProgressStats;
+  /** Today, UTC. */
+  today: ProgressStats;
+  modes: { quick: ProgressStats; royale: ProgressStats };
+  /** Right picks in a row, over Quick and Royale in settle order. */
+  streak: { current: number; best: number };
+  rooms: { played: number; won: number };
+  /** All-time rank on the mode=all leaderboard; null with nothing recorded. */
+  rank: number | null;
 }
