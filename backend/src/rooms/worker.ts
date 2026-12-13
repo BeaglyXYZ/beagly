@@ -41,8 +41,8 @@ export interface RoomWorkerDeps {
   schedule?: { everySecs: number; entries: bigint[] };
   /** Idle tick. */
   tickMs?: number;
-  /** Tick while a room is live or about to start (see `urgent`). */
-  fastTickMs?: number;
+  /** Tick while a room is live or about to start (see `urgent`), whatever `tickMs` is. */
+  urgentTickMs?: number;
   /** Longest pause after rate-limited (429) ticks. */
   maxBackoffMs?: number;
   confirmTimeoutMs?: number;
@@ -53,6 +53,8 @@ export interface RoomWorkerDeps {
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
 const bit = (mask: number, i: number) => ((mask >>> i) & 1) === 1;
 const CLAIMS_PER_TX = 8;
+/** Longest 429 backoff while a room is urgent. */
+const URGENT_MAX_BACKOFF_MS = 3_000;
 
 export function createRoomWorker(deps: RoomWorkerDeps) {
   const log = deps.log ?? ((l: string) => console.log(l));
@@ -464,7 +466,7 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
   }
 
   const tickMs = deps.tickMs ?? 5_000;
-  const fastTickMs = Math.min(tickMs, deps.fastTickMs ?? 1_000);
+  const urgentTickMs = deps.urgentTickMs ?? 1_000;
   const maxBackoffMs = deps.maxBackoffMs ?? 30_000;
   let fast = false;
   let busyTicks = 0;
@@ -478,7 +480,9 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
       SELECT room_address, set_id FROM rooms WHERE closed_at IS NULL ORDER BY starts_at LIMIT 200`;
     const todo = rows.filter((r) => !busy.has(r.room_address));
     const jobs: Promise<void>[] = [];
-    let hurry = false;
+    // A room still busy with a step (a confirm can take 45 s) keeps the fast tick: it was read
+    // last time and may be mid-round.
+    let hurry = todo.length < rows.length;
     for (let i = 0; i < todo.length; i += 100) {
       const chunk = todo.slice(i, i + 100);
       const accounts = await fetchAllMaybeRoom(
@@ -551,9 +555,18 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
     busyTicks = 0;
   }
 
-  /** Pause before the next tick: the 429 backoff, else fast near a deadline, else idle. */
-  const nextDelayMs = () =>
-    busyTicks > 0 ? backoffMs(tickMs, busyTicks, maxBackoffMs) : fast ? fastTickMs : tickMs;
+  /**
+   * Pause before the next tick. With an urgent room the 429 backoff stays within
+   * URGENT_MAX_BACKOFF_MS: an unrevealed pick counts as wrong once the 15 s reveal window closes,
+   * so a long pause would eliminate players over an RPC blip.
+   */
+  const nextDelayMs = () => {
+    if (fast)
+      return busyTicks > 0
+        ? backoffMs(urgentTickMs, busyTicks, Math.max(urgentTickMs, URGENT_MAX_BACKOFF_MS))
+        : urgentTickMs;
+    return busyTicks > 0 ? backoffMs(tickMs, busyTicks, maxBackoffMs) : tickMs;
+  };
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
@@ -564,7 +577,7 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
     start() {
       if (running) return;
       running = true;
-      log(`rooms worker on, tick ${tickMs} ms idle, ${fastTickMs} ms near a deadline`);
+      log(`rooms worker on, tick ${tickMs} ms idle, ${urgentTickMs} ms near a deadline`);
       const loop = async () => {
         await runOnce();
         if (running) timer = setTimeout(loop, nextDelayMs());

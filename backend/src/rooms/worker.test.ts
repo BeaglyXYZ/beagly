@@ -67,10 +67,11 @@ test("the worker backs off on 429, logs once, and returns to its tick when the R
   assert.equal(reads, 6);
 });
 
-test("the worker ticks fast while a room is about to start and slow otherwise", async () => {
+test("near a room's start the worker ticks fast, whatever ROOMS_TICK_MS, and caps its 429 backoff at 3 s", async () => {
   const A = address("11111111111111111111111111111111");
   const ROOM = address("ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk");
   let startTs = 1_010;
+  let status: RoomStatus = RoomStatus.Open;
   const room = () =>
     Buffer.from(
       getRoomEncoder().encode({
@@ -87,13 +88,13 @@ test("the worker ticks fast while a room is about to start and slow otherwise", 
         revealTimeSecs: 15n,
         stuckTimeoutSecs: 600n,
         startTs: BigInt(startTs),
-        status: RoomStatus.Open,
+        status,
         players: Array(16).fill(A),
         playerCount: 0,
         alive: 0,
         round: 0,
         drawId: 0n,
-        seedSlot: 0n,
+        seedSlot: 2_000n,
         card: 0,
         pickDeadline: 0n,
         revealDeadline: 0n,
@@ -110,9 +111,13 @@ test("the worker ticks fast while a room is about to start and slow otherwise", 
         bump: 255,
       }),
     ).toString("base64");
+  let limited = false;
   const rpc = {
     getAccountInfo: () => ({
-      send: async () => ({ value: { data: [clockData(1_000), "base64"] } }),
+      send: async () => {
+        if (limited) throw busy();
+        return { value: { data: [clockData(1_000), "base64"] } };
+      },
     }),
     getMultipleAccounts: () => ({
       send: async () => ({
@@ -138,12 +143,39 @@ test("the worker ticks fast while a room is about to start and slow otherwise", 
     relayer: await generateKeyPairSigner(),
     dataset: sql,
     game: sql,
-    tickMs: 5_000,
+    tickMs: 10_000,
     log: (l) => lines.push(l),
   });
   await w.tick();
   assert.equal(w.nextDelayMs(), 1_000, lines.join("\n"));
-  startTs = 1_300;
+  limited = true;
+  const delays: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    await w.runOnce();
+    delays.push(w.nextDelayMs());
+  }
+  assert.deepEqual(delays, [2_000, 3_000, 3_000, 3_000]);
+  limited = false;
+  await w.runOnce();
+  assert.equal(w.nextDelayMs(), 1_000);
+  // A live round (waiting for its draw slot) long after the start: still fast, still capped.
+  status = RoomStatus.AwaitingDraw;
+  startTs = 500;
   await w.tick();
-  assert.equal(w.nextDelayMs(), 5_000, lines.join("\n"));
+  assert.equal(w.nextDelayMs(), 1_000, lines.join("\n"));
+  limited = true;
+  await w.runOnce();
+  await w.runOnce();
+  await w.runOnce();
+  assert.equal(w.nextDelayMs(), 3_000);
+  limited = false;
+  status = RoomStatus.Open;
+  startTs = 1_300;
+  await w.runOnce();
+  await new Promise((ok) => setTimeout(ok, 50));
+  await w.tick();
+  assert.equal(w.nextDelayMs(), 10_000, lines.join("\n"));
+  limited = true;
+  await w.runOnce();
+  assert.equal(w.nextDelayMs(), 20_000);
 });

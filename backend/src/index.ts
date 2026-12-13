@@ -150,6 +150,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
         entries: env.ROOMS_SCHEDULE_ENTRIES,
       },
       tickMs: env.ROOMS_TICK_MS,
+      urgentTickMs: env.ROOMS_URGENT_TICK_MS,
     }).start();
 }
 

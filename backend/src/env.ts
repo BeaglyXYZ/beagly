@@ -88,8 +88,9 @@ const schema = z.object({
     .transform((v) => new Uint8Array(Buffer.from(v, "hex")))
     .optional(),
   ROOMS_WORKER: z.enum(["on", "off"]).default("on"),
-  // Idle tick; the worker ticks every second while a room is live or within 15 s of its start.
+  // Idle tick; ROOMS_URGENT_TICK_MS applies while a room is live or within 15 s of its start.
   ROOMS_TICK_MS: z.coerce.number().int().min(200).default(5000),
+  ROOMS_URGENT_TICK_MS: z.coerce.number().int().min(200).max(3000).default(1000),
   ROOMS_SCHEDULE_MINUTES: z.coerce.number().int().positive().default(10),
   ROOMS_SCHEDULE_ENTRIES: z
     .string()
