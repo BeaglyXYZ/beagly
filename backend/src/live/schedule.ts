@@ -118,11 +118,21 @@ export const settledStage = (rule: Rule): Stage =>
   rule.version === R6_V1.version ? "settled_7d" : "settled_30d";
 
 /**
- * Order of work in one tick: the T0+24h reads first (they expire), then cards, then settles;
- * oldest due first inside each group.
+ * Order of work in one tick: pools already under way first (cards, then settles), then the new
+ * T0+24h reads; oldest due first inside each group. New pools arrive far faster than the daily call
+ * budget can read (about 250 an hour on 13 Dec 2026), so with the reads first they would use the
+ * whole budget and a pool that already passed its pre-check would never get its card or answer.
+ * A T0+24h read that the budget cannot reach in its one-hour window ends `missed`, as before.
  */
+export const STAGE_RANK: Partial<Record<Stage, number>> = {
+  recorded_24h: 0,
+  carded: 1,
+  settled_7d: 1,
+  waiting_24h: 2,
+};
+
 export function prioritize<T extends PoolState>(pools: T[], now: number): T[] {
-  const rank = (p: T) => (p.stage === "waiting_24h" ? 0 : p.stage === "recorded_24h" ? 1 : 2);
+  const rank = (p: T) => STAGE_RANK[p.stage] ?? 3;
   return pools
     .filter((p) => {
       const a = nextAction(p, now).kind;

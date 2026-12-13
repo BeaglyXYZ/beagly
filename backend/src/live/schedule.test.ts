@@ -74,7 +74,7 @@ test("retries wait for retryAt, then give up after maxAttempts", () => {
   assert.equal(nextDueAt(st("carded", { retryAt: T0 })), settleDueAt(T0, R6_V1));
 });
 
-test("prioritize: expiring T0+24h reads first, then cards, then settles; waiting pools dropped", () => {
+test("prioritize: cards, then settles, then the new T0+24h reads; waiting pools dropped", () => {
   const now = T0 + 40 * D;
   const old = T0 - 39 * D; // its T0+24h is long gone; settles due
   const fresh = now - D - 60; // T0+24h one minute ago
@@ -87,6 +87,24 @@ test("prioritize: expiring T0+24h reads first, then cards, then settles; waiting
   ];
   assert.deepEqual(
     prioritize(pools, now).map((p) => p.id),
-    ["snap", "card", "settle7", "settle30"],
+    ["card", "settle7", "settle30", "snap"],
   );
+});
+
+test("prioritize: a flood of due T0+24h reads never pushes a card or a settle behind it", () => {
+  const now = T0 + 40 * D;
+  const reads = Array.from({ length: 500 }, (_, i) => ({
+    ...st("waiting_24h", { t0: now - D - 60 - i }),
+    id: `snap${i}`,
+  }));
+  const pools = [
+    ...reads,
+    { ...st("recorded_24h", { t0: now - 2 * D }), id: "card" },
+    { ...st("carded", { t0: T0 - 39 * D }), id: "settle7" },
+  ];
+  const order = prioritize(pools, now).map((p) => p.id);
+  assert.deepEqual(order.slice(0, 2), ["card", "settle7"]);
+  assert.equal(order.length, 502);
+  // inside the reads, the one closest to its window's end comes first
+  assert.equal(order[2], "snap499");
 });
