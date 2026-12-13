@@ -17,12 +17,18 @@ import {
   type Transaction,
   type TransactionSigner,
 } from "@solana/kit";
+import { isRpcBusy } from "./rpc.ts";
 import { RelayError } from "./validate.ts";
 
 export interface SenderDeps {
   rpc: Rpc<SolanaRpcApi>;
   payer: KeyPairSigner;
   confirmTimeoutMs: number;
+  /**
+   * Request paths only: when every send so far was refused with 429 (so the tx cannot land) for
+   * this long, throw that 429 instead of waiting out the confirm timeout. Unset = keep trying.
+   */
+  busyGiveUpMs?: number;
   minLamports: bigint;
   log: (line: string) => void;
 }
@@ -107,14 +113,30 @@ export function createSender(deps: SenderDeps) {
     const deadline = started + deps.confirmTimeoutMs;
     const hardStop = deadline + 300_000;
     let sentAt = 0;
+    let accepted = false;
+    let refused: unknown = null;
     for (;;) {
       if (Date.now() - sentAt > 4_000) {
         sentAt = Date.now();
         await rpc
           .sendTransaction(wire, { encoding: "base64", skipPreflight: true, maxRetries: 0n })
           .send()
-          .catch((e: unknown) => log(`${label}: send retry: ${(e as Error).message}`));
+          .then(() => {
+            accepted = true;
+          })
+          .catch((e: unknown) => {
+            if (isRpcBusy(e)) refused = e;
+            else accepted = true;
+            log(`${label}: send retry: ${(e as Error).message}`);
+          });
       }
+      if (
+        deps.busyGiveUpMs !== undefined &&
+        !accepted &&
+        refused &&
+        Date.now() - started >= deps.busyGiveUpMs
+      )
+        throw refused;
       await sleep(500);
       const status = await rpc
         .getSignatureStatuses([signature])
@@ -177,7 +199,7 @@ export function createSender(deps: SenderDeps) {
       try {
         return await f();
       } catch (e) {
-        if (i >= tries) throw e;
+        if (i >= tries || isRpcBusy(e)) throw e;
         log(`${label}: attempt ${i} failed: ${(e as Error).message}`);
         await sleep(500 * i);
       }

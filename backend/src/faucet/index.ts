@@ -28,6 +28,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 import type { Sql } from "../data/db.ts";
 import { clientIp } from "../relay/index.ts";
+import { isRpcBusy, rpcBusyResponse } from "../relay/rpc.ts";
 
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const SOL_FAUCET = "https://faucet.solana.com";
@@ -35,6 +36,8 @@ const FEE_MARGIN = 20_000n;
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+/** A mint every send of which was refused with 429 for this long cannot land: give up as busy. */
+const BUSY_GIVE_UP_MS = 8_000;
 
 export class FaucetError extends Error {
   readonly status: ContentfulStatusCode;
@@ -104,17 +107,29 @@ export function createFaucet(deps: FaucetDeps) {
     wire: ReturnType<typeof getBase64EncodedWireTransaction>,
     sig: string,
     lastValidBlockHeight: bigint,
-  ): Promise<Landed> {
-    const deadline = Date.now() + (deps.confirmTimeoutMs ?? 180_000);
+  ): Promise<{ landed: Landed; limited?: unknown }> {
+    const started = Date.now();
+    const deadline = started + (deps.confirmTimeoutMs ?? 180_000);
     let sentAt = 0;
+    let accepted = false;
+    let limited: unknown = null;
     while (Date.now() < deadline) {
       if (Date.now() - sentAt > 4_000) {
         sentAt = Date.now();
         await rpc
           .sendTransaction(wire, { encoding: "base64", skipPreflight: true, maxRetries: 0n })
           .send()
-          .catch((e: unknown) => log(`faucet: send retry: ${(e as Error).message}`));
+          .then(() => {
+            accepted = true;
+          })
+          .catch((e: unknown) => {
+            if (isRpcBusy(e)) limited = e;
+            else accepted = true;
+            log(`faucet: send retry: ${(e as Error).message}`);
+          });
       }
+      if (!accepted && limited && Date.now() - started >= BUSY_GIVE_UP_MS)
+        return { landed: "failed", limited };
       await sleep(500);
       const s = (
         await rpc
@@ -122,9 +137,9 @@ export function createFaucet(deps: FaucetDeps) {
           .send()
           .catch(() => null)
       )?.value[0];
-      if (s?.err) return "failed";
+      if (s?.err) return { landed: "failed" };
       if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized"))
-        return "confirmed";
+        return { landed: "confirmed" };
       if (!s) {
         const height = await rpc
           .getBlockHeight({ commitment: "confirmed" })
@@ -137,12 +152,12 @@ export function createFaucet(deps: FaucetDeps) {
               .send()
               .catch(() => null)
           )?.value[0];
-          if (late && !late.err) return "confirmed";
-          if (!late) return "failed";
+          if (late && !late.err) return { landed: "confirmed" };
+          if (!late) return { landed: "failed" };
         }
       }
     }
-    return "unknown";
+    return { landed: "unknown" };
   }
 
   const refused = (c: { mint: Address }) =>
@@ -243,8 +258,9 @@ export function createFaucet(deps: FaucetDeps) {
         INSERT INTO faucet_claims (wallet, ip, amount, signature, status, created_at)
         VALUES (${wallet}, ${ip}, ${deps.amount.toString()}, ${signature}, 'pending', ${at})`;
     });
-    const landed = await confirm(wire, signature, blockhash.lastValidBlockHeight);
+    const { landed, limited } = await confirm(wire, signature, blockhash.lastValidBlockHeight);
     await game`UPDATE faucet_claims SET status = ${landed} WHERE signature = ${signature}`;
+    if (limited) throw limited;
     if (landed !== "confirmed")
       throw new FaucetError(
         502,
@@ -285,6 +301,7 @@ export function faucetApi(faucet: Faucet, o: { proxyHops?: number } = {}) {
         },
         e.status,
       );
+    if (isRpcBusy(e)) return rpcBusyResponse(c);
     console.error(`faucet: ${(e as Error).message}`);
     return c.json(
       { error: { code: "internal", message: "Something went wrong. Please try again." } },

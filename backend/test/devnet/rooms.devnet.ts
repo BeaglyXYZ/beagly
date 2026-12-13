@@ -66,7 +66,7 @@ const log = (l: string) => {
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const rpc = createRetryingRpc(env.SOLANA_RPC_URL);
+const rpc = createRetryingRpc(env.SOLANA_RPC_URL, 6);
 const relayer = await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY);
 const faucet = await createKeyPairSignerFromBytes(env.FAUCET_SECRET_KEY);
 const scheduler = env.SCHEDULER_SECRET_KEY

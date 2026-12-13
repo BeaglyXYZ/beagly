@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { clientIp } from "../relay/index.ts";
 import { createLimiter } from "../relay/limiter.ts";
+import { isRpcBusy, rpcBusyResponse } from "../relay/rpc.ts";
 import { RelayError } from "../relay/validate.ts";
 import type { Rooms } from "./service.ts";
 
@@ -19,6 +20,7 @@ const pickBody = txBody.extend({
 const fail = (c: Context, e: unknown) => {
   if (e instanceof RelayError)
     return c.json({ error: { code: e.code, message: e.message } }, e.status);
+  if (isRpcBusy(e)) return rpcBusyResponse(c);
   console.error(`rooms: ${(e as Error).message}`);
   return c.json(
     { error: { code: "internal", message: "Something went wrong. Please try again." } },
