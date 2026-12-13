@@ -12,15 +12,6 @@
   overflow: hidden;
 }
 
-/* Evidence room photo, slightly oversized so the parallax never shows an edge. */
-.room {
-  position: absolute;
-  inset: -3% -3% 0;
-  background: #0d0e12 image-set(url("/hero/room.webp") type("image/webp")) 0% 25% / cover no-repeat;
-  filter: brightness(1.04) saturate(1.02);
-  will-change: transform;
-}
-
 .beagly {
   position: absolute;
   inset: 0;
@@ -42,23 +33,6 @@
   position: absolute;
   inset: 0;
   display: block;
-}
-
-/* Scrim so the copy stays readable over the board, plus a soft vignette. */
-.vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      90deg,
-      rgb(8 9 13 / 0.82) 0,
-      rgb(8 9 13 / 0.68) calc(var(--copy-left) + 24rem),
-      rgb(8 9 13 / 0.25) calc(var(--copy-left) + 38rem),
-      transparent calc(var(--copy-left) + 48rem)
-    ),
-    radial-gradient(ellipse 80% 75% at 45% 40%, transparent 55%, rgb(0 0 0 / 0.55)),
-    linear-gradient(to top, rgb(8 8 12 / 0.75), transparent 22%);
 }
 
 /* Copy block, vertically centred under the 80px navbar, its left edge lined up with the navbar logo. */
@@ -218,14 +192,6 @@
 }
 
 @media (max-width: 760px) {
-  .room {
-    background-image: image-set(url("/hero/room-800.webp") type("image/webp"));
-  }
-  .vignette {
-    background:
-      linear-gradient(rgb(8 9 13 / 0.75) 0, rgb(8 9 13 / 0.5) 45%, transparent 60%),
-      linear-gradient(to top, rgb(8 8 12 / 0.75), transparent 22%);
-  }
   .copy {
     position: relative;
     inset: auto;
@@ -269,11 +235,15 @@
     justify-content: center;
     margin-top: 1.25rem;
     opacity: 1;
+    /* Size Beagly from the height left under the copy, so his ears are never cut. */
+    container-type: size;
+    min-height: 0;
     overflow: hidden;
   }
   .still {
     display: block;
-    width: min(72vw, 340px);
+    /* The still is 3:4; 96cqh keeps the ears clear of the top of this box. */
+    width: min(72vw, 340px, 72cqh);
     animation: rise 1.3s cubic-bezier(0.34, 1.3, 0.5, 1) 0.15s both;
   }
   .still img {
@@ -324,5 +294,38 @@
   .primary i,
   .secondary {
     transition: none;
+  }
+}
+
+/* Camera move: the hero is taller than the screen and its stage stays pinned while the camera
+   flies into the evidence board (--zp and --board-x/y come from RoomBackdrop). Beagly is nearer
+   the camera than the room, so he grows faster and leaves the frame; the copy fades first. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero {
+    height: 220svh;
+  }
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    min-height: 560px;
+  }
+  .beagly {
+    transform-origin: var(--board-x, 45%) var(--board-y, 45%);
+    scale: calc(1 + var(--zp, 0) * var(--zp, 0) * 5);
+    filter: opacity(clamp(0, (0.85 - var(--zp, 0)) * 3, 1));
+  }
+  .copy {
+    opacity: clamp(0, 1 - var(--zp, 0) * 3, 1);
+    translate: 0 calc(var(--zp, 0) * -8vh);
+  }
+}
+
+/* On a phone Beagly stands right in front of the board, so he steps down out of frame instead. */
+@media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
+  .beagly {
+    scale: calc(1 + var(--zp, 0) * 0.3);
+    translate: 0 calc(var(--zp, 0) * 90svh);
+    filter: none;
   }
 }

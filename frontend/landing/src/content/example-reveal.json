@@ -1,0 +1,958 @@
+{
+  "_note": "Recorded response, stored as returned. Quick set 3, leaf 155: already revealed, so its answer is public. `card` is the disguised card front as it was dealt (backend PR #103).",
+  "request": "GET https://165-22-252-6.sslip.io/v1/reveal/3/155",
+  "fetchedAt": 1797183691,
+  "response": {
+    "card": {
+      "setId": 3,
+      "leafIndex": 155,
+      "alias": "Token #3918",
+      "features": {
+        "v": 1,
+        "chart": [
+          {
+            "c": 233.139,
+            "h": 0,
+            "o": 750.568,
+            "v": 67650.91,
+            "hi": 767.155,
+            "lo": 169.411
+          },
+          {
+            "c": 141.111,
+            "h": 1,
+            "o": 233.139,
+            "v": 5232.63,
+            "hi": 233.139,
+            "lo": 121.773
+          },
+          {
+            "c": 116.104,
+            "h": 2,
+            "o": 141.111,
+            "v": 1478.63,
+            "hi": 142.312,
+            "lo": 106.436
+          },
+          {
+            "c": 122.226,
+            "h": 3,
+            "o": 116.104,
+            "v": 722.66,
+            "hi": 128.657,
+            "lo": 113.618
+          },
+          {
+            "c": 123.99,
+            "h": 4,
+            "o": 122.226,
+            "v": 2130.42,
+            "hi": 151.377,
+            "lo": 111.976
+          },
+          {
+            "c": 127.547,
+            "h": 5,
+            "o": 123.99,
+            "v": 855.19,
+            "hi": 133.463,
+            "lo": 112.29
+          },
+          {
+            "c": 131.71,
+            "h": 6,
+            "o": 127.547,
+            "v": 569.94,
+            "hi": 139.443,
+            "lo": 117.99
+          },
+          {
+            "c": 130.863,
+            "h": 7,
+            "o": 131.71,
+            "v": 30.2,
+            "hi": 131.71,
+            "lo": 129.185
+          },
+          {
+            "c": 109.81,
+            "h": 8,
+            "o": 130.863,
+            "v": 514.41,
+            "hi": 130.971,
+            "lo": 109.81
+          },
+          {
+            "c": 108.649,
+            "h": 9,
+            "o": 109.81,
+            "v": 14.24,
+            "hi": 110.686,
+            "lo": 108.624
+          },
+          {
+            "c": 104.607,
+            "h": 10,
+            "o": 108.649,
+            "v": 97.2,
+            "hi": 108.649,
+            "lo": 104.171
+          },
+          {
+            "c": 102.228,
+            "h": 11,
+            "o": 104.607,
+            "v": 80.24,
+            "hi": 104.955,
+            "lo": 101.799
+          },
+          {
+            "c": 102.373,
+            "h": 12,
+            "o": 102.228,
+            "v": 1.01,
+            "hi": 102.373,
+            "lo": 102.228
+          },
+          {
+            "c": 102.111,
+            "h": 13,
+            "o": 102.373,
+            "v": 5.81,
+            "hi": 102.373,
+            "lo": 101.915
+          },
+          {
+            "c": 102.42,
+            "h": 14,
+            "o": 102.111,
+            "v": 20.33,
+            "hi": 103.746,
+            "lo": 102.111
+          },
+          {
+            "c": 102.015,
+            "h": 15,
+            "o": 102.42,
+            "v": 19.49,
+            "hi": 102.42,
+            "lo": 102.015
+          },
+          {
+            "c": 99.742,
+            "h": 16,
+            "o": 102.015,
+            "v": 291.92,
+            "hi": 102.015,
+            "lo": 99.742
+          },
+          {
+            "c": 96.425,
+            "h": 17,
+            "o": 99.742,
+            "v": 3.34,
+            "hi": 99.742,
+            "lo": 96.295
+          },
+          {
+            "c": 95.962,
+            "h": 18,
+            "o": 96.425,
+            "v": 10.72,
+            "hi": 96.425,
+            "lo": 95.962
+          },
+          {
+            "c": 90.257,
+            "h": 19,
+            "o": 95.962,
+            "v": 145.84,
+            "hi": 95.962,
+            "lo": 88.833
+          },
+          {
+            "c": 87.741,
+            "h": 20,
+            "o": 90.257,
+            "v": 67.14,
+            "hi": 90.257,
+            "lo": 87.741
+          },
+          {
+            "c": 82.393,
+            "h": 21,
+            "o": 87.741,
+            "v": 162.56,
+            "hi": 87.741,
+            "lo": 82.393
+          },
+          {
+            "c": 83.365,
+            "h": 22,
+            "o": 82.393,
+            "v": 224.7,
+            "hi": 90.238,
+            "lo": 80.763
+          },
+          {
+            "c": 92.036,
+            "h": 23,
+            "o": 83.365,
+            "v": 354.77,
+            "hi": 94.47,
+            "lo": 83.365
+          },
+          {
+            "c": 100,
+            "h": 24,
+            "o": 92.036,
+            "v": 1763.15,
+            "hi": 134.349,
+            "lo": 92.036
+          }
+        ],
+        "price": {
+          "runup_max_pct": 2.21,
+          "price_change_pct": -86.68,
+          "volatility_hourly": 0.1189,
+          "drawdown_from_high_pct": -86.96
+        },
+        "venue": "pumpswap",
+        "trades": {
+          "buys": 165,
+          "sells": 241,
+          "trades": 406,
+          "complete": false,
+          "sell_share": 0.5936,
+          "unique_buyers": 74,
+          "unique_sellers": 154,
+          "unique_wallets": 181,
+          "median_trade_usd": 12.14,
+          "sell_volume_share": 0.5619,
+          "trades_per_wallet": 2.243,
+          "top5_wallet_volume_share": 0.248
+        },
+        "volume": {
+          "volume_usd": 82447.47,
+          "active_hours": 25,
+          "last6h_volume_share": 0.033,
+          "first6h_volume_share": 0.9469,
+          "top_hour_volume_share": 0.8205,
+          "hours_since_last_trade": 0
+        },
+        "liquidity": {
+          "lp_removes": 0,
+          "lp_removed_usd": 0
+        },
+        "graduated_in_window": null
+      },
+      "sources": [
+        {
+          "part": "price,volume,chart",
+          "endpoint": "/onchain/networks/solana/pools/{pool}/ohlcv/hour",
+          "window": "hourly candles from the launch hour to 24 hours after launch",
+          "provider": "GeckoTerminal (CoinGecko API)"
+        },
+        {
+          "part": "trades",
+          "endpoint": "/onchain/networks/solana/pools/{pool}/trades/range",
+          "window": "trades in the first 24 hours after launch (4 samples of 6 hours, up to 300 trades each)",
+          "provider": "GeckoTerminal (CoinGecko API)"
+        },
+        {
+          "part": "liquidity",
+          "endpoint": "/onchain/networks/solana/pools/{pool}/liquidity_events",
+          "window": "liquidity removed in the first 24 hours after launch",
+          "provider": "GeckoTerminal (CoinGecko API)"
+        }
+      ]
+    },
+    "reveal": {
+      "setId": 3,
+      "leafIndex": 155,
+      "outcome": "RUG",
+      "ruleVersion": "R6v1",
+      "identity": {
+        "name": "Reggie",
+        "symbol": "Reggie",
+        "mint": "EUVnErxKacAHGWJKZhKujybmaMjg2q3ipNNmxKsaBDZk",
+        "pool": "7PXofwiNaQinC4MqrVrTzNUo4pB782BsSWMuCNrEWNjc",
+        "launchedAt": 1790930075,
+        "geckoterminalTokenUrl": "https://www.geckoterminal.com/solana/tokens/EUVnErxKacAHGWJKZhKujybmaMjg2q3ipNNmxKsaBDZk",
+        "geckoterminalPoolUrl": "https://www.geckoterminal.com/solana/pools/7PXofwiNaQinC4MqrVrTzNUo4pB782BsSWMuCNrEWNjc",
+        "coingeckoUrl": null
+      },
+      "chartToAnswer": [
+        {
+          "h": 0,
+          "o": 750.568,
+          "hi": 767.155,
+          "lo": 169.411,
+          "c": 233.139,
+          "v": 67650.91
+        },
+        {
+          "h": 1,
+          "o": 233.139,
+          "hi": 233.139,
+          "lo": 121.773,
+          "c": 141.111,
+          "v": 5232.63
+        },
+        {
+          "h": 2,
+          "o": 141.111,
+          "hi": 142.312,
+          "lo": 106.436,
+          "c": 116.104,
+          "v": 1478.63
+        },
+        {
+          "h": 3,
+          "o": 116.104,
+          "hi": 128.657,
+          "lo": 113.618,
+          "c": 122.226,
+          "v": 722.66
+        },
+        {
+          "h": 4,
+          "o": 122.226,
+          "hi": 151.377,
+          "lo": 111.976,
+          "c": 123.99,
+          "v": 2130.42
+        },
+        {
+          "h": 5,
+          "o": 123.99,
+          "hi": 133.463,
+          "lo": 112.29,
+          "c": 127.547,
+          "v": 855.19
+        },
+        {
+          "h": 6,
+          "o": 127.547,
+          "hi": 139.443,
+          "lo": 117.99,
+          "c": 131.71,
+          "v": 569.94
+        },
+        {
+          "h": 7,
+          "o": 131.71,
+          "hi": 131.71,
+          "lo": 129.185,
+          "c": 130.863,
+          "v": 30.2
+        },
+        {
+          "h": 8,
+          "o": 130.863,
+          "hi": 130.971,
+          "lo": 109.81,
+          "c": 109.81,
+          "v": 514.41
+        },
+        {
+          "h": 9,
+          "o": 109.81,
+          "hi": 110.686,
+          "lo": 108.624,
+          "c": 108.649,
+          "v": 14.24
+        },
+        {
+          "h": 10,
+          "o": 108.649,
+          "hi": 108.649,
+          "lo": 104.171,
+          "c": 104.607,
+          "v": 97.2
+        },
+        {
+          "h": 11,
+          "o": 104.607,
+          "hi": 104.955,
+          "lo": 101.799,
+          "c": 102.228,
+          "v": 80.24
+        },
+        {
+          "h": 12,
+          "o": 102.228,
+          "hi": 102.373,
+          "lo": 102.228,
+          "c": 102.373,
+          "v": 1.01
+        },
+        {
+          "h": 13,
+          "o": 102.373,
+          "hi": 102.373,
+          "lo": 101.915,
+          "c": 102.111,
+          "v": 5.81
+        },
+        {
+          "h": 14,
+          "o": 102.111,
+          "hi": 103.746,
+          "lo": 102.111,
+          "c": 102.42,
+          "v": 20.33
+        },
+        {
+          "h": 15,
+          "o": 102.42,
+          "hi": 102.42,
+          "lo": 102.015,
+          "c": 102.015,
+          "v": 19.49
+        },
+        {
+          "h": 16,
+          "o": 102.015,
+          "hi": 102.015,
+          "lo": 99.742,
+          "c": 99.742,
+          "v": 291.92
+        },
+        {
+          "h": 17,
+          "o": 99.742,
+          "hi": 99.742,
+          "lo": 96.295,
+          "c": 96.425,
+          "v": 3.34
+        },
+        {
+          "h": 18,
+          "o": 96.425,
+          "hi": 96.425,
+          "lo": 95.962,
+          "c": 95.962,
+          "v": 10.72
+        },
+        {
+          "h": 19,
+          "o": 95.962,
+          "hi": 95.962,
+          "lo": 88.833,
+          "c": 90.257,
+          "v": 145.84
+        },
+        {
+          "h": 20,
+          "o": 90.257,
+          "hi": 90.257,
+          "lo": 87.741,
+          "c": 87.741,
+          "v": 67.14
+        },
+        {
+          "h": 21,
+          "o": 87.741,
+          "hi": 87.741,
+          "lo": 82.393,
+          "c": 82.393,
+          "v": 162.56
+        },
+        {
+          "h": 22,
+          "o": 82.393,
+          "hi": 90.238,
+          "lo": 80.763,
+          "c": 83.365,
+          "v": 224.7
+        },
+        {
+          "h": 23,
+          "o": 83.365,
+          "hi": 94.47,
+          "lo": 83.365,
+          "c": 92.036,
+          "v": 354.77
+        },
+        {
+          "h": 24,
+          "o": 92.036,
+          "hi": 134.349,
+          "lo": 92.036,
+          "c": 100,
+          "v": 1763.15
+        },
+        {
+          "h": 25,
+          "o": 100,
+          "hi": 125.75,
+          "lo": 98.847,
+          "c": 120.676,
+          "v": 865.37
+        },
+        {
+          "h": 26,
+          "o": 120.676,
+          "hi": 120.676,
+          "lo": 104.473,
+          "c": 104.473,
+          "v": 264.91
+        },
+        {
+          "h": 27,
+          "o": 104.473,
+          "hi": 104.473,
+          "lo": 98.724,
+          "c": 99.863,
+          "v": 108.48
+        },
+        {
+          "h": 29,
+          "o": 99.863,
+          "hi": 100.34,
+          "lo": 99.863,
+          "c": 100.34,
+          "v": 11.8
+        },
+        {
+          "h": 30,
+          "o": 100.34,
+          "hi": 100.34,
+          "lo": 98.958,
+          "c": 98.958,
+          "v": 12.27
+        },
+        {
+          "h": 31,
+          "o": 98.958,
+          "hi": 131.266,
+          "lo": 98.958,
+          "c": 102.784,
+          "v": 1017.12
+        },
+        {
+          "h": 32,
+          "o": 102.784,
+          "hi": 102.784,
+          "lo": 90.58,
+          "c": 90.58,
+          "v": 279.91
+        },
+        {
+          "h": 33,
+          "o": 90.58,
+          "hi": 91.755,
+          "lo": 90.58,
+          "c": 91.755,
+          "v": 98.08
+        },
+        {
+          "h": 34,
+          "o": 91.755,
+          "hi": 91.755,
+          "lo": 87.337,
+          "c": 87.337,
+          "v": 162.89
+        },
+        {
+          "h": 35,
+          "o": 87.337,
+          "hi": 92.141,
+          "lo": 87.337,
+          "c": 91.052,
+          "v": 214.47
+        },
+        {
+          "h": 36,
+          "o": 91.052,
+          "hi": 108.418,
+          "lo": 91.052,
+          "c": 97.737,
+          "v": 512.79
+        },
+        {
+          "h": 42,
+          "o": 97.737,
+          "hi": 97.737,
+          "lo": 97.713,
+          "c": 97.713,
+          "v": 1.97
+        },
+        {
+          "h": 46,
+          "o": 97.713,
+          "hi": 98.142,
+          "lo": 97.713,
+          "c": 98.142,
+          "v": 9.39
+        },
+        {
+          "h": 47,
+          "o": 98.142,
+          "hi": 99.445,
+          "lo": 98.142,
+          "c": 98.403,
+          "v": 23.52
+        },
+        {
+          "h": 48,
+          "o": 98.403,
+          "hi": 98.403,
+          "lo": 97.788,
+          "c": 97.788,
+          "v": 2.29
+        },
+        {
+          "h": 51,
+          "o": 97.788,
+          "hi": 97.788,
+          "lo": 94.117,
+          "c": 94.117,
+          "v": 147.27
+        },
+        {
+          "h": 52,
+          "o": 94.117,
+          "hi": 94.117,
+          "lo": 54.223,
+          "c": 63.515,
+          "v": 1127.86
+        },
+        {
+          "h": 53,
+          "o": 63.515,
+          "hi": 64.419,
+          "lo": 60.077,
+          "c": 63.104,
+          "v": 250.87
+        },
+        {
+          "h": 54,
+          "o": 63.104,
+          "hi": 63.104,
+          "lo": 59.972,
+          "c": 59.972,
+          "v": 44.98
+        },
+        {
+          "h": 56,
+          "o": 59.972,
+          "hi": 59.982,
+          "lo": 59.972,
+          "c": 59.982,
+          "v": 0.73
+        },
+        {
+          "h": 58,
+          "o": 59.982,
+          "hi": 59.982,
+          "lo": 59.683,
+          "c": 59.683,
+          "v": 12.32
+        },
+        {
+          "h": 59,
+          "o": 59.683,
+          "hi": 59.683,
+          "lo": 59.344,
+          "c": 59.344,
+          "v": 6.98
+        },
+        {
+          "h": 60,
+          "o": 59.344,
+          "hi": 67.155,
+          "lo": 59.344,
+          "c": 63.826,
+          "v": 336.26
+        },
+        {
+          "h": 61,
+          "o": 63.826,
+          "hi": 63.904,
+          "lo": 63.673,
+          "c": 63.673,
+          "v": 25.54
+        },
+        {
+          "h": 62,
+          "o": 63.673,
+          "hi": 63.938,
+          "lo": 63.673,
+          "c": 63.938,
+          "v": 0.15
+        },
+        {
+          "h": 63,
+          "o": 63.938,
+          "hi": 65.776,
+          "lo": 63.938,
+          "c": 65.776,
+          "v": 31.2
+        },
+        {
+          "h": 72,
+          "o": 65.776,
+          "hi": 65.776,
+          "lo": 64.417,
+          "c": 64.417,
+          "v": 30.85
+        },
+        {
+          "h": 76,
+          "o": 64.417,
+          "hi": 64.417,
+          "lo": 57.367,
+          "c": 61.063,
+          "v": 179.44
+        },
+        {
+          "h": 80,
+          "o": 61.063,
+          "hi": 61.063,
+          "lo": 51.221,
+          "c": 51.827,
+          "v": 181.74
+        },
+        {
+          "h": 85,
+          "o": 51.827,
+          "hi": 51.827,
+          "lo": 50.95,
+          "c": 50.95,
+          "v": 70.75
+        },
+        {
+          "h": 86,
+          "o": 50.95,
+          "hi": 50.95,
+          "lo": 48.115,
+          "c": 48.115,
+          "v": 85.43
+        },
+        {
+          "h": 139,
+          "o": 48.115,
+          "hi": 48.115,
+          "lo": 43.78,
+          "c": 43.78,
+          "v": 41.29
+        }
+      ],
+      "chartAfter": [
+        {
+          "h": 174,
+          "o": 43.78,
+          "hi": 43.78,
+          "lo": 40.209,
+          "c": 40.209,
+          "v": 20.56
+        },
+        {
+          "h": 183,
+          "o": 40.209,
+          "hi": 40.209,
+          "lo": 39.655,
+          "c": 39.655,
+          "v": 0.35
+        },
+        {
+          "h": 200,
+          "o": 39.655,
+          "hi": 39.816,
+          "lo": 39.655,
+          "c": 39.816,
+          "v": 13.91
+        },
+        {
+          "h": 224,
+          "o": 39.816,
+          "hi": 40.717,
+          "lo": 39.816,
+          "c": 40.162,
+          "v": 4.52
+        },
+        {
+          "h": 273,
+          "o": 40.162,
+          "hi": 40.162,
+          "lo": 38.126,
+          "c": 38.126,
+          "v": 19.34
+        },
+        {
+          "h": 279,
+          "o": 38.126,
+          "hi": 39.851,
+          "lo": 36.94,
+          "c": 39.328,
+          "v": 390.98
+        },
+        {
+          "h": 308,
+          "o": 39.328,
+          "hi": 41.019,
+          "lo": 37.381,
+          "c": 41.019,
+          "v": 203.07
+        },
+        {
+          "h": 313,
+          "o": 41.019,
+          "hi": 42.161,
+          "lo": 41.019,
+          "c": 42.161,
+          "v": 0.07
+        },
+        {
+          "h": 344,
+          "o": 42.161,
+          "hi": 42.63,
+          "lo": 42.161,
+          "c": 42.63,
+          "v": 0.15
+        },
+        {
+          "h": 393,
+          "o": 42.63,
+          "hi": 42.63,
+          "lo": 36.351,
+          "c": 36.351,
+          "v": 197.47
+        },
+        {
+          "h": 547,
+          "o": 36.351,
+          "hi": 36.351,
+          "lo": 34.81,
+          "c": 34.81,
+          "v": 0
+        },
+        {
+          "h": 627,
+          "o": 34.81,
+          "hi": 34.81,
+          "lo": 33.561,
+          "c": 33.561,
+          "v": 0
+        },
+        {
+          "h": 711,
+          "o": 33.561,
+          "hi": 42.037,
+          "lo": 33.561,
+          "c": 35.969,
+          "v": 279.68
+        },
+        {
+          "h": 712,
+          "o": 35.969,
+          "hi": 41.167,
+          "lo": 30.612,
+          "c": 30.612,
+          "v": 365.82
+        },
+        {
+          "h": 713,
+          "o": 30.612,
+          "hi": 30.612,
+          "lo": 30.281,
+          "c": 30.281,
+          "v": 14.38
+        }
+      ],
+      "ruleInputs": {
+        "priceRatio": 0.43779554877645566,
+        "dailyVolumesUsd": [0, 41.286320589511476, 0]
+      },
+      "sources": [
+        {
+          "part": "price,volume,chart",
+          "endpoint": "/onchain/networks/solana/pools/7PXofwiNaQinC4MqrVrTzNUo4pB782BsSWMuCNrEWNjc/ohlcv/hour?before_timestamp=1793608475&limit=1000&currency=usd",
+          "fetchedAt": 1797084492
+        },
+        {
+          "part": "trades",
+          "endpoint": "/onchain/networks/solana/pools/7PXofwiNaQinC4MqrVrTzNUo4pB782BsSWMuCNrEWNjc/trades/range?from=1790930075&to=1790951674&per_page=300",
+          "fetchedAt": 1797085685
+        },
+        {
+          "part": "liquidity",
+          "endpoint": "/onchain/networks/solana/pools/7PXofwiNaQinC4MqrVrTzNUo4pB782BsSWMuCNrEWNjc/liquidity_events?kind=remove&per_page=50",
+          "fetchedAt": 1797086745
+        }
+      ],
+      "proof": {
+        "snapshotSha256": "d318979c92cfa0079b0b2b3c2e10e4007846b280be8689fb0fd286afe69f6354",
+        "metaHash": "526f8bf2c508d0d0fb4fe76332b94ee8add2593c05cad528452adb02bcfa5117",
+        "salt": "1825932f131ca077a65ca33dd183e371e5534479e4507434b3a924d55520a5e7",
+        "leafHash": "35ed5efeff2d943aa0ca26a08608f855f4aa285c167f739cc6495c46c608ecad",
+        "path": [
+          "3615e4f9febec4e1c15c85a21c641346deb721b8afa40c9102fd5a3279705731",
+          "82da17fe8b46255f56b441ee54541660f4d51c05bcc404291ee1249bf9b30193",
+          "1234b737fc959ea43bab5a7e3c2161555be9b97e9c1ec9a51eb4b954caf48d1f",
+          "76d500b02c98f7e7a534756888fef42c862c788616008d68aa7734f94a342fcc",
+          "be5a52632e70da0fa72286652c62af8d66405a5a2ee053890fe6f19691750afa",
+          "439359e63b5b5786873190cbf7d5ab1851ab369ed9d1fb6a1c32123219d31154",
+          "951659171358c236228829bef4586f64a74532e859f7ac2fac2f8866979d6b48",
+          "148333bd3cc11c51d90ed3f94a93f5789586787a78990c4919f9dd39a3537c33",
+          "4f1215966b7f79e83b4acbf33dcf11d44f1ac0576d426bdb403ee7bc134c8177",
+          "41a93abd5595f8dc29cb9ead557764613cb5b1f5f83a26811bea841cdf222d14",
+          "0a4db589360c5f7a94e17cb716655bb72fdc9bc7344f38c8a5a9794457cd4bf4"
+        ],
+        "root": "0c2b7d78667d5aa29b88a173c3ea2e86180915e034f000367bb7b23e3c73e64e",
+        "cardSetAddress": "CHmES9dsJr868ZGnBjKzCndG8E5YXrLfSkePSYKVyqUk",
+        "publishTx": "2ck3nRmpZpZsUW3qjpm3F8EA96jGkv6ad155gNFPMtwF75jVpMmRu3oCve83Rm2oK3yztsoUnrzaSuCMusCz1g7z"
+      },
+      "clues": {
+        "missed": [
+          {
+            "feature": "sell_share",
+            "text": "Of 146 earlier cards where sells were 59% or more of sampled trades, 79% were RUG by day 7 and 21% were still trading after 7 days.",
+            "bucketRugShare": 0.7876712328767124,
+            "bucketN": 146,
+            "baseRugShare": 0.5008319467554077,
+            "pointsTo": "RUG"
+          }
+        ],
+        "misleading": [
+          {
+            "feature": "last6h_volume_share",
+            "text": "Of 212 earlier cards where the last 6 hours had 1% to 10% of the day's volume, 32% were RUG by day 7 and 68% were still trading after 7 days.",
+            "bucketRugShare": 0.3160377358490566,
+            "bucketN": 212,
+            "baseRugShare": 0.5008319467554077,
+            "pointsTo": "RUN"
+          },
+          {
+            "feature": "drawdown_from_high_pct",
+            "text": "Of 109 earlier cards where the price ended the day 80% to 93% below its high, 36% were RUG by day 7 and 64% were still trading after 7 days.",
+            "bucketRugShare": 0.3577981651376147,
+            "bucketN": 109,
+            "baseRugShare": 0.5008319467554077,
+            "pointsTo": "RUN"
+          },
+          {
+            "feature": "active_hours",
+            "text": "Of 362 earlier cards where trades happened in every hour of the first day, 36% were RUG by day 7 and 64% were still trading after 7 days.",
+            "bucketRugShare": 0.36464088397790057,
+            "bucketN": 362,
+            "baseRugShare": 0.5008319467554077,
+            "pointsTo": "RUN"
+          }
+        ]
+      }
+    },
+    "attribution": {
+      "onchain": {
+        "text": "On-chain data provided by GeckoTerminal",
+        "href": "https://www.geckoterminal.com"
+      },
+      "api": {
+        "text": "Powered by CoinGecko API",
+        "href": "https://www.coingecko.com/en/api/"
+      }
+    }
+  }
+}
