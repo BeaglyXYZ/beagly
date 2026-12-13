@@ -261,6 +261,30 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   (3 throwaway players, the relayer pays, cashes out at the end; dataset read-only via
   `DATASET_DATABASE_URL`, game rows in a throwaway schema).
 
+## Admin API (`src/admin/`, issue #25)
+
+- Sign In With Solana (`auth.ts`): challenge only for `Config.authority` and wallets in
+  `Config.admins` (cached 30 s),
+  one-use nonce, 5 min challenge, 12 h in-memory session that ends when the wallet leaves the list.
+  Limits are per IP (10 challenges per 5 min) and per wallet (5 newest open), never global.
+  Sessions are kept by sha256 of the token; `POST /v1/admin/auth/logout` ends one.
+  Domain and URI come from `ADMIN_ORIGIN` (default `FRONTEND_ORIGIN`).
+- Reads (`service.ts`): overview (cached 5 s) = HouseVault counters, house token balance,
+  PnL = balance - total_funded + total_withdrawn, Config, RoyaleSettings, SOL of the relayer, faucet
+  and scheduler (public keys only); rooms from `game.rooms`; sets from `card_sets` + onchain
+  `used_count` (Quick cards left); players with all-time stats from the `leaderboard` view; `admin_log`.
+- Actions are never signed by the server. `prepare` rebuilds the instruction with Codama, simulates it,
+  logs a `prepared` row with the exact instruction bytes and returns the unsigned tx (fee payer = the
+  admin). `confirm` reads the tx from the chain and logs `confirmed` / `failed` only if the admin
+  signed it, it holds every prepared instruction byte-equal and no other Beagly instruction, and it
+  landed after the slot seen at prepare. One signature confirms one prepared id (unique indexes in
+  `0007_admin_confirm.sql`). A
+  confirmed `schedule_room` (random public id below 2^63) goes into `game.rooms` so the worker runs
+  it. `update_config` and `set_card_set_stake` are prepared only for `Config.authority` (403
+  `authority_only`), as the program requires since #89.
+- Tests: `src/admin/auth.test.ts`, `test/integration/admin.test.ts` (Surfpool), `pnpm --filter
+  @beagly/backend load:admin`.
+
 ## Live recorder (`src/live/`, issue #15)
 
 Historical cards cannot show holders, security flags or the GT score: CoinGecko only has today's
