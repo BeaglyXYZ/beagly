@@ -1,0 +1,65 @@
+export type RoomStatusName = "Open" | "AwaitingDraw" | "Picking" | "Finished" | "Cancelled";
+
+export interface RoomFacts {
+  status: RoomStatusName;
+  startTs: number;
+  deadline: number;
+  playerCount: number;
+  alive: number;
+  committed: number;
+  revealed: number;
+  claimed: number;
+  seedSlot: bigint;
+  pickDeadline: number;
+  revealDeadline: number;
+}
+
+export type Step =
+  | { kind: "wait" }
+  | { kind: "start" }
+  | { kind: "cancel" }
+  | { kind: "draw" }
+  | { kind: "reveal"; indices: number[] }
+  | { kind: "settle" }
+  | { kind: "claim"; indices: number[] }
+  | { kind: "close" };
+
+const bits = (mask: number, n: number) =>
+  Array.from({ length: n }, (_, i) => i).filter((i) => (mask >>> i) & 1);
+
+export const maskOf = (n: number) => (n >= 16 ? 0xffff : (1 << n) - 1);
+
+export function nextStep(
+  r: RoomFacts,
+  clock: { now: number; slot: bigint },
+  heldPicks: number[],
+): Step {
+  const { now, slot } = clock;
+  switch (r.status) {
+    case "Open":
+      if (now < r.startTs) return now >= r.deadline ? { kind: "cancel" } : { kind: "wait" };
+      return r.playerCount >= 2 ? { kind: "start" } : { kind: "cancel" };
+    case "AwaitingDraw":
+      if (now >= r.deadline) return { kind: "cancel" };
+      return slot > r.seedSlot ? { kind: "draw" } : { kind: "wait" };
+    case "Picking": {
+      if (now >= r.deadline) return { kind: "cancel" };
+      const allIn = (r.committed & r.alive) === r.alive;
+      const windowDone = now >= r.pickDeadline || allIn;
+      if (windowDone && now < r.revealDeadline) {
+        const indices = heldPicks
+          .filter((i) => (r.committed >>> i) & 1 && !((r.revealed >>> i) & 1))
+          .sort((a, b) => a - b);
+        if (indices.length > 0) return { kind: "reveal", indices };
+      }
+      const allRevealed = (r.revealed & r.alive) === (r.committed & r.alive);
+      return now >= r.revealDeadline || (windowDone && allRevealed)
+        ? { kind: "settle" }
+        : { kind: "wait" };
+    }
+    default: {
+      const unclaimed = bits(maskOf(r.playerCount) & ~r.claimed, r.playerCount);
+      return unclaimed.length > 0 ? { kind: "claim", indices: unclaimed } : { kind: "close" };
+    }
+  }
+}

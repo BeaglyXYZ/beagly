@@ -28,6 +28,7 @@
     "live:status": "node --env-file-if-exists=.env src/live/cli.ts status",
     "load:relayer": "node --env-file-if-exists=.env test/load/relayer.load.ts",
     "load:faucet": "node --env-file-if-exists=.env test/load/faucet.load.ts",
+    "load:rooms": "node --env-file-if-exists=.env test/load/rooms.load.ts",
     "load:daily": "node --env-file-if-exists=.env test/load/daily.load.ts"
   },
   "dependencies": {

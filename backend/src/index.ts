@@ -14,6 +14,7 @@ import { bodyLimitJson } from "./http.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
 import { createSweeper, sweeperApi } from "./relay/sweeper.ts";
+import { createRooms, createRoomWorker, roomsApi } from "./rooms/index.ts";
 
 if (env.DATABASE_URL && env.DAILY_SET_ID === undefined) {
   console.error("DAILY_SET_ID is required when DATABASE_URL is set (the Daily Challenge set id)");
@@ -29,7 +30,7 @@ app.use("/v1/*", cors({ origin: env.FRONTEND_ORIGIN }));
 app.use("/v1/*", bodyLimitJson);
 
 const dataset = env.DATABASE_URL
-  ? openDb(env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: true })
+  ? openDb(env.DATASET_DATABASE_URL ?? env.DATABASE_URL, env.DATASET_SCHEMA, { readOnly: true })
   : null;
 
 if (dataset && env.DAILY_SET_ID !== undefined) {
@@ -94,6 +95,45 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
     app.route("/", sweeperApi(sweeper, env.SWEEPER_INTERVAL_MS));
     sweeper.start();
   }
+  if (!env.ROOM_CODE_SECRET)
+    throw new Error("rooms need ROOM_CODE_SECRET (32 bytes hex) next to RELAYER_SECRET_KEY");
+  const roomsRpc = createRetryingRpc(env.SOLANA_RPC_URL);
+  const relayerKey = await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY);
+  const roomsGame = openDb(env.DATABASE_URL, env.GAME_SCHEMA);
+  app.route(
+    "/",
+    roomsApi(
+      createRooms({
+        rpc: roomsRpc,
+        relayer: relayerKey,
+        dataset,
+        game: roomsGame,
+        codeSecret: env.ROOM_CODE_SECRET,
+        limits: {
+          perMinute: env.RELAY_PER_MINUTE,
+          perIpPerMinute: env.RELAY_PER_IP_PER_MINUTE,
+          minRelayerLamports: BigInt(Math.round(env.RELAYER_MIN_SOL * 1e9)),
+          privateMaxLeadSecs: env.ROOMS_PRIVATE_MAX_LEAD_MINUTES * 60,
+          privateMaxOpen: env.ROOMS_PRIVATE_MAX_OPEN,
+        },
+      }),
+    ),
+  );
+  if (env.ROOMS_WORKER === "on")
+    createRoomWorker({
+      rpc: roomsRpc,
+      relayer: relayerKey,
+      ...(env.SCHEDULER_SECRET_KEY
+        ? { scheduler: await createKeyPairSignerFromBytes(env.SCHEDULER_SECRET_KEY) }
+        : {}),
+      dataset,
+      game: roomsGame,
+      schedule: {
+        everySecs: env.ROOMS_SCHEDULE_MINUTES * 60,
+        entries: env.ROOMS_SCHEDULE_ENTRIES,
+      },
+      tickMs: env.ROOMS_TICK_MS,
+    }).start();
 }
 
 if (env.DATABASE_URL && env.FAUCET_SECRET_KEY)
