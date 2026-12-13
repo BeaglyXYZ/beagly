@@ -29,7 +29,7 @@ export function clientIp(c: Context, proxyHops = 1): string {
 
 const fail = (c: Context, e: unknown) => {
   if (e instanceof RelayError)
-    return c.json({ error: { code: e.code, message: e.message } }, e.status);
+    return c.json({ error: { code: e.code, message: e.message }, ...e.extra }, e.status);
   if (isRpcBusy(e)) return rpcBusyResponse(c);
   console.error(`relay: ${(e as Error).message}`);
   return c.json(

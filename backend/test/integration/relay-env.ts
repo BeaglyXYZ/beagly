@@ -57,7 +57,13 @@ export interface RelayEnv {
 
 export async function startRelayEnv(
   name: string,
-  o: { pools?: number; quickSize?: number; limits?: Partial<RelayLimitsConfig> } = {},
+  o: {
+    pools?: number;
+    quickSize?: number;
+    limits?: Partial<RelayLimitsConfig>;
+    /** Runs before each wait for a seed slot (e.g. to throw a 429 once). */
+    beforeSlotWait?: () => void;
+  } = {},
 ): Promise<RelayEnv> {
   const DS = `dataset_it_${name}`;
   const GS = `game_it_${name}`;
@@ -102,6 +108,7 @@ export async function startRelayEnv(
     limits: { confirmTimeoutMs: 20_000, ...o.limits },
     log: () => {},
     waitForSlot: async (slot) => {
+      o.beforeSlotWait?.();
       const { slot: now } = await env.clock();
       if (now <= slot + 2n) env.surfnet.timeTravelToSlot(Number(slot) + 3);
     },

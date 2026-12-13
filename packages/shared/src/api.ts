@@ -197,8 +197,10 @@ export interface CardSetInfo {
 //        Relay errors: 400 `bad_tx`; 403 `wrong_fee_payer` | `bad_signature` | `foreign_program` |
 //        `unexpected_instruction` | `not_your_account` | `not_quick_set`; 409 `already_predicted` |
 //        `in_flight` | `deal_not_open` | `last_deal_unplayed`; 422 `simulation_failed` (program error name in message);
-//        429 `rate_limited` | `too_many_deals` | `too_many_skips`; 502 `send_failed` | `settle_failed`; 503
-//        `relayer_low_sol` | `no_proof`.
+//        429 `rate_limited` | `too_many_deals` | `too_many_skips`; 502 `send_failed` | `settle_failed` |
+//        `deal_not_drawn` (the request landed; body also has `deal`, `signature`; send a deal request
+//        again and the relayer finishes that deal instead); 503 `relayer_low_sol` | `no_proof` |
+//        `rpc_busy` (Retry-After, Solana RPC rate limit; relay, rooms and faucet).
 // POST /v1/relay/deposit { tx }                     → RelayDepositResponse
 //        tx = deposit + set_session, signed by the wallet (owner), fee payer and rent payer =
 //        relayer, owner token = the wallet's tUSDC ATA, which must already hold tUSDC (faucet).

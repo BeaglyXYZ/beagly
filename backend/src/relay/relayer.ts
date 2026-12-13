@@ -92,6 +92,8 @@ const withSide = (d: QuickDeal, i: number, side: number) => {
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Slots a seed stays in SlotHashes (`SLOT_HASHES_WINDOW` in the program, state/quick.rs). */
+const SLOT_HASHES_WINDOW = 512n;
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
 
 export function createRelayer(deps: RelayerDeps) {
@@ -289,38 +291,101 @@ export function createRelayer(deps: RelayerDeps) {
         "unexpected_instruction",
         "This transaction is not a deal request.",
       );
+    const lockKey = `deal:${playerAccount}`;
+    const unfinished = await undrawnLastDeal(playerAccount, p.dealSeq);
+    if (unfinished) {
+      // The last request landed but was never drawn (e.g. a 429 cut the earlier call short):
+      // finish that deal instead of sending this one, so no orphan deal holds an open slot.
+      if (!locks.lock(lockKey))
+        throw new RelayError(409, "in_flight", "A deal request is already on its way.");
+      try {
+        const [row] = await deps.game`
+          SELECT request_tx FROM deals WHERE deal_address = ${unfinished.address}`;
+        await recordDeal(
+          p.owner,
+          playerAccount,
+          unfinished.address,
+          unfinished.setId,
+          unfinished.data,
+          {},
+        );
+        return await finishDeal(p.owner, playerAccount, unfinished, row?.request_tx ?? "");
+      } finally {
+        locks.unlock(lockKey);
+      }
+    }
     if (p.openDeals - (close ? 1 : 0) >= limits.maxOpenDeals)
       throw new RelayError(429, "too_many_deals", "Finish or close your open deals first.");
     await unplayed(p.owner, playerAccount, p.dealSeq, count);
-    const lockKey = `deal:${playerAccount}`;
     if (!locks.lock(lockKey))
       throw new RelayError(409, "in_flight", "A deal request is already on its way.");
     try {
       const signature = await cosign(decoded.transaction, "quick_request_deal");
-      const requested = await quickDeal(nextDeal);
-      if (!requested) throw new RelayError(502, "send_failed", "The deal was not created.");
-      await recordDeal(p.owner, playerAccount, nextDeal, setId, requested, { request: signature });
-      await waitForSlot(requested.seedSlot);
-      const drawSignature = await retry("quick_draw", async () => {
-        const cur = await quickDeal(nextDeal);
-        if (cur?.status === DealStatus.Dealt) return "" as Signature;
-        return sendOwn([getQuickDrawInstruction({ quickDeal: nextDeal, cardSet })], "quick_draw");
-      });
-      const dealt = await quickDeal(nextDeal);
-      if (!dealt || dealt.status !== DealStatus.Dealt)
-        throw new RelayError(502, "send_failed", "The cards were not drawn.");
-      await recordDeal(p.owner, playerAccount, nextDeal, setId, dealt, {
-        draw: drawSignature || undefined,
-      });
-      return {
-        signature,
-        drawSignature,
-        deal: nextDeal,
-        expiresAt: Number(dealt.expiresAt),
-      };
+      try {
+        const requested = await quickDeal(nextDeal);
+        if (!requested) throw new Error("the requested deal is not readable yet");
+        await recordDeal(p.owner, playerAccount, nextDeal, setId, requested, {
+          request: signature,
+        });
+        return await finishDeal(
+          p.owner,
+          playerAccount,
+          { address: nextDeal, setId, data: requested },
+          signature,
+        );
+      } catch (e) {
+        // The request landed: answering "try again" would make the client send a new request
+        // and orphan this deal. Name it; the next deal request finishes it (undrawnLastDeal).
+        log(`relay deal ${nextDeal} landed but was not drawn: ${(e as Error).message}`);
+        throw new RelayError(
+          502,
+          "deal_not_drawn",
+          `Your deal request landed (${nextDeal}) but its cards were not drawn yet. Send a deal request again to finish it.`,
+          "landed",
+          { deal: nextDeal, signature },
+        );
+      }
     } finally {
       locks.unlock(lockKey);
     }
+  }
+
+  /** The player's last deal if it is ours, not drawn yet and still drawable (seed in SlotHashes). */
+  async function undrawnLastDeal(playerAccount: Address, seq: bigint) {
+    if (seq === 0n) return null;
+    const [address] = await findQuickDealPda(playerAccount, seq - 1n);
+    const data = await quickDeal(address);
+    if (!data || data.status !== DealStatus.AwaitingDraw) return null;
+    const setId = (await quickSets()).get(data.cardSet);
+    if (setId === undefined) return null;
+    const slot = await rpc.getSlot({ commitment: "confirmed" }).send();
+    if (slot > data.seedSlot + SLOT_HASHES_WINDOW) return null;
+    return { address, setId, data };
+  }
+
+  /** Waits for the seed slot, sends `quick_draw` unless already drawn, records the cards. */
+  async function finishDeal(
+    owner: Address,
+    playerAccount: Address,
+    d: { address: Address; setId: number; data: QuickDeal },
+    signature: string,
+  ): Promise<RelayDealResponse> {
+    await waitForSlot(d.data.seedSlot);
+    const drawSignature = await retry("quick_draw", async () => {
+      const cur = await quickDeal(d.address);
+      if (cur?.status === DealStatus.Dealt) return "" as Signature;
+      return sendOwn(
+        [getQuickDrawInstruction({ quickDeal: d.address, cardSet: d.data.cardSet })],
+        "quick_draw",
+      );
+    });
+    const dealt = await quickDeal(d.address);
+    if (!dealt || dealt.status !== DealStatus.Dealt)
+      throw new RelayError(502, "send_failed", "The cards were not drawn.");
+    await recordDeal(owner, playerAccount, d.address, d.setId, dealt, {
+      draw: drawSignature || undefined,
+    });
+    return { signature, drawSignature, deal: d.address, expiresAt: Number(dealt.expiresAt) };
   }
 
   async function predict(wire: string, ip: string): Promise<RelayPredictResponse> {
