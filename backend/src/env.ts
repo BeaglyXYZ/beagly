@@ -52,11 +52,18 @@ const schema = z.object({
   ADMIN_ORIGIN: z.string().url().optional(),
   // Public https base URL of this API (Blink icons must be absolute). Defaults to the request origin.
   PUBLIC_API_URL: z.string().url().optional(),
+  // Trusted reverse proxies in front of the app, each appending one X-Forwarded-For entry.
+  // 1 = Caddy on this host with the app bound to 127.0.0.1; 0 = no proxy (XFF ignored).
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(4).default(1),
   RELAYER_SECRET_KEY: keypairBytes,
   RELAY_PER_MINUTE: z.coerce.number().int().positive().default(30),
   RELAY_PER_IP_PER_MINUTE: z.coerce.number().int().positive().default(120),
   RELAY_MAX_OPEN_DEALS: z.coerce.number().int().positive().default(2),
   RELAY_MAX_SKIPPED_PER_HOUR: z.coerce.number().int().positive().default(10),
+  RELAY_DEPOSIT_IP_MAX_PER_DAY: z.coerce.number().int().positive().default(10),
+  RELAY_DEPOSIT_WALLET_MAX_PER_DAY: z.coerce.number().int().positive().default(3),
+  RELAY_DEPOSIT_MAX_PER_DAY: z.coerce.number().int().positive().default(300),
+  RELAY_DEPOSIT_MAX_TOPUPS_PER_DAY: z.coerce.number().int().positive().default(1000),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
   // Settle sweeper (runs with the relayer): 1 = on (default), 0 = off.
   SWEEPER: z

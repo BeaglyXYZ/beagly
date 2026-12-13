@@ -18,13 +18,21 @@ import {
 
 export type RelayStatus = 400 | 403 | 404 | 409 | 422 | 429 | 502 | 503;
 
+/**
+ * Where a co-signed tx stopped, when known: `unsent` = refused before it was sent (simulation, no
+ * SOL), so it can never land; `landed` = it landed with a program error and the fee was paid.
+ */
+export type RelayStage = "unsent" | "landed";
+
 export class RelayError extends Error {
   readonly status: RelayStatus;
   readonly code: string;
-  constructor(status: RelayStatus, code: string, message: string) {
+  readonly stage?: RelayStage;
+  constructor(status: RelayStatus, code: string, message: string, stage?: RelayStage) {
     super(message);
     this.status = status;
     this.code = code;
+    this.stage = stage;
   }
 }
 
@@ -100,6 +108,9 @@ export async function decodeRelayTx(
   const limit = getTransactionMessageComputeUnitLimit(message);
   if (limit !== undefined && limit > limits.maxComputeUnits)
     throw new RelayError(403, "compute_limit", "The compute unit limit is too high.");
+  const price = message.version === 1 ? undefined : getTransactionMessageComputeUnitPrice(message);
+  if (price !== undefined && price > 0n && limit === undefined)
+    throw new RelayError(403, "compute_limit", "Set a compute unit limit with a priority fee.");
   const priority =
     message.version === 1
       ? (getTransactionMessagePriorityFeeLamports(message) ?? 0n)

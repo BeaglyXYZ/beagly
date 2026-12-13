@@ -26,6 +26,15 @@ note explains the rules behind it.
   `POST /v1/relay/quick` takes `quick_predict` alone and returns both signatures, `correct` and
   `credited`. The settle is a second tx sent by the relayer, so the outcome is never signed by the
   player. Then `GET /v1/reveal/:setId/:leaf` answers 200.
+- **Sponsored deposit:** `POST /v1/relay/deposit { tx }` takes `deposit` + `set_session` signed by
+  the wallet, fee payer and rent payer = relayer, from the wallet's tUSDC ATA, which must already hold
+  tUSDC (the faucet). It returns `RelayDepositResponse` (`createdAccount` says whether the relayer
+  paid the PlayerAccount rent; it gets it back on `close_player_account`). So a judge with 0 SOL can
+  play Quick: faucet, then this route, then the session key plays through the other relay routes.
+  One sponsored account creation per wallet ever (409 `already_sponsored`), a few sponsored deposits
+  per wallet and per IP per day (429 `wallet_limit` / `ip_limit`), a global daily cap on creations and on top-ups
+  (429 `daily_cap`); 403 `no_tusdc` without faucet tUSDC; 403 `bad_session` unless the session
+  expires between now + 60 s and now + 7 days.
 - **Faucet (#57):** `POST /v1/faucet { wallet }` mints devnet tUSDC (creating the token account) and
   returns `FaucetResponse`; 429 `cooldown` also carries `nextClaimAt`. `GET /v1/faucet/status`
   says when the wallet can claim again (`null` = now).

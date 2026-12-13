@@ -8,13 +8,22 @@ export { RelayError } from "./validate.ts";
 
 const body = z.object({ tx: z.string().min(1).max(4096) });
 
-export function clientIp(c: Context): string {
+/**
+ * The caller's IP for rate limits. `proxyHops` = trusted proxies in front of the app, each
+ * appending one X-Forwarded-For entry (`TRUSTED_PROXY_HOPS`; 1 = Caddy on the same host, the app
+ * bound to 127.0.0.1 so nothing reaches it around Caddy). The client is the entry the outermost
+ * trusted proxy appended; entries before it are client-written and ignored. 0 = no proxy: the
+ * socket address, X-Forwarded-For ignored.
+ */
+export function clientIp(c: Context, proxyHops = 1): string {
+  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+  const socket = env?.incoming?.socket?.remoteAddress ?? "unknown";
+  if (proxyHops <= 0) return socket;
   const hops = (c.req.header("x-forwarded-for") ?? "")
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
-  return hops[hops.length - 1] ?? env?.incoming?.socket?.remoteAddress ?? "unknown";
+  return hops[hops.length - proxyHops] ?? socket;
 }
 
 const fail = (c: Context, e: unknown) => {
@@ -27,12 +36,13 @@ const fail = (c: Context, e: unknown) => {
   );
 };
 
-export function relayApi(relayer: Relayer) {
+export function relayApi(relayer: Relayer, o: { proxyHops?: number } = {}) {
   const app = new Hono();
   app.get("/v1/relay", (c) => c.json(relayer.info()));
   for (const [path, run] of [
     ["/v1/relay/quick/deal", relayer.deal],
     ["/v1/relay/quick", relayer.predict],
+    ["/v1/relay/deposit", relayer.deposit],
   ] as const)
     app.post(path, async (c) => {
       const parsed = body.safeParse(await c.req.json().catch(() => null));
@@ -42,7 +52,7 @@ export function relayApi(relayer: Relayer) {
           400,
         );
       try {
-        return c.json(await run(parsed.data.tx, clientIp(c)));
+        return c.json(await run(parsed.data.tx, clientIp(c, o.proxyHops)));
       } catch (e) {
         return fail(c, e);
       }

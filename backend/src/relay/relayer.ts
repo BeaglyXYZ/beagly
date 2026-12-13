@@ -22,6 +22,7 @@ import type {
   SolanaRpcApi,
 } from "@solana/kit";
 import type { Sql } from "../data/db.ts";
+import { createDepositRelay, DEFAULT_DEPOSIT_LIMITS, type DepositLimits } from "./deposit.ts";
 import { createLimiter } from "./limiter.ts";
 import {
   account,
@@ -36,7 +37,7 @@ import {
 import { createSender } from "./send.ts";
 import { decodeRelayTx, RelayError } from "./validate.ts";
 
-export interface RelayLimitsConfig {
+export interface RelayLimitsConfig extends DepositLimits {
   perMinute: number;
   perIpPerMinute: number;
   maxOpenDeals: number;
@@ -48,6 +49,7 @@ export interface RelayLimitsConfig {
 }
 
 export const DEFAULT_RELAY_LIMITS: RelayLimitsConfig = {
+  ...DEFAULT_DEPOSIT_LIMITS,
   perMinute: 30,
   perIpPerMinute: 120,
   maxOpenDeals: 2,
@@ -489,9 +491,25 @@ export function createRelayer(deps: RelayerDeps) {
     }
   }
 
+  const sponsoredDeposit = createDepositRelay({
+    rpc,
+    relayer: deps.relayer,
+    game: deps.game,
+    limits,
+    now,
+    log,
+    decode: (wire) => decodeRelayTx(wire, relayer, { programId, ...limits }),
+    config,
+    cosign,
+  });
+  async function deposit(wire: string, ip: string) {
+    if (!ipLimiter.take(ip)) throw tooMany();
+    return sponsoredDeposit.deposit(wire, ip);
+  }
+
   const info = (): RelayInfo => ({ relayer });
 
-  return { info, deal, predict, settle };
+  return { info, deal, predict, settle, deposit, reconcileDeposits: sponsoredDeposit.reconcile };
 }
 
 export type Relayer = ReturnType<typeof createRelayer>;
