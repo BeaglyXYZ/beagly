@@ -1,0 +1,119 @@
+/* Navbar in the style of hellonear: transparent at the top, a floating pill after scrolling. */
+.nav {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 clamp(16px, 5vw, 120px);
+  pointer-events: none;
+}
+
+.bar {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: auto;
+  width: 100%;
+  max-width: 1200px;
+  height: 80px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition:
+    height 0.45s var(--ease),
+    margin 0.45s var(--ease),
+    padding 0.45s var(--ease),
+    background 0.45s,
+    border-color 0.45s,
+    box-shadow 0.45s,
+    backdrop-filter 0.45s;
+}
+
+.nav[data-scrolled="true"] .bar {
+  height: 60px;
+  margin-top: 14px;
+  padding: 0 10px 0 26px;
+  background: rgb(20 20 26 / 0.72);
+  border-color: rgb(255 255 255 / 0.08);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+.logo {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #fff;
+  text-decoration: none;
+  font-size: 1.4rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.logo img {
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.45));
+}
+
+.links {
+  display: flex;
+  gap: 2rem;
+}
+
+.links a {
+  color: rgb(255 255 255 / 0.72);
+  text-decoration: none;
+  font-size: 15px;
+  line-height: 1;
+  transition: color 0.2s;
+}
+
+.links a:hover,
+.links a:focus-visible {
+  color: var(--accent);
+}
+
+.cta {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+@media (max-width: 760px) {
+  .links {
+    display: none;
+  }
+  .bar {
+    grid-template-columns: 1fr 1fr;
+    height: 64px;
+  }
+  .nav[data-scrolled="true"] .bar {
+    height: 56px;
+    margin-top: 10px;
+    padding: 0 8px 0 18px;
+  }
+  .logo {
+    font-size: 1.2rem;
+  }
+  .cta {
+    height: 38px;
+    padding: 0 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}
