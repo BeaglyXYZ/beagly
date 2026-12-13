@@ -13,8 +13,8 @@ Status key: **done** (seen in the repo or on devnet on 12 Dec), **missing**, **c
 
 | Requirement (listing wording) | Where Beagly meets it | Status | Owner |
 | --- | --- | --- | --- |
-| "A link to your live app or demo" | No hosted app yet; `frontend/app` is a placeholder screen. Issue #27 (deploy) | missing | Dimas, Izhar |
-| "A public GitHub repo" | `BeaglyXYZ/beagly` is **PRIVATE** (`gh repo view`, 12 Dec). Must be made public before submitting; first re-check history for secrets (no `.env` or keypair has ever been committed, checked with `git log --diff-filter=A`) | missing | Axel |
+| "A link to your live app or demo" | Backend live at `https://165-22-252-6.sslip.io` (13 Dec); the game app is still a placeholder on `main`, so there is no app to link. Issue #27 (deploy) | missing | Dimas, Izhar |
+| "A public GitHub repo" | `BeaglyXYZ/beagly` is **PRIVATE** (`gh repo view`, 12 Dec). Must be made public before submitting; first re-check history for secrets. Checked on 13 Dec across all branches: no `.env` or keypair file was ever added (`git log --all --diff-filter=A`), no key-shaped string was ever added, and the real CoinGecko key and `SALT_MASTER_KEY` from `backend/.env` appear in no commit (`git log --all -S`). Re-run just before flipping | missing | Axel |
 | "A demo video of up to 3 minutes (YouTube, Loom or X), viewable by anyone with the link" | Issue #39 | missing | Izhar |
 | README: "setup steps" | `README.md` → Run it | done | |
 | README: "an .env.example (no real keys)" | `backend/.env.example`, `frontend/app/.env.example`, `frontend/landing/.env.example` | done, but see §4 | |
@@ -44,9 +44,9 @@ Status key: **done** (seen in the repo or on devnet on 12 Dec), **missing**, **c
 | Criterion | Evidence in the repo | Gap |
 | --- | --- | --- |
 | Usefulness ("Would someone use it next week?") | The why in the README; free Practice mode | Playtest with newcomers (#38) |
-| Coingecko data at work | Endpoint table, ~20,900 recorded calls, public rule recomputable from one endpoint | Cards must be visible in the app |
+| Coingecko data at work | Endpoint table, 26,314 recorded calls, public rule recomputable from one endpoint | Cards must be visible in the app |
 | Execution ("a judge can run it from the README") | Run it section; unit tests pass without keys | Hosted app; a judge without a CoinGecko key cannot build the dataset, so the hosted app matters |
-| Solana integration | Program, Merkle commitments, SlotHashes draws, session keys, relayer, devnet addresses | No card set published yet; "Verified on Solana" panel (#36) |
+| Solana integration | Program, Merkle commitments, SlotHashes draws, session keys, relayer, devnet addresses, four published card sets, live rooms and Quick settles | "Verified on Solana" panel (#36) |
 | Design and demo ("clear 3-minute story") | | Video (#39), screenshots |
 | Track lens: "could someone new to crypto use it without help?" | Practice needs no wallet | Onboarding (#29), usability pass (#38) |
 
@@ -67,7 +67,7 @@ Status key: **done** (seen in the repo or on devnet on 12 Dec), **missing**, **c
 
 ## 5. Final steps (each needs Axel's approval)
 
-- [ ] Card sets published on devnet; add their addresses to the README devnet table
+- [x] Card sets published on devnet; add their addresses to the README devnet table
 - [ ] App deployed; live link in the README and the submission
 - [ ] Screenshots/GIFs in `docs/screenshots/`, README placeholders replaced
 - [ ] Demo video (≤ 3 min) uploaded, link in the README
@@ -75,6 +75,7 @@ Status key: **done** (seen in the repo or on devnet on 12 Dec), **missing**, **c
       `dataset.api_calls`
 - [ ] Repo made public after a last secret check
 - [ ] Excluded-countries list checked
+- [ ] Form text ready in `docs/submission.md`; fill its TODOs
 - [ ] Submit on Superteam Earn, Consumer Apps track, before 15 Dec 2026 23:59 UTC: live app link,
       repo link, video link
 

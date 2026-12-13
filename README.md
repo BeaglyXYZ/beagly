@@ -9,11 +9,12 @@ check it.
 Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).
 "Beagly" is the repository name; the product name is still being chosen.
 
-> **Status (13 Dec 2026).** This README separates what is merged from what is in progress. Merged:
+> **Status (13 Dec 2026).** This README separates what is live from what is in progress. Live:
 > the CoinGecko data pipeline, the public RUG/RUN rule and the studies behind it, the Detective
-> (hints without an LLM), the Anchor program (live on devnet with four published card sets), and
-> the card and reveal API, which is live (see [Try it](#try-it)). In progress: the relayer (in
-> review), rooms, and the game UI (the app is a placeholder screen today). See [Status](#status).
+> (hints without an LLM), the Anchor program on devnet with four published card sets, and the whole
+> backend: card and reveal API, Daily Challenge, tUSDC faucet, sponsored deposit, Quick relayer and
+> settle sweeper, Battle Royale rooms, leaderboard and admin API (see [Try it](#try-it)). In
+> progress: the game UI and the landing page. See [Status](#status).
 
 ## Try it
 
@@ -21,13 +22,17 @@ API base: `https://165-22-252-6.sslip.io` (temporary; will move to the brand dom
 
 ```sh
 API=https://165-22-252-6.sslip.io
-curl -s $API/v1/health/coingecko   # {"ok":true}: the backend reaches the CoinGecko API
-curl -s $API/v1/practice/next      # a disguised Practice card: T0+24h features, sources, attribution
-curl -s $API/api/actions/daily     # today's Daily Challenge (Solana Actions GET)
+curl -s $API/v1/health/coingecko          # {"ok":true}: the backend reaches the CoinGecko API
+curl -s $API/v1/practice/next             # a disguised Practice card: T0+24h features, sources, attribution
+curl -s $API/api/actions/daily            # today's Daily Challenge (Solana Actions GET)
+curl -s $API/v1/rooms                     # open Battle Royale rooms scheduled onchain
+curl -s "$API/v1/leaderboard?period=all"  # players ranked by settled predictions
+curl -s $API/v1/health/sweeper            # the server-side Quick settle sweeper
 ```
 
-All three returned HTTP 200 on 12 Dec 2026 at 20:08 UTC. The Daily Challenge answered "No
-challenge today" then, because the first day opens on 13 Dec 2026 at 00:00 UTC.
+All six returned HTTP 200 on 13 Dec 2026 at 07:32 UTC. At that time the Daily Challenge was day #1
+("Beagly Daily Challenge #1: RUG or RUN?"), one public room was open, and the leaderboard already
+held settled Quick predictions from devnet players.
 
 ## Contents
 
@@ -72,15 +77,16 @@ reveal.
 | Mode | How it works |
 | --- | --- |
 | **Practice** | Free, no wallet. Predict, see the reveal, learn the clue. Every answer can be checked against the card set's onchain root. |
-| **Quick** | Predict against the house vault with devnet test USDC (tUSDC). The stake is fixed per card set by admins; you only swipe. The prediction and its settlement happen in one transaction. Scrolling past a card skips it at no cost; a skipped card is never shown again. |
+| **Quick** | Predict against the house vault with devnet test USDC (tUSDC). The stake is fixed per card set by admins; you only swipe. Your prediction lands onchain first; the relayer settles it right after in a separate transaction, so the app never holds the answer before you commit. Scrolling past a card skips it at no cost; a skipped card is never shown again. |
 | **Battle Royale** | Rooms of 2 to 16 players. Everyone gets the same card each round, picks are sealed until the timer ends, wrong predictions are eliminated, survivors split the pot. No skipping: no prediction in time counts as wrong. Timing and room rules are set by admins. |
 
 **Deposit once, then swipe.** In Quick and Battle Royale the player signs one transaction that
 deposits tUSDC into a program-owned account and registers a short-lived **session key** kept in the
 browser. Swipes are signed by that key, with no wallet popup. The session key can only place
 predictions from the deposited balance, within its limit and expiry; it can never withdraw or
-transfer. Withdrawals are signed by the player's wallet. A relayer pays the transaction fees, so
-players need no SOL.
+transfer. Withdrawals are signed by the player's wallet. A relayer pays the transaction fees and
+the account rent, so players need no SOL: a new player claims 100 tUSDC from the in-app faucet
+(once per 24 hours), and the deposit + session transaction is co-signed and paid by the relayer.
 
 Beagly is a prediction game about reading data. All value in Quick and Battle Royale is devnet
 tUSDC, which has no market value.
@@ -253,9 +259,11 @@ Design: [`docs/design/game-modes.md`](docs/design/game-modes.md),
   after `seed_slot` from the `SlotHashes` sysvar, the set's root and a nonce. Quick cards are marked
   in a `used` bitmap and dealt once globally, because a revealed answer is public.
 - **Reveal is a Merkle proof.** `reveal_card` (Practice) and `quick_settle` verify the leaf against
-  the committed root. In Quick, `quick_predict` + `quick_settle` run in one transaction signed by
-  the session key, with the relayer as fee payer. If the relayer withholds a reveal,
-  `quick_claim_timeout` pays the player as if they were right.
+  the committed root. In Quick, `quick_predict` is signed by the session key (relayer as fee
+  payer) and `quick_settle` follows in a separate transaction, so no client sees the answer before
+  the prediction is onchain. If a reveal is withheld, `quick_claim_timeout` pays the player as if
+  they were right after 300 s; a settle sweeper on the server settles every predicted card,
+  including ones played without the relayer, well before that.
 - **Battle Royale** picks are sealed (`sha256` commitment in `Room.commits`) and revealed after the
   timer. All wrong in a round voids the round; the house never adds to a room's pot.
 - **Accounts:** `Config` (authority, admin list, relayer, mint, Quick parameters, pause per mode),
@@ -265,14 +273,17 @@ Design: [`docs/design/game-modes.md`](docs/design/game-modes.md),
 - **Upgradeable deploy.** BPF Upgradeable Loader, SBPFv3 (devnet only accepts v3 for new deploys),
   never `--final`. Every account starts with a `version` byte and long-lived accounts keep zeroed
   `_reserved` space, so new fields need no migration. The upgrade authority and the config
-  authority are separate keys.
+  authority are separate keys. Anything that bounds what the house can lose (`update_config`,
+  `publish_card_set`, `set_card_set_stake`) is for the config authority only; other admins can
+  pause, fund the house and schedule rooms.
 - **Tests:** LiteSVM tests per area in `contract/programs/beagly/tests`, and end-to-end tests on an
   embedded Surfpool network with real transactions through the generated client (including an
   in-place program upgrade).
 
 ### Devnet addresses
 
-Each address below was read from devnet with `getAccountInfo` on 12 Dec 2026.
+Each address below was read from devnet with `getAccountInfo` on 12 Dec 2026; the room scheduler
+and the upgrade transaction were re-read on 13 Dec 2026.
 
 | What | Address |
 | --- | --- |
@@ -287,9 +298,13 @@ Each address below was read from devnet with `getAccountInfo` on 12 Dec 2026.
 | Config authority and admin | [`D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK`](https://explorer.solana.com/address/D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK?cluster=devnet) |
 | Relayer (fee payer) | [`5Xdf5re29oJpuvtxXxW7g1kK1TUZkSxWswLcfjkZtqh7`](https://explorer.solana.com/address/5Xdf5re29oJpuvtxXxW7g1kK1TUZkSxWswLcfjkZtqh7?cluster=devnet) |
 | Upgrade authority (deployer, to move to a multisig) | [`2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o`](https://explorer.solana.com/address/2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o?cluster=devnet) |
+| Room scheduler (admin, backend room worker) | [`8YAtjhrTdaf3GT7UTumJqLw68ua8iDEnaiEwXEb2G4Wk`](https://explorer.solana.com/address/8YAtjhrTdaf3GT7UTumJqLw68ua8iDEnaiEwXEb2G4Wk?cluster=devnet) |
 
 Transactions: [deploy](https://explorer.solana.com/tx/hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227?cluster=devnet),
-[config init](https://explorer.solana.com/tx/2vBmvkxdo6dQJ6YAckcaJGyWXMZ8FTpgyQQcHGtShvLYgNgJi628qXtMLNHmTsQLrhD61N8VkjT77eZZQbwuuxEy?cluster=devnet).
+[config init](https://explorer.solana.com/tx/2vBmvkxdo6dQJ6YAckcaJGyWXMZ8FTpgyQQcHGtShvLYgNgJi628qXtMLNHmTsQLrhD61N8VkjT77eZZQbwuuxEy?cluster=devnet),
+[upgrade of 13 Dec 2026](https://explorer.solana.com/tx/5QRXzMUAs7sxQFNXvbajMc8wnVyZYAUaWoA57LPPfe7g3je4PakEnAmyY4dFyGUJ74eZdPCW2zBZB1TRA8KVFgr2?cluster=devnet)
+(authority-only house limits, public/private room id ranges; checked after it by simulations on
+devnet).
 Devnet parameters: Quick house edge 300 bps, max liability 100 bps of the free vault, daily limit
 500 tUSDC; Battle Royale 15 s to pick, 15 s to reveal, 10 rounds, 2–16 players, fee 200 bps,
 entries 1 / 5 / 10 tUSDC.
@@ -410,6 +425,13 @@ pnpm contract:e2e          # end-to-end on an embedded Surfpool network (needs t
 Backend integration tests (`pnpm --filter @beagly/backend test:integration`) use the local
 Postgres and a few live CoinGecko calls.
 
+Last full run on `main` (3e3650a, 13 Dec 2026): lint 195 files clean, typecheck clean, backend unit
+213/213, shared 2/2, LiteSVM 100/100, backend integration 116/116 (deposit, relayer, rooms, sweeper,
+faucet, admin, Daily Challenge, on an embedded Surfpool network). Load tests live in
+`backend/test/load/` (`load:relayer`, `load:rooms`, `load:deposit`, `load:progress`, `load:admin`);
+`load:progress` answered 500 of 500 leaderboard and progress requests with p95 under 55 ms over
+2,000 wallets and 40,000 predictions.
+
 ## Status
 
 | Part | State |
@@ -423,10 +445,15 @@ Postgres and a few live CoinGecko calls.
 | Game database schema and migrations | Merged (#76) |
 | Card and reveal API `/v1` | Merged (#78), live at the [API base](#try-it) |
 | Backend hosting | Live at the [API base](#try-it) (temporary host; brand domain to come) |
-| Relayer and sponsor | In review (PR #79, open) |
-| Rooms service, admin API | In progress |
-| Game UI (feed, swipe, reveal, Quick, rooms, "Verified on Solana" panel), landing page | In progress (placeholder screens today) |
-| Live recorder (real 24 h snapshots of new tokens with holders and security) | Merged (`live:run` worker); not deployed yet, so no live card exists yet |
+| Relayer: Quick deal, predict and settle; sponsored deposit (players need no SOL); RPC rate-limit handling (#79, #92, #99) | Live |
+| Settle sweeper on the server: settles every predicted Quick card, health at `/v1/health/sweeper` (#90) | Live |
+| tUSDC faucet, 100 tUSDC per wallet per 24 h (#57) | Live |
+| Battle Royale rooms: scheduled public rooms, private rooms with a code, server reveals picks after the timer (#88) | Live |
+| Leaderboard and player progress (#97) | Live |
+| Admin API, Sign In With Solana, admin actions built as unsigned transactions the admin's wallet signs (#98) | Live |
+| Program upgrade: house limits for the config authority only, public/private room id ranges (#89, #91) | Live on devnet, 13 Dec 2026 |
+| Game UI (feed, swipe, reveal, Quick, rooms, "Verified on Solana" panel), landing page | In progress (placeholder screens on `main` today) |
+| Live recorder (real 24 h snapshots of new tokens with holders and security) | Running on the backend server since 13 Dec 2026 01:00 UTC; the first 24 h snapshots are due on 14 Dec 2026 |
 | Daily Challenge | Live (Actions API on Practice set 4; the first day opens 13 Dec 2026 00:00 UTC). No X unfurl today (Blink clients down); playable via [Solana Pay links](#daily-challenge), wallet scan not proven yet |
 
 All code in this repository was written during the hackathon (first commit 12 Dec 2026).
