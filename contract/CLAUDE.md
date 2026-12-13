@@ -113,10 +113,11 @@ Live and upgradeable. Re-check any time with `pnpm devnet:init status` (read-onl
 
 | What | Value |
 | --- | --- |
-| Program | `96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm` (SBPFv3, 683,328 bytes, slot 532283537) |
+| Program | `96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm` (SBPFv3, 687,744 bytes, sha256 `de39c613…aeae56e`, upgraded at slot 532455952: authority-only money admin #89, room id ranges #91) |
 | ProgramData | `8jctigPait3mmnUiRGVikQFyjNGc5WGho4FkacXvqjbn` |
 | Upgrade authority | deployer `2nWSXhWEXp3pgF2Wsg8BtuJ56XYgcuherbneN6CNzU3o` (`~/.config/beagly/deployer.json`), not final |
-| Deploy tx | `hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227` |
+| Deploy tx | `hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227` (first deploy, slot 532283537) |
+| Last upgrade tx | `5QRXzMUAs7sxQFNXvbajMc8wnVyZYAUaWoA57LPPfe7g3je4PakEnAmyY4dFyGUJ74eZdPCW2zBZB1TRA8KVFgr2` (13 Dec 2026), ProgramData extended by 10,240 bytes first. Checked after it by simulation on devnet: `update_config` by the scheduler admin → `Unauthorized` (6000), by the authority → ok; `schedule_room` with id 2^63 → `RoomIdOutOfRange` (6052), a public id → ok |
 | tUSDC mint (6 decimals) | `ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk`, mint authority = backend server faucet key `7aNxiqDVX2VWeR8RBZRJzWrWDZ5NStWs56cHnwvB6meS` (generated on the server, #57; private key never left it), moved from the old faucet key `AVHm4MLN5TGbwh4tfXSQ9DwXF68oo2RfGsfiPfhiVQK8` by tx `2Sq7UB2r17iDS4FRs2Qcbxt9Br25uVAUd9nvQCqPGqUmBUccMxbtZyzdvZHyfncnKYdG41tnPgKbwEuMHqutgtTt` (13 Dec 2026); first hand-over from the config authority: tx `53ixg1eAFzV29KFTQ97SmG1KwpPuepLNGEjAkr7Hf68XmWTa69xxmKv72w9F2SxXGtbpV63m5pN3GQ2KSADvg1LR`. `fund-house` can no longer mint tUSDC from this machine |
 | Config | `FjUxephZhHxPuhZo5xkiQ8cGNC6JipY2kW8u4x5E4vXK` |
 | Config authority and admin | `D2QBMU7MQbS5nysejLHnL27P7cadUV11pYh9mnDshZAK` (`~/.config/beagly/authority.json`) |
@@ -170,6 +171,13 @@ header of the script). Running the devnet scripts spends SOL: Axel's approval, e
   and new deploy slot and the sha256 of the deployed bytes (dumped and compared with the local
   file). If it stops after the buffer was written, `solana program close <buffer>` returns the
   buffer's rent.
+- **Extending ProgramData differs per cluster** (13 Dec 2026). Devnet refuses
+  `ExtendProgramChecked` (invalid instruction data: not active there yet) and accepts the plain
+  `ExtendProgram` only with the System Program account passed; solana-test-validator 3.0 refuses the
+  plain form ("superseded by ExtendProgramChecked"). `loader-v3.ts` tries the checked form and falls
+  back on that refusal (free: it happens in simulation). Two failed upgrade attempts came from
+  testing only on a local validator: **before every devnet upgrade, simulate each loader
+  instruction against devnet itself** (`simulateTransaction`, `sigVerify: false`), not only locally.
 - **ProgramData size: no headroom at first deploy, extend when needed.** `--max-len` defaults to
   the binary size (`BEAGLY_MAX_LEN` overrides). The binary is ~0.8 MB; 2× headroom would lock
   ~5.5 SOL more rent on devnet, where SOL is scarce, while `solana program extend` costs one
@@ -273,6 +281,12 @@ token accounts after burning the test tUSDC), so a completed run costs only the 
   one other player drops per round, so the room ends after N-1 rounds. Every pick is committed and
   revealed early, so no window has to run out. Checks the pot against game-modes.md §2 (share, fee to
   house, balances after claims), then `close_room` and cash-out.
+
+Since the tUSDC mint authority moved to the server's faucet key (`7aNx…`, #57), this machine can no
+longer mint, so `devnet:smoke` stops at its preflight here ("mint authority is 7aNx…, not the faucet
+key"). Until the script funds its players through the public faucet API, test a devnet upgrade with
+simulations (see Upgrades) and a Quick game through the live API (faucet, deposit + session, deal +
+draw, predict).
 
 `--dry-run` runs the preflight (mint authority = faucet key, admin, set kind and root, house cap,
 funds) and prints the cost estimate without sending. Progress goes to stderr, the JSON summary
