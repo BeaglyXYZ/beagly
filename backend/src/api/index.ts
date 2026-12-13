@@ -199,9 +199,9 @@ export function cardApi(deps: CardApiDeps) {
       return fail(c, 404, "not_found", "Card not found.");
     if (s.kind !== "practice" && !(await store.isRevealed(s.setId, leafIndex, now())))
       return fail(c, 403, "not_revealed", "This card is revealed once its result is on Solana.");
-    const reveal = await withClues(s, leafIndex);
-    if (!reveal) return fail(c, 404, "not_found", "Card not found.");
-    return c.json({ reveal, attribution: ATTRIBUTION } satisfies RevealResponse);
+    const [reveal, card] = await Promise.all([withClues(s, leafIndex), store.card(s, leafIndex)]);
+    if (!reveal || !card) return fail(c, 404, "not_found", "Card not found.");
+    return c.json({ card, reveal, attribution: ATTRIBUTION } satisfies RevealResponse);
   });
 
   app.get("/v1/quick/deal/:dealAddress", async (c) => {
