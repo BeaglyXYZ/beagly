@@ -63,3 +63,16 @@ export function nextStep(
     }
   }
 }
+
+/** Seconds before a room's start from which the worker ticks fast. */
+export const URGENT_WINDOW_SECS = 15;
+
+/**
+ * A room whose next step is due within seconds: live (draw, 15 s pick and reveal windows), or open
+ * and starting soon. The worker ticks every second for these and slowly otherwise; claims and
+ * close after the end are not time-critical.
+ */
+export function urgent(r: Pick<RoomFacts, "status" | "startTs">, now: number): boolean {
+  if (r.status === "AwaitingDraw" || r.status === "Picking") return true;
+  return r.status === "Open" && r.startTs - now <= URGENT_WINDOW_SECS;
+}

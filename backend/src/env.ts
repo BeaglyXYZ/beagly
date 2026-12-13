@@ -46,7 +46,11 @@ const schema = z.object({
     .string()
     .regex(/^[0-9a-fA-F]{64}$/, "SALT_MASTER_KEY must be 32 bytes hex")
     .optional(),
+  // Sends and confirms transactions (relayer, faucet, rooms).
   SOLANA_RPC_URL: z.string().url().default("https://api.devnet.solana.com"),
+  // Reads that poll or fan out (sweeper scan, room worker reads, card and chain read routes), so
+  // they can use another endpoint and never starve the senders. Defaults to SOLANA_RPC_URL.
+  SOLANA_SCAN_RPC_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
   BEAGLY_PROGRAM_ID: z.string().optional(),
   FRONTEND_ORIGIN: z.string().default("http://localhost:3000"),
   ADMIN_ORIGIN: z.string().url().optional(),
@@ -70,7 +74,7 @@ const schema = z.object({
     .enum(["0", "1"])
     .default("1")
     .transform((v) => v === "1"),
-  SWEEPER_INTERVAL_MS: z.coerce.number().int().min(1000).max(30_000).default(5000),
+  SWEEPER_INTERVAL_MS: z.coerce.number().int().min(1000).max(60_000).default(5000),
   FAUCET_SECRET_KEY: keypairBytes,
   FAUCET_AMOUNT: z.coerce.number().positive().max(1000).default(100),
   FAUCET_COOLDOWN_HOURS: z.coerce.number().positive().default(24),
@@ -84,7 +88,9 @@ const schema = z.object({
     .transform((v) => new Uint8Array(Buffer.from(v, "hex")))
     .optional(),
   ROOMS_WORKER: z.enum(["on", "off"]).default("on"),
-  ROOMS_TICK_MS: z.coerce.number().int().min(200).default(1000),
+  // Idle tick; ROOMS_URGENT_TICK_MS applies while a room is live or within 15 s of its start.
+  ROOMS_TICK_MS: z.coerce.number().int().min(200).default(5000),
+  ROOMS_URGENT_TICK_MS: z.coerce.number().int().min(200).max(3000).default(1000),
   ROOMS_SCHEDULE_MINUTES: z.coerce.number().int().positive().default(10),
   ROOMS_SCHEDULE_ENTRIES: z
     .string()
@@ -103,4 +109,5 @@ export const env = schema
         message: "PUBLIC_API_URL is required when NODE_ENV=production",
       });
   })
+  .transform((e) => ({ ...e, SOLANA_SCAN_RPC_URL: e.SOLANA_SCAN_RPC_URL ?? e.SOLANA_RPC_URL }))
   .parse(process.env);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextStep, type RoomFacts } from "./step.ts";
+import { nextStep, type RoomFacts, urgent } from "./step.ts";
 
 const base: RoomFacts = {
   status: "Open",
@@ -78,4 +78,14 @@ test("an ended room is claimed for every unclaimed player, then closed", () => {
   assert.deepEqual(nextStep({ ...done, claimed: 0b111 }, at(2000), []), { kind: "close" });
   const cancelled: RoomFacts = { ...base, status: "Cancelled", playerCount: 0 };
   assert.deepEqual(nextStep(cancelled, at(2000), []), { kind: "close" });
+});
+
+test("urgent: a live room, or an open one within 15 s of its start, needs the fast tick", () => {
+  assert.equal(urgent({ status: "Open", startTs: 1000 }, 900), false);
+  assert.equal(urgent({ status: "Open", startTs: 1000 }, 985), true);
+  assert.equal(urgent({ status: "Open", startTs: 1000 }, 1010), true);
+  assert.equal(urgent({ status: "AwaitingDraw", startTs: 1000 }, 1010), true);
+  assert.equal(urgent({ status: "Picking", startTs: 1000 }, 5000), true);
+  assert.equal(urgent({ status: "Finished", startTs: 1000 }, 1010), false);
+  assert.equal(urgent({ status: "Cancelled", startTs: 1000 }, 990), false);
 });

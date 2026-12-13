@@ -46,11 +46,15 @@ if (dataset && env.DAILY_SET_ID !== undefined) {
 
 app.get("/health", (c) => c.json({ ok: true }));
 
+// Polling reads (sweeper scan, room worker reads) go to SOLANA_SCAN_RPC_URL with one retry, so a
+// 429 reaches their backoff fast; sends and confirms keep SOLANA_RPC_URL.
+const scanRpc = createRetryingRpc(env.SOLANA_SCAN_RPC_URL, 2);
+
 // Daily Challenge Blink (Solana Actions): /actions.json and /api/actions/*, own CORS.
 app.route(
   "/",
   dailyActions({
-    rpcUrl: env.SOLANA_RPC_URL,
+    rpcUrl: env.SOLANA_SCAN_RPC_URL,
     programId: env.BEAGLY_PROGRAM_ID,
     publicUrl: env.PUBLIC_API_URL,
     appUrl: env.FRONTEND_ORIGIN,
@@ -65,7 +69,7 @@ if (env.DATABASE_URL && dataset)
     cardApi({
       dataset,
       game: openDb(env.DATABASE_URL, env.GAME_SCHEMA, { readOnly: true }),
-      chain: rpcChainReader(env.SOLANA_RPC_URL, env.BEAGLY_PROGRAM_ID),
+      chain: rpcChainReader(env.SOLANA_SCAN_RPC_URL, env.BEAGLY_PROGRAM_ID),
       programId: env.BEAGLY_PROGRAM_ID ?? BEAGLY_PROGRAM_ADDRESS,
       practiceSetId: env.PRACTICE_SET_ID,
       proxyHops: env.TRUSTED_PROXY_HOPS,
@@ -99,7 +103,11 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
   // Settles every Quick prediction on chain, relayed or not, before quick_claim_timeout can pay
   // it. In this process so it shares the relayer's per-card locks (no double settle fees).
   if (env.SWEEPER) {
-    const sweeper = createSweeper({ rpc, relayer, intervalMs: env.SWEEPER_INTERVAL_MS });
+    const sweeper = createSweeper({
+      rpc: scanRpc,
+      relayer,
+      intervalMs: env.SWEEPER_INTERVAL_MS,
+    });
     app.route("/", sweeperApi(sweeper, env.SWEEPER_INTERVAL_MS));
     sweeper.start();
   }
@@ -129,7 +137,8 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
   );
   if (env.ROOMS_WORKER === "on")
     createRoomWorker({
-      rpc: roomsRpc,
+      rpc: scanRpc,
+      sendRpc: roomsRpc,
       relayer: relayerKey,
       ...(env.SCHEDULER_SECRET_KEY
         ? { scheduler: await createKeyPairSignerFromBytes(env.SCHEDULER_SECRET_KEY) }
@@ -141,6 +150,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
         entries: env.ROOMS_SCHEDULE_ENTRIES,
       },
       tickMs: env.ROOMS_TICK_MS,
+      urgentTickMs: env.ROOMS_URGENT_TICK_MS,
     }).start();
 }
 

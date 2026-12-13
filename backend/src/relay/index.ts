@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Relayer } from "./relayer.ts";
+import { isRpcBusy, rpcBusyResponse } from "./rpc.ts";
 import { RelayError } from "./validate.ts";
 
 export { createRelayer, DEFAULT_RELAY_LIMITS, type Relayer } from "./relayer.ts";
@@ -28,7 +29,8 @@ export function clientIp(c: Context, proxyHops = 1): string {
 
 const fail = (c: Context, e: unknown) => {
   if (e instanceof RelayError)
-    return c.json({ error: { code: e.code, message: e.message } }, e.status);
+    return c.json({ error: { code: e.code, message: e.message }, ...e.extra }, e.status);
+  if (isRpcBusy(e)) return rpcBusyResponse(c);
   console.error(`relay: ${(e as Error).message}`);
   return c.json(
     { error: { code: "internal", message: "Something went wrong. Please try again." } },

@@ -28,11 +28,20 @@ export class RelayError extends Error {
   readonly status: RelayStatus;
   readonly code: string;
   readonly stage?: RelayStage;
-  constructor(status: RelayStatus, code: string, message: string, stage?: RelayStage) {
+  /** Extra top-level fields of the error body (e.g. `deal`). */
+  readonly extra?: Record<string, string>;
+  constructor(
+    status: RelayStatus,
+    code: string,
+    message: string,
+    stage?: RelayStage,
+    extra?: Record<string, string>,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.stage = stage;
+    this.extra = extra;
   }
 }
 

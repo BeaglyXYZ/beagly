@@ -128,6 +128,7 @@ export function createRooms(deps: RoomsDeps) {
     rpc,
     payer: deps.relayer,
     confirmTimeoutMs: limits.confirmTimeoutMs,
+    busyGiveUpMs: 8_000,
     minLamports: limits.minRelayerLamports,
     log: (l) => log(`rooms ${l}`),
   });

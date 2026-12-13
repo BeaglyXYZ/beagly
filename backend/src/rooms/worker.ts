@@ -22,20 +22,29 @@ import {
 } from "@beagly/client";
 import type { Address, Instruction, KeyPairSigner, Rpc, SolanaRpcApi } from "@solana/kit";
 import type { Sql } from "../data/db.ts";
+import { backoffMs, isRpcBusy } from "../relay/rpc.ts";
 import { createSender } from "../relay/send.ts";
 import { chainClock } from "./clock.ts";
 import { roomsToSchedule } from "./schedule.ts";
 import { dbStatus } from "./service.ts";
-import { nextStep, type RoomStatusName } from "./step.ts";
+import { nextStep, type RoomStatusName, urgent } from "./step.ts";
 
 export interface RoomWorkerDeps {
+  /** Reads (clock, rooms, accounts). */
   rpc: Rpc<SolanaRpcApi>;
+  /** Sends and confirms the worker's txs; defaults to `rpc`. */
+  sendRpc?: Rpc<SolanaRpcApi>;
   relayer: KeyPairSigner;
   scheduler?: KeyPairSigner;
   dataset: Sql;
   game: Sql;
   schedule?: { everySecs: number; entries: bigint[] };
+  /** Idle tick. */
   tickMs?: number;
+  /** Tick while a room is live or about to start (see `urgent`), whatever `tickMs` is. */
+  urgentTickMs?: number;
+  /** Longest pause after rate-limited (429) ticks. */
+  maxBackoffMs?: number;
   confirmTimeoutMs?: number;
   pendingRetrySecs?: number;
   log?: (line: string) => void;
@@ -44,13 +53,15 @@ export interface RoomWorkerDeps {
 const unhex = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
 const bit = (mask: number, i: number) => ((mask >>> i) & 1) === 1;
 const CLAIMS_PER_TX = 8;
+/** Longest 429 backoff while a room is urgent. */
+const URGENT_MAX_BACKOFF_MS = 3_000;
 
 export function createRoomWorker(deps: RoomWorkerDeps) {
   const log = deps.log ?? ((l: string) => console.log(l));
   const { rpc, game } = deps;
   const programId = BEAGLY_PROGRAM_ADDRESS;
   const sender = createSender({
-    rpc,
+    rpc: deps.sendRpc ?? rpc,
     payer: deps.relayer,
     confirmTimeoutMs: deps.confirmTimeoutMs ?? 45_000,
     minLamports: 0n,
@@ -454,12 +465,24 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
     }
   }
 
-  async function tick(): Promise<void> {
+  const tickMs = deps.tickMs ?? 5_000;
+  const urgentTickMs = deps.urgentTickMs ?? 1_000;
+  const maxBackoffMs = deps.maxBackoffMs ?? 30_000;
+  let fast = false;
+  let busyTicks = 0;
+  /** A 429 hit by a room step or the scheduler since it was last read (not logged per room). */
+  let limited: unknown = null;
+
+  /** Reads the clock and every open room, and starts one step per room not already busy. */
+  async function pass(): Promise<{ jobs: Promise<void>[] }> {
     const clock = await chainClock(rpc);
     const rows = await game`
       SELECT room_address, set_id FROM rooms WHERE closed_at IS NULL ORDER BY starts_at LIMIT 200`;
     const todo = rows.filter((r) => !busy.has(r.room_address));
     const jobs: Promise<void>[] = [];
+    // A room still busy with a step (a confirm can take 45 s) keeps the fast tick: it was read
+    // last time and may be mid-round.
+    let hurry = todo.length < rows.length;
     for (let i = 0; i < todo.length; i += 100) {
       const chunk = todo.slice(i, i + 100);
       const accounts = await fetchAllMaybeRoom(
@@ -471,36 +494,100 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
         const a = accounts[j];
         const roomAddr = row.room_address as Address;
         const r = a?.exists && a.programAddress === programId ? a.data : null;
+        const status = r ? (RoomStatus[r.status] as RoomStatusName) : null;
+        if (r && status && urgent({ status, startTs: Number(r.startTs) }, clock.now)) hurry = true;
         busy.add(roomAddr);
         jobs.push(
           runRoom(roomAddr, r, Number(row.set_id), clock)
-            .catch((e: unknown) => say(roomAddr, `error: ${(e as Error).message}`))
+            .catch((e: unknown) => {
+              if (isRpcBusy(e)) limited = e;
+              else say(roomAddr, `error: ${(e as Error).message}`);
+            })
             .finally(() => busy.delete(roomAddr)),
         );
       }
     }
+    fast = hurry;
     if (!busy.has("scheduler")) {
       busy.add("scheduler");
       jobs.push(
         scheduleRooms(clock.now)
-          .catch((e: unknown) => log(`rooms scheduler error: ${(e as Error).message}`))
+          .catch((e: unknown) => {
+            if (isRpcBusy(e)) limited = e;
+            else log(`rooms scheduler error: ${(e as Error).message}`);
+          })
           .finally(() => busy.delete("scheduler")),
       );
     }
-    await Promise.all(jobs);
+    return { jobs };
   }
 
-  let timer: ReturnType<typeof setInterval> | null = null;
+  /** One pass, awaiting every step it started; throws a 429 that any of them hit. */
+  async function tick(): Promise<void> {
+    await Promise.all((await pass()).jobs);
+    const e = limited;
+    limited = null;
+    if (e) throw e;
+  }
+
+  /**
+   * One pass for the loop. Steps run on (a slow confirm in one room never holds up another);
+   * a 429 from the reads or from any step backs the loop off, logged on entry and recovery only.
+   */
+  async function runOnce(): Promise<void> {
+    let rateLimited = false;
+    try {
+      await pass();
+    } catch (e) {
+      if (isRpcBusy(e)) rateLimited = true;
+      else log(`rooms tick error: ${(e as Error).message}`);
+    }
+    if (limited) rateLimited = true;
+    limited = null;
+    if (rateLimited) {
+      if (++busyTicks === 1)
+        log(
+          `rooms RPC rate limited (429), backing off up to ${maxBackoffMs / 1000}s between ticks`,
+        );
+      return;
+    }
+    if (busyTicks > 0) log(`rooms RPC recovered after ${busyTicks} rate-limited tick(s)`);
+    busyTicks = 0;
+  }
+
+  /**
+   * Pause before the next tick. With an urgent room the 429 backoff stays within
+   * URGENT_MAX_BACKOFF_MS: an unrevealed pick counts as wrong once the 15 s reveal window closes,
+   * so a long pause would eliminate players over an RPC blip.
+   */
+  const nextDelayMs = () => {
+    if (fast)
+      return busyTicks > 0
+        ? backoffMs(urgentTickMs, busyTicks, Math.max(urgentTickMs, URGENT_MAX_BACKOFF_MS))
+        : urgentTickMs;
+    return busyTicks > 0 ? backoffMs(tickMs, busyTicks, maxBackoffMs) : tickMs;
+  };
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let running = false;
   return {
     tick,
+    runOnce,
+    nextDelayMs,
     start() {
-      log(`rooms worker on, tick ${deps.tickMs ?? 1_000} ms`);
-      timer = setInterval(() => {
-        tick().catch((e: unknown) => log(`rooms tick error: ${(e as Error).message}`));
-      }, deps.tickMs ?? 1_000);
+      if (running) return;
+      running = true;
+      log(`rooms worker on, tick ${tickMs} ms idle, ${urgentTickMs} ms near a deadline`);
+      const loop = async () => {
+        await runOnce();
+        if (running) timer = setTimeout(loop, nextDelayMs());
+      };
+      void loop();
     },
     stop() {
-      if (timer) clearInterval(timer);
+      running = false;
+      if (timer) clearTimeout(timer);
+      timer = null;
     },
   };
 }
