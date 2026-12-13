@@ -344,6 +344,22 @@ test("a Quick or Royale reveal is refused until its reveal tx is recorded", asyn
   }
 });
 
+test("a revealed card carries the same disguised card front the deal served", async () => {
+  const deal = await get<DealResponse>(`/v1/quick/deal/${DEAL}`, cardApi(deps()));
+  const served = deal.body.cards.find((c) => c.leafIndex === 0);
+  assert.ok(served);
+  const before = await get<{ error: { code: string } }>(`/v1/reveal/${sets.quick.setId}/0`);
+  assert.equal(before.status, 403);
+  assertNoLeak(before.text);
+  await gs`INSERT INTO revealed_leaves (set_id, leaf_index, revealed_at, tx)
+           VALUES (${sets.quick.setId}, 0, ${NOW - 1}, 'settleTx')`;
+  const r = await get<RevealResponse>(`/v1/reveal/${sets.quick.setId}/0`, cardApi(deps()));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.card, served);
+  assertNoLeak(JSON.stringify(r.body.card));
+  await gs`DELETE FROM revealed_leaves WHERE set_id = ${sets.quick.setId}`;
+});
+
 test("a reveal recorded for later is not served yet", async () => {
   await gs`INSERT INTO revealed_leaves (set_id, leaf_index, revealed_at, tx)
            VALUES (${sets.quick.setId}, 1, ${NOW + 60}, 'futureTx')`;

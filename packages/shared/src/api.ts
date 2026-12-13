@@ -349,6 +349,8 @@ export interface PredictResponse {
 }
 
 export interface RevealResponse {
+  /** The card front as it was served in play: same object as the deal, round and Practice routes. */
+  card: DisguisedCard;
   reveal: Reveal;
   attribution: Attribution;
 }

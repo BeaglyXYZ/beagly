@@ -13,12 +13,15 @@ note explains the rules behind it.
 - **Gates (#22):** Quick cards only from a drawn, unexpired `QuickDeal` (unpredicted ones); a Royale
   card only while its round is picking or revealing; hints only for the card in play; a Quick / Royale
   reveal only after its reveal tx is recorded (`403 not_revealed` before).
-- **Reveal:** the chart to T0+7d is the answer; T0+7d → T0+30d is `chartAfter`, shown apart as
+- **Reveal:** `GET /v1/reveal/:setId/:leaf` returns `{ card, reveal, attribution }`. `card` is the
+  same `DisguisedCard` (front: features, alias, public sources) the deal, round and Practice routes
+  served for that leaf, built and leak-checked the same way, so the reveal screen can show the front
+  without a live deal. The chart to T0+7d is the answer; T0+7d → T0+30d is `chartAfter`, shown apart as
   "what came after". RUN means "survived the first week", never "safe".
 - **Verifiable:** every reveal includes the Merkle proof and the CardSet address, so the app can
   recompute leaf → root with `@beagly/shared` and compare it with the account on devnet.
 - **Attribution:** every response with CoinGecko data carries `attribution` (`ATTRIBUTION`), so card
-  responses are wrapped: `{ card, attribution }`, `{ reveal, attribution }`, `{ cards, expiresAt, attribution }`.
+  responses are wrapped: `{ card, attribution }`, `{ card, reveal, attribution }`, `{ cards, expiresAt, attribution }`.
 - Errors: `{ error: { code, message } }`, message in plain language.
 - **Relayer (#23):** the app sets the fee payer to `GET /v1/relay` → `relayer`, signs with the
   session key and posts the base64 tx. `POST /v1/relay/quick/deal` takes `quick_request_deal`
