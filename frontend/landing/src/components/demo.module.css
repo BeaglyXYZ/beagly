@@ -349,6 +349,15 @@
   }
 }
 
+/* Phones: the board's own wooden frame round the section (a 9-slice of its edges, from the same
+   photo), so it reads as the same board as on desktop. */
+@media (max-width: 899px) {
+  .track {
+    border: 14px solid #2a1c12;
+    border-image: url(/demo/frame.webp) 19 / 14px stretch;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) and (min-width: 900px) {
   .track {
     background-image: url(/demo/board.webp);

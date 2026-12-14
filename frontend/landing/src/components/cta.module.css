@@ -290,9 +290,9 @@
       var(--background);
   }
 
-  /* The board here ends in a short margin under the steps: fade only that. */
+  /* The board here is a plain section with its wooden frame: no fade over it. */
   .cta::before {
-    height: 64px;
+    display: none;
   }
 
   /* Centred, like the buttons (which centre themselves on phones). */
