@@ -1,11 +1,12 @@
-import { Attribution } from "@/components/attribution";
 import { Cta } from "@/components/cta";
 import { Demo } from "@/components/demo";
 import { Fair } from "@/components/fair";
 import { Hero } from "@/components/hero";
 import { HowItWorks } from "@/components/how-it-works";
+import { Loader } from "@/components/loader";
 import { Modes } from "@/components/modes";
 import { RoomBackdrop } from "@/components/room-backdrop";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { SmoothScroll } from "@/components/smooth-scroll";
 import { EXAMPLE_CARD, EXAMPLE_REVEAL } from "@/content/example-reveal";
@@ -16,6 +17,7 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 export default function Landing() {
   return (
     <>
+      <Loader />
       <SiteNav appUrl={appUrl} />
       <SmoothScroll />
       <main>
@@ -32,9 +34,7 @@ export default function Landing() {
         <Demo />
         <Cta appUrl={appUrl} card={EXAMPLE_CARD} />
       </main>
-      <footer className="flex justify-center px-6 py-8">
-        <Attribution />
-      </footer>
+      <SiteFooter appUrl={appUrl} />
     </>
   );
 }

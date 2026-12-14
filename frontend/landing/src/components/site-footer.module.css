@@ -1,0 +1,182 @@
+/* The footer: Beagly on a rooftop over the city behind it, the name and tagline on the left, link
+   columns on the right, a bottom line with the CoinGecko attribution. */
+.footer {
+  /* Like hellonear: the name and the links near the screen edges, not in the page column. */
+  --edge: clamp(20px, 4.2vw, 80px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  /* A full screen: the scene sits at the bottom at full width, the sky above it fades into the page. */
+  min-height: max(40rem, 100svh);
+  padding: 0 var(--edge) 1.75rem;
+  overflow: hidden;
+  background: var(--background);
+}
+
+/* The scene. Shades along the sides and the bottom keep the name and links readable over the lit
+   windows, leaving Beagly in the middle as lit as he is; its top fades into the page. */
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    linear-gradient(to top, rgb(13 14 18 / 0.8), transparent 16%),
+    linear-gradient(
+      to right,
+      rgb(13 14 18 / 0.55),
+      transparent 30%,
+      transparent 70%,
+      rgb(13 14 18 / 0.55)
+    ),
+    url(/footer/rooftop.webp) center bottom / 100% auto no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, #000 35%);
+}
+
+.top,
+.bottom {
+  position: relative;
+  z-index: 1;
+}
+
+/* The name on the left and the links on the right, their tops level. */
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 3rem;
+  margin-bottom: clamp(4rem, 9svh, 6.5rem);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  color: #fff;
+  text-decoration: none;
+  font-size: clamp(2.75rem, 3.6vw, 4.25rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.name img {
+  width: 0.95em;
+  height: auto;
+  filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.45));
+}
+
+.brand p {
+  margin: 0.9rem 0 0;
+  color: rgb(255 255 255 / 0.85);
+  font-size: 1rem;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.6);
+}
+
+.columns {
+  display: flex;
+  gap: clamp(2.5rem, 4vw, 4.5rem);
+}
+
+.columns h2 {
+  margin: 0 0 0.9rem;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.6);
+}
+
+.columns ul {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.columns a {
+  color: rgb(255 255 255 / 0.8);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.6);
+  text-decoration: none;
+  font-size: 0.875rem;
+  transition: color 0.2s ease;
+}
+
+.columns a:hover,
+.columns a:focus-visible {
+  color: #fff;
+}
+
+/* One centred line at the very bottom, as on hellonear, with the attribution just above it. */
+.bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: center;
+}
+
+.bottom p {
+  margin: 0;
+  color: rgb(255 255 255 / 0.6);
+  font-size: 0.8rem;
+}
+
+/* Phones, as on hellonear: the name and links first, then the scene, then the bottom line. */
+@media (max-width: 760px) {
+  .footer {
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 88px 20px 0;
+  }
+
+  .top {
+    order: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 2.25rem;
+    margin: 0;
+  }
+
+  .brand {
+    text-align: center;
+  }
+
+  .name {
+    justify-content: center;
+    gap: 0.6rem;
+    font-size: 2.5rem;
+  }
+
+  .brand p {
+    margin-top: 0.6rem;
+    font-size: 0.95rem;
+  }
+
+  .columns {
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+    padding-left: 12%;
+  }
+
+  .scene {
+    order: 2;
+    position: relative;
+    inset: auto;
+    aspect-ratio: 1640 / 1312;
+    margin: 1.5rem -20px 0;
+    background:
+      linear-gradient(to top, var(--background), transparent 22%),
+      url(/footer/rooftop-sm.webp) center / cover no-repeat;
+    mask-image: linear-gradient(to bottom, transparent, #000 30%);
+  }
+
+  /* Just under Beagly, over the dark foot of the scene. */
+  .bottom {
+    order: 3;
+    margin-top: -1.75rem;
+    padding-bottom: 1.5rem;
+  }
+}

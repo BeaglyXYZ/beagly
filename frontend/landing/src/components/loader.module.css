@@ -1,0 +1,175 @@
+/* The loading screen: the logo builds over a thin amber line, then everything fades into the page. */
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  /* Time scale of the logo's build: 1 on page load, shorter between sections (data-nav). */
+  --k: 1;
+  background: var(--background);
+  transition: opacity 0.6s ease 0.35s;
+  /* Without scripts nothing removes it: it fades out on its own. */
+  animation: fallback 0.6s ease 6s forwards;
+}
+
+.loader[data-done] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes fallback {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* The logo rises from behind the line: this box clips it at the bottom. */
+.mark {
+  width: 88px;
+  overflow: hidden;
+  padding-top: 8px;
+}
+
+.logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  animation: rise calc(0.55s * var(--k)) cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+.part {
+  transform-box: fill-box;
+}
+
+/* The ears pop up from their base. */
+.earL,
+.earR {
+  transform-origin: 50% 100%;
+  animation: pop calc(0.45s * var(--k)) cubic-bezier(0.3, 1.6, 0.5, 1) calc(0.4s * var(--k)) both;
+}
+
+.earR {
+  animation-delay: calc(0.48s * var(--k));
+}
+
+@keyframes pop {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* The cap drops on. */
+.cap {
+  transform-origin: 50% 100%;
+  animation: drop calc(0.45s * var(--k)) cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.6s * var(--k)) both;
+}
+
+@keyframes drop {
+  from {
+    transform: translateY(-80%);
+    opacity: 0;
+  }
+}
+
+/* The magnifier swings in from its handle. */
+.glass {
+  transform-origin: 100% 100%;
+  animation: swing calc(0.5s * var(--k)) cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.85s * var(--k)) both;
+}
+
+@keyframes swing {
+  from {
+    transform: rotate(-70deg) scale(0.2);
+    opacity: 0;
+  }
+}
+
+/* Then he blinks. */
+.eye {
+  transform-origin: 50% 50%;
+  animation: blink 0.22s ease-in-out calc(1.3s * var(--k));
+}
+
+@keyframes blink {
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* The progress line. Before the page's script runs it creeps on its own; then loader.tsx sets it
+   from the real progress (inline), and it glides to each new value. */
+.line {
+  width: 112px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.line span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  animation: fill 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  transition: transform 0.4s ease;
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.3);
+  }
+}
+
+/* Between sections (a link to #section): it fades in, the logo builds in about half the time and
+   the line fills, the page jumps behind it, then it fades out with no wait. */
+.loader[data-nav] {
+  --k: 0.55;
+  animation: fadeIn 0.25s ease both;
+  transition: opacity 0.45s ease;
+}
+
+.loader[data-nav][data-done] {
+  opacity: 0;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.loader[data-nav] .line span {
+  animation: navFill 1s cubic-bezier(0.3, 0.6, 0.3, 1) both;
+}
+
+@keyframes navFill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Reduced motion: the logo is simply there; only the line moves. */
+@media (prefers-reduced-motion: reduce) {
+  .logo,
+  .part {
+    animation: none;
+  }
+}
