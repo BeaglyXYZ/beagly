@@ -20,6 +20,7 @@ export function AppNav() {
   const path = usePathname();
   return (
     <nav
+      data-tour="nav"
       aria-label="Modes"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
     >

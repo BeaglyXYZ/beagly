@@ -48,6 +48,7 @@ export function Detective({ card }: { card: DisguisedCard }) {
           disabled={state.s === "loading"}
           aria-label={state.s === "loading" ? "The Detective is looking" : "Ask the Detective"}
           title="Ask the Detective"
+          data-tour="detective"
           className="absolute right-4 -bottom-6 z-10 grid size-12 place-items-center rounded-full border border-white/12 bg-surface shadow-[0_10px_24px_-6px_rgb(0_0_0/0.7),inset_0_1px_0_rgb(255_255_255/0.1)] ring-2 ring-accent/40 transition-transform hover:scale-105 active:scale-95 disabled:cursor-wait motion-reduce:transition-none"
         >
           {state.s === "loading" ? (
