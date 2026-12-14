@@ -1,0 +1,332 @@
+/* The closing call to play: the copy on the left (lined up with the hero's), Beagly running in from
+   the right with the game on his phone. */
+.cta {
+  --copy-left: max(clamp(16px, 5vw, 120px), calc((100vw - 1200px) / 2));
+  position: relative;
+  /* Above the demo, so the fade below can cover the end of its cork board. */
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  min-height: 100svh;
+  padding: 120px var(--copy-left) 80px;
+  /* Clips Beagly while he runs in from the right; the fade above stays visible. */
+  overflow-x: clip;
+  /* A warm lamp glow behind him, as in the detective's room. */
+  background:
+    radial-gradient(40% 55% at 72% 55%, rgb(255 181 71 / 0.12), transparent 70%), var(--background);
+}
+
+/* The cork board fades out into the dark above the section, so none of it shows once the call to
+   play is on screen. */
+.cta::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  /* Short enough to stay under the demo's steps while its board is still pinned. */
+  height: 22svh;
+  background: linear-gradient(to bottom, transparent, var(--background) 80%);
+  pointer-events: none;
+}
+
+.copy {
+  position: relative;
+  z-index: 1;
+}
+
+.copy h2 {
+  max-width: 11ch;
+  margin: 0 0 1.4rem;
+  font-size: clamp(2.6rem, 5vw, 4.75rem);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+.copy p {
+  max-width: 27rem;
+  margin: 0 0 2.2rem;
+  text-wrap: pretty;
+  font-size: clamp(1rem, 1.25vw, 1.2rem);
+  line-height: 1.55;
+  color: rgb(255 255 255 / 0.74);
+}
+
+/* ---------- Beagly running in ---------- */
+.runner {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 72svh * 1420 / 1692);
+  /* Off to the right until the section is in view, then he runs in. */
+  translate: 70vw 0;
+  transition: translate 1.1s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cta[data-in] .runner {
+  translate: 0 0;
+}
+
+/* His stride: a small bounce while he runs. */
+.figure {
+  position: relative;
+  aspect-ratio: 1420 / 1692;
+  animation: stride 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes stride {
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+  to {
+    transform: translateY(-2.2%) rotate(-1.2deg);
+  }
+}
+
+.img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ---------- The game on his phone: drawn at 180 x 440, mapped onto the screen (cta.tsx) ---------- */
+.screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 46px 14px 18px;
+  overflow: hidden;
+  transform-origin: 0 0;
+  background: radial-gradient(60% 30% at 50% 0%, #22201c, #121216);
+  color: #f4efe6;
+  font-size: 13px;
+  --rug: #ff5d5d;
+  --run: #3ddc97;
+}
+
+.mode {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(255 181 71 / 0.18);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.card {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: #1d1c21;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  animation: swipe 5s ease-in-out infinite;
+}
+
+.card strong {
+  font-size: 15px;
+}
+
+.card svg {
+  width: 100%;
+  height: 110px;
+  overflow: visible;
+}
+
+.card polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.card i {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  padding: 2px 12px;
+  border: 4px solid currentColor;
+  border-radius: 8px;
+  font-size: 36px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  opacity: 0;
+}
+
+.rugStamp {
+  color: var(--rug);
+  translate: -50% -50%;
+  rotate: -14deg;
+  animation: stampRug 5s ease-in-out infinite;
+}
+
+.runStamp {
+  color: var(--run);
+  translate: -50% -50%;
+  rotate: 14deg;
+  animation: stampRun 5s ease-in-out infinite;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.buttons span {
+  padding: 10px 0;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.rug {
+  background: rgb(255 93 93 / 0.16);
+  color: var(--rug);
+  animation: pressRug 5s ease-in-out infinite;
+}
+
+.run {
+  background: rgb(61 220 151 / 0.16);
+  color: var(--run);
+  animation: pressRun 5s ease-in-out infinite;
+}
+
+/* One loop: rest, swipe left (RUG), back, rest, swipe right (RUN), back. */
+@keyframes swipe {
+  0%,
+  12%,
+  48%,
+  62%,
+  98%,
+  100% {
+    transform: none;
+  }
+  26%,
+  36% {
+    transform: translateX(-34px) rotate(-10deg);
+  }
+  76%,
+  86% {
+    transform: translateX(34px) rotate(10deg);
+  }
+}
+
+@keyframes stampRug {
+  0%,
+  16%,
+  42%,
+  100% {
+    opacity: 0;
+  }
+  24%,
+  36% {
+    opacity: 1;
+  }
+}
+
+@keyframes stampRun {
+  0%,
+  66%,
+  92%,
+  100% {
+    opacity: 0;
+  }
+  74%,
+  86% {
+    opacity: 1;
+  }
+}
+
+@keyframes pressRug {
+  0%,
+  16%,
+  42%,
+  100% {
+    background: rgb(255 93 93 / 0.16);
+    color: var(--rug);
+  }
+  24%,
+  36% {
+    background: var(--rug);
+    color: #15161b;
+  }
+}
+
+@keyframes pressRun {
+  0%,
+  66%,
+  92%,
+  100% {
+    background: rgb(61 220 151 / 0.16);
+    color: var(--run);
+  }
+  74%,
+  86% {
+    background: var(--run);
+    color: #15161b;
+  }
+}
+
+/* ---------- Phones: the copy first, Beagly under it ---------- */
+@media (max-width: 899px) {
+  .cta {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+    min-height: 0;
+    padding: 96px 20px 64px;
+    background:
+      radial-gradient(70% 40% at 50% 75%, rgb(255 181 71 / 0.12), transparent 70%),
+      var(--background);
+  }
+
+  /* The board here ends in a short margin under the steps: fade only that. */
+  .cta::before {
+    height: 64px;
+  }
+
+  /* Centred, like the buttons (which centre themselves on phones). */
+  .copy {
+    text-align: center;
+  }
+
+  .copy h2 {
+    margin-inline: auto;
+    font-size: 40px;
+    letter-spacing: -1.4px;
+  }
+
+  .copy p {
+    margin-inline: auto;
+  }
+
+  .runner {
+    width: min(80vw, 22rem);
+  }
+}
+
+/* ---------- Reduced motion: he is simply there, the phone shows the card at rest ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .runner {
+    translate: none;
+    transition: none;
+  }
+
+  .figure,
+  .card,
+  .card i,
+  .rug,
+  .run {
+    animation: none;
+  }
+}
