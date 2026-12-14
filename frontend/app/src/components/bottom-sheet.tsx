@@ -18,6 +18,10 @@ export function BottomSheet({
   title,
   icon,
   peek,
+  peekRatio = 0.75,
+  peekCut = 0.869,
+  peekWidth = PEEK_W,
+  peekFront = true,
   onClose,
   children,
 }: {
@@ -28,6 +32,15 @@ export function BottomSheet({
    * where his body is cut sits 86.9% down the image, on the edge, so only the paw hangs in front.
    */
   peek?: string;
+  /** Height over width of the peek art (the default art is 4:3). */
+  peekRatio?: number;
+  /** Where the panel's top edge cuts the art, from its top (0 to 1). */
+  peekCut?: number;
+  /** Peek width, px. */
+  peekWidth?: number;
+  /** Draw what hangs below the cut (paws on the edge) in front of the panel. Off for art whose
+   * lower part is a body, which must stay hidden behind the panel. */
+  peekFront?: boolean;
   onClose: () => void;
   /** The content; a function gets `close`, to close with the slide-down first (e.g. "Next"). */
   children: ReactNode | ((close: () => void) => ReactNode);
@@ -45,7 +58,8 @@ export function BottomSheet({
   }, []);
 
   /** How far down the sheet must go to be fully off screen, Beagly's head included. */
-  const hiddenY = () => (sheet.current?.offsetHeight ?? 0) + (peek ? PEEK_W * 0.75 : 0) + 8;
+  const hiddenY = () =>
+    (sheet.current?.offsetHeight ?? 0) + (peek ? peekWidth * peekRatio * peekCut : 0) + 8;
 
   const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -136,9 +150,9 @@ export function BottomSheet({
               alt=""
               aria-hidden
               width={1000}
-              height={750}
-              style={{ width: PEEK_W }}
-              className="pointer-events-none absolute top-0 left-1/2 h-auto -translate-x-1/2 -translate-y-[86.9%] z-0"
+              height={Math.round(1000 * peekRatio)}
+              style={{ width: peekWidth, translate: `-50% -${peekCut * 100}%` }}
+              className="pointer-events-none absolute top-0 left-1/2 z-0 h-auto"
             />
           </picture>
         )}
@@ -177,7 +191,7 @@ export function BottomSheet({
           </div>
         </div>
         {/* Only what hangs below his cut line (the paws on the edge) sits in front of the panel. */}
-        {peek && (
+        {peek && peekFront && (
           <picture>
             <source type="image/avif" srcSet={peek.replace(/\.webp$/, ".avif")} />
             <img
@@ -185,9 +199,13 @@ export function BottomSheet({
               alt=""
               aria-hidden
               width={1000}
-              height={750}
-              style={{ width: PEEK_W }}
-              className="pointer-events-none absolute top-0 left-1/2 h-auto -translate-x-1/2 -translate-y-[86.9%] z-[2] [clip-path:inset(86.9%_0_0_0)]"
+              height={Math.round(1000 * peekRatio)}
+              style={{
+                width: peekWidth,
+                translate: `-50% -${peekCut * 100}%`,
+                clipPath: `inset(${peekCut * 100}% 0 0 0)`,
+              }}
+              className="pointer-events-none absolute top-0 left-1/2 z-[2] h-auto"
             />
           </picture>
         )}
