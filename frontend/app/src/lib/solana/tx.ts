@@ -1,0 +1,234 @@
+// Transaction builders. Relayed txs (deposit, deal, predict): fee payer = the relayer
+// (`GET /v1/relay`), its signature left empty, signed here by the wallet or the session key and
+// posted as base64 to the backend. Wallet-paid txs (withdraw, set_session alone): the wallet signs
+// and pays the SOL fee, and this file sends them to devnet.
+
+import {
+  getCloseQuickDealInstruction,
+  getDepositWithSessionInstructions,
+  getQuickPredictInstructionAsync,
+  getQuickRequestDealInstructionAsync,
+  getSetSessionInstructionAsync,
+  getWithdrawInstructionAsync,
+  SIDE_RUG,
+  SIDE_RUN,
+} from "@beagly/client";
+import type { Side } from "@beagly/shared";
+import {
+  type Address,
+  appendTransactionMessageInstructions,
+  createNoopSigner,
+  createTransactionMessage,
+  getBase58Decoder,
+  getBase64EncodedWireTransaction,
+  getSignatureFromTransaction,
+  type Instruction,
+  partiallySignTransactionMessageWithSigners,
+  pipe,
+  type Signature,
+  setTransactionMessageFeePayer,
+  setTransactionMessageFeePayerSigner,
+  setTransactionMessageLifetimeUsingBlockhash,
+  signAndSendTransactionMessageWithSigners,
+  signTransactionMessageWithSigners,
+  type TransactionSigner,
+} from "@solana/kit";
+import { findAta, gameConfig, rpc } from "./chain";
+import { SESSION_LIMIT } from "./session";
+
+const noops = new Map<Address, TransactionSigner>();
+/** One no-op signer per address: Kit refuses two different signer objects for one address. */
+const noop = (a: Address) => {
+  let s = noops.get(a);
+  if (!s) {
+    s = createNoopSigner(a);
+    noops.set(a, s);
+  }
+  return s;
+};
+
+/** RUG = 1, RUN = 0 (onchain encoding, packages/shared hash.ts). */
+export const sideCode = (side: Side) => (side === "RUG" ? SIDE_RUG : SIDE_RUN);
+
+/** A base64 wire tx with fee payer = relayer, signed by every non-relayer signer in `ixs`. */
+export async function relayTx(relayer: Address, ixs: Instruction[]): Promise<string> {
+  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(relayer, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) => appendTransactionMessageInstructions(ixs, m),
+  );
+  const signed = await partiallySignTransactionMessageWithSigners(message);
+  return getBase64EncodedWireTransaction(signed);
+}
+
+/** True when the wallet can sign without sending (needed for any relayed tx). */
+export const canPartiallySign = (wallet: TransactionSigner) =>
+  "modifyAndSignTransactions" in wallet || "signTransactions" in wallet;
+
+export interface DepositTxInput {
+  wallet: TransactionSigner;
+  relayer: Address;
+  amount: bigint;
+  sessionKey: Address;
+  expiry: bigint;
+}
+
+/**
+ * `deposit` + `set_session` in one tx for `POST /v1/relay/deposit`: from the wallet's tUSDC
+ * account, fee payer and rent payer = relayer. One wallet signature.
+ */
+export async function buildDepositTx(i: DepositTxInput): Promise<string> {
+  if (!canPartiallySign(i.wallet))
+    throw new Error(
+      "This wallet can only sign and send at once. Use Phantom, Solflare or Backpack.",
+    );
+  const c = await gameConfig();
+  const ixs = await getDepositWithSessionInstructions({
+    owner: i.wallet,
+    payer: noop(i.relayer),
+    mint: c.mint,
+    ownerToken: await findAta(i.wallet.address, c.mint),
+    amount: i.amount,
+    sessionKey: i.sessionKey,
+    expiry: i.expiry,
+    limit: SESSION_LIMIT,
+  });
+  return relayTx(i.relayer, ixs);
+}
+
+export interface DealTxInput {
+  session: TransactionSigner;
+  relayer: Address;
+  playerAccount: Address;
+  cardSet: Address;
+  /** The QuickDeal PDA for `PlayerAccount.dealSeq`. */
+  quickDeal: Address;
+  count: number;
+  /** A finished deal to close first (its rent goes back to the relayer). */
+  close?: Address;
+}
+
+/** `[close_quick_deal]? + quick_request_deal`, signed by the session key, for `/v1/relay/quick/deal`. */
+export async function buildDealTx(i: DealTxInput): Promise<string> {
+  const ixs: Instruction[] = [];
+  if (i.close)
+    ixs.push(
+      getCloseQuickDealInstruction({
+        signer: i.session,
+        playerAccount: i.playerAccount,
+        quickDeal: i.close,
+        rentPayer: i.relayer,
+      }),
+    );
+  ixs.push(
+    await getQuickRequestDealInstructionAsync({
+      signer: i.session,
+      payer: noop(i.relayer),
+      playerAccount: i.playerAccount,
+      cardSet: i.cardSet,
+      quickDeal: i.quickDeal,
+      count: i.count,
+    }),
+  );
+  return relayTx(i.relayer, ixs);
+}
+
+export interface PredictTxInput {
+  session: TransactionSigner;
+  relayer: Address;
+  playerAccount: Address;
+  quickDeal: Address;
+  cardSet: Address;
+  /** Position of the card in the deal (0..count), not the leaf index. */
+  cardIndex: number;
+  side: Side;
+}
+
+/** `quick_predict` alone, signed by the session key, for `POST /v1/relay/quick`. */
+export async function buildPredictTx(i: PredictTxInput): Promise<string> {
+  const c = await gameConfig();
+  const ix = await getQuickPredictInstructionAsync({
+    signer: i.session,
+    houseToken: c.houseToken,
+    playerAccount: i.playerAccount,
+    quickDeal: i.quickDeal,
+    cardSet: i.cardSet,
+    cardIndex: i.cardIndex,
+    side: sideCode(i.side),
+  });
+  return relayTx(i.relayer, [ix]);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Polls devnet until the tx is confirmed; throws on a program error or after `timeoutMs`. */
+export async function confirm(signature: Signature, timeoutMs = 60_000): Promise<void> {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const s = (await rpc.getSignatureStatuses([signature]).send()).value[0];
+    if (s?.err) throw new Error(`The transaction failed on Solana (${JSON.stringify(s.err)}).`);
+    if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return;
+    await sleep(1000);
+  }
+  throw new Error("The transaction was sent but not confirmed yet. Check it on Explorer.");
+}
+
+/** Signs with the wallet as fee payer (it pays SOL) and sends to devnet. Returns the signature. */
+export async function sendWithWallet(
+  wallet: TransactionSigner,
+  ixs: Instruction[],
+): Promise<Signature> {
+  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayerSigner(wallet, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) => appendTransactionMessageInstructions(ixs, m),
+  );
+  let signature: Signature;
+  if (canPartiallySign(wallet)) {
+    const signed = await signTransactionMessageWithSigners(message);
+    signature = getSignatureFromTransaction(signed);
+    await rpc
+      .sendTransaction(getBase64EncodedWireTransaction(signed), {
+        encoding: "base64",
+        preflightCommitment: "confirmed",
+      })
+      .send();
+  } else {
+    const bytes = await signAndSendTransactionMessageWithSigners(message);
+    signature = getBase58Decoder().decode(bytes) as Signature;
+  }
+  await confirm(signature);
+  return signature;
+}
+
+/** `withdraw` from the player account to the wallet's tUSDC account. The main wallet signs and pays. */
+export async function withdraw(wallet: TransactionSigner, amount: bigint): Promise<Signature> {
+  const c = await gameConfig();
+  const ix = await getWithdrawInstructionAsync({
+    owner: wallet,
+    mint: c.mint,
+    destination: await findAta(wallet.address, c.mint),
+    poolToken: c.poolToken,
+    amount,
+  });
+  return sendWithWallet(wallet, [ix]);
+}
+
+/** `set_session` alone, paid by the wallet: renews the session without moving tUSDC. */
+export async function setSessionWithWallet(
+  wallet: TransactionSigner,
+  sessionKey: Address,
+  expiry: bigint,
+): Promise<Signature> {
+  const ix = await getSetSessionInstructionAsync({
+    owner: wallet,
+    sessionKey,
+    expiry,
+    limit: SESSION_LIMIT,
+  });
+  return sendWithWallet(wallet, [ix]);
+}

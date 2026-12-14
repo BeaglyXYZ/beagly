@@ -1,0 +1,198 @@
+"use client";
+
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+/** Width of the peeking Beagly, px. The art is 4:3. */
+const PEEK_W = 200;
+
+/**
+ * A sheet that slides up from the bottom of the screen over a dimmed backdrop (GSAP). It is
+ * portalled to the app screen (`[data-app-screen]` in the phone frame, else the body), so it is
+ * never trapped inside a moving card. Closes with the ✕, a tap on the backdrop, Escape, or a
+ * drag down on the handle; it slides away before `onClose` runs. Instant for reduced motion.
+ */
+export function BottomSheet({
+  title,
+  icon,
+  peek,
+  onClose,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  /**
+   * A transparent image (WebP with an AVIF twin) of Beagly peeking over the top edge: the line
+   * where his body is cut sits 86.9% down the image, on the edge, so only the paw hangs in front.
+   */
+  peek?: string;
+  onClose: () => void;
+  /** The content; a function gets `close`, to close with the slide-down first (e.g. "Next"). */
+  children: ReactNode | ((close: () => void) => ReactNode);
+}) {
+  const [host, setHost] = useState<Element | null>(null);
+  const scope = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  /** What moves: the panel plus Beagly peeking over it, so they always travel together. */
+  const sheet = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+
+  useEffect(() => {
+    setHost(document.querySelector("[data-app-screen]") ?? document.body);
+  }, []);
+
+  /** How far down the sheet must go to be fully off screen, Beagly's head included. */
+  const hiddenY = () => (sheet.current?.offsetHeight ?? 0) + (peek ? PEEK_W * 0.75 : 0) + 8;
+
+  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  useGSAP(
+    () => {
+      if (!sheet.current || !backdrop.current) return;
+      if (still()) return;
+      gsap.from(backdrop.current, { autoAlpha: 0, duration: 0.3, ease: "power1.out" });
+      // Fully below the screen, Beagly included, then up as one piece.
+      gsap.from(sheet.current, { y: hiddenY, duration: 0.5, ease: "power3.out" });
+    },
+    { scope, dependencies: [host] },
+  );
+
+  const { contextSafe } = useGSAP({ scope });
+  const close = contextSafe(() => {
+    if (closing.current) return;
+    closing.current = true;
+    if (still() || !sheet.current || !backdrop.current) return onClose();
+    gsap.to(backdrop.current, { autoAlpha: 0, duration: 0.25, ease: "power1.in" });
+    gsap.to(sheet.current, {
+      y: hiddenY,
+      duration: 0.3,
+      ease: "power2.in",
+      onComplete: onClose,
+    });
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+
+  // Drag the handle down to close; a short drag springs back.
+  const drag = useRef<{ y0: number; dy: number } | null>(null);
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    drag.current = { y0: e.clientY, dy: 0 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || !sheet.current) return;
+    d.dy = Math.max(0, e.clientY - d.y0);
+    gsap.set(sheet.current, { y: d.dy });
+  };
+  const onUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !sheet.current) return;
+    if (d.dy > 90) close();
+    else gsap.to(sheet.current, { y: 0, duration: 0.25, ease: "power2.out" });
+  };
+
+  if (!host) return null;
+  return createPortal(
+    // React events bubble through portals: stop pointer events here so touching the sheet never
+    // drags the card that opened it.
+    <div
+      ref={scope}
+      className="fixed inset-0 z-50"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+    >
+      <button
+        ref={backdrop}
+        type="button"
+        tabIndex={-1}
+        aria-label="Close"
+        onClick={close}
+        className="absolute inset-0 cursor-default bg-black/55 backdrop-blur-[2px]"
+      />
+      <div ref={sheet} className="absolute inset-x-0 bottom-0 flex max-h-[80%] flex-col">
+        {/* The panel's shadow, kept under Beagly: on the panel itself it would darken his paws. */}
+        <div
+          aria-hidden
+          className="absolute inset-0 rounded-t-[28px] shadow-[0_-20px_48px_-12px_rgb(0_0_0/0.8)]"
+        />
+        {/* Beagly behind the panel: his body ends at its top edge. */}
+        {peek && (
+          <picture>
+            <source type="image/avif" srcSet={peek.replace(/\.webp$/, ".avif")} />
+            <img
+              src={peek}
+              alt=""
+              aria-hidden
+              width={1000}
+              height={750}
+              style={{ width: PEEK_W }}
+              className="pointer-events-none absolute top-0 left-1/2 h-auto -translate-x-1/2 -translate-y-[86.9%] z-0"
+            />
+          </picture>
+        )}
+        <div
+          ref={panel}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          className="relative z-[1] flex min-h-0 flex-1 flex-col rounded-t-[28px] border-t border-white/10 bg-surface pb-[env(safe-area-inset-bottom)]"
+        >
+          <div
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            className="flex cursor-grab touch-none justify-center pt-2.5 pb-1"
+          >
+            <span aria-hidden className="h-1.5 w-10 rounded-full bg-white/20" />
+          </div>
+          <div className="flex items-center justify-between gap-3 px-5 pt-1 pb-3">
+            <div className="flex items-center gap-2.5">
+              {icon}
+              <p className="text-base font-semibold">{title}</p>
+            </div>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close"
+              className="grid size-8 place-items-center rounded-full bg-white/8 text-white/70 hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="scroll-accent min-h-0 flex-1 overflow-y-auto px-5 pb-6">
+            {typeof children === "function" ? children(close) : children}
+          </div>
+        </div>
+        {/* Only what hangs below his cut line (the paws on the edge) sits in front of the panel. */}
+        {peek && (
+          <picture>
+            <source type="image/avif" srcSet={peek.replace(/\.webp$/, ".avif")} />
+            <img
+              src={peek}
+              alt=""
+              aria-hidden
+              width={1000}
+              height={750}
+              style={{ width: PEEK_W }}
+              className="pointer-events-none absolute top-0 left-1/2 h-auto -translate-x-1/2 -translate-y-[86.9%] z-[2] [clip-path:inset(86.9%_0_0_0)]"
+            />
+          </picture>
+        )}
+      </div>
+    </div>,
+    host,
+  );
+}
