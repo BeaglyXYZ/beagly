@@ -3,7 +3,7 @@
 import { findQuickDealPda, quickPayout, SIDE_RUG, SIDE_RUN } from "@beagly/client";
 import type { DisguisedCard, Reveal, Side } from "@beagly/shared";
 import { type Address, address as toAddress } from "@solana/kit";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Attribution } from "@/components/attribution";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CARD_SURFACE, CardFront } from "@/components/card/card-front";
@@ -47,6 +47,8 @@ interface InPlay {
   cardIndex: number;
   deal: Address;
   stake: bigint;
+  /** A card of this deal has been predicted already (onchain at load, or here since). */
+  dealPlayed: boolean;
 }
 
 interface Settled {
@@ -74,6 +76,19 @@ const addSkipped = (wallet: string, id: string) =>
     JSON.stringify([...readSkipped(wallet), id].slice(-200)),
   );
 
+/** The Quick set, payouts and preview card once loaded, kept for the next visit to this screen. */
+const loaded: {
+  set: QuickSet | null;
+  payout: { RUG: bigint; RUN: bigint } | null;
+  preview: DisguisedCard | null;
+  queue: { wallet: string; items: InPlay[] } | null;
+} = {
+  set: null,
+  payout: null,
+  preview: null,
+  queue: null,
+};
+
 /**
  * Quick mode (#33): deal cards from the Quick set, predict RUG or RUN with the session key
  * (relayed, no popup, no SOL), then the reveal once the relayer's settle tx is on Solana.
@@ -82,13 +97,25 @@ const addSkipped = (wallet: string, id: string) =>
 export function QuickGame() {
   const w = useBeaglyWallet();
   const p = usePlayer(w.address);
-  const [set, setSet] = useState<QuickSet | null>(null);
-  const [payout, setPayout] = useState<{ RUG: bigint; RUN: bigint } | null>(null);
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [queue, setQueue] = useState<InPlay[]>([]);
+  // Start from what an earlier visit loaded, so the chips do not flash "—" on the way back.
+  const [set, setSet] = useState<QuickSet | null>(loaded.set);
+  const [payout, setPayout] = useState<{ RUG: bigint; RUN: bigint } | null>(loaded.payout);
+  // The cards dealt and not yet played, kept between visits to this screen (per wallet), so coming
+  // back shows them at once instead of looking them up on Solana again.
+  const kept = w.address && loaded.queue?.wallet === w.address ? loaded.queue.items : null;
+  const [phase, setPhase] = useState<Phase>(kept?.length ? "playing" : "idle");
+  const [queue, setQueue] = useState<InPlay[]>(kept ?? []);
+  useEffect(() => {
+    if (w.address) loaded.queue = { wallet: w.address, items: queue };
+  }, [w.address, queue]);
   const [settled, setSettled] = useState<Settled | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const resumed = useRef(false);
+  /** A note, not an error (shown in the accent colour): what to do next. */
+  const [notice, setNotice] = useState<string | null>(null);
+  // Already known from an earlier visit: no need to look for an open deal again.
+  const resumed = useRef(kept !== null);
+  /** The check for an open deal from before is over (found one or not). */
+  const [resumeDone, setResumeDone] = useState(kept !== null);
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -96,11 +123,14 @@ export function QuickGame() {
     Promise.all([quickSet(), gameConfig()])
       .then(([s, c]) => {
         if (!live) return;
-        setSet(s);
-        setPayout({
+        const pay = {
           RUG: quickPayout(s.stake, SIDE_RUG, s.pRugBps, c.houseEdgeBps),
           RUN: quickPayout(s.stake, SIDE_RUN, s.pRugBps, c.houseEdgeBps),
-        });
+        };
+        loaded.set = s;
+        loaded.payout = pay;
+        setSet(s);
+        setPayout(pay);
       })
       .catch((e) => live && setError(errorText(e)));
     return () => {
@@ -108,17 +138,20 @@ export function QuickGame() {
     };
   }, []);
 
+  /** The deal's unpredicted cards; skipped ones left out unless `withSkipped`. */
   const loadDeal = useCallback(
-    async (deal: Address) => {
+    async (deal: Address, withSkipped = false) => {
       if (!w.address) return [];
       const [res, d] = await Promise.all([quickDealCards(deal), fetchDealAt(deal)]);
       if (!d) return [];
       const skipped = new Set(readSkipped(w.address));
+      const open = unpredicted(d.data);
+      const dealPlayed = open.length < d.data.count;
       const items: InPlay[] = [];
-      for (const i of unpredicted(d.data)) {
-        if (skipped.has(`${deal}:${i}`)) continue;
+      for (const i of open) {
+        if (!withSkipped && skipped.has(`${deal}:${i}`)) continue;
         const card = res.cards.find((c) => c.leafIndex === d.data.cards[i]);
-        if (card) items.push({ card, cardIndex: i, deal, stake: d.data.stake });
+        if (card) items.push({ card, cardIndex: i, deal, stake: d.data.stake, dealPlayed });
       }
       return items;
     },
@@ -132,7 +165,10 @@ export function QuickGame() {
     if (!ready || resumed.current || !p.player) return;
     resumed.current = true;
     const seq = p.player.data.dealSeq;
-    if (seq === 0n) return;
+    if (seq === 0n) {
+      setResumeDone(true);
+      return;
+    }
     void (async () => {
       try {
         const last = await fetchDeal(p.player!.address, seq - 1n);
@@ -144,6 +180,8 @@ export function QuickGame() {
         }
       } catch {
         // Nothing to resume: the player deals new cards.
+      } finally {
+        setResumeDone(true);
       }
     })();
   }, [ready, p.player, loadDeal]);
@@ -192,6 +230,25 @@ export function QuickGame() {
       setPhase(items.length ? "playing" : "idle");
       if (!items.length) setError("This deal had no cards left to show. Deal again.");
     } catch (e) {
+      // The last deal still has no prediction (its cards were skipped here earlier): bring its
+      // cards back so the player can call one.
+      if (e instanceof ApiFailure && e.code === "last_deal_unplayed" && p.player) {
+        try {
+          const fresh = await fetchPlayer(toAddress(w.address));
+          const seq = fresh?.data.dealSeq ?? 0n;
+          const last = fresh && seq > 0n ? await fetchDeal(fresh.address, seq - 1n) : null;
+          const items = last ? await loadDeal(last.address, true) : [];
+          if (items.length) {
+            setQueue(items);
+            setPhase("playing");
+            setError(null);
+            setNotice("Your last deal is still open. Call one of its cards, then deal again.");
+            return;
+          }
+        } catch {
+          // Fall through to the plain message.
+        }
+      }
       setError(errorText(e));
       setPhase("idle");
     }
@@ -224,6 +281,9 @@ export function QuickGame() {
       } catch (e) {
         setError(`Your prediction is settled, but the reveal did not load: ${errorText(e)}`);
       }
+      setNotice(null);
+      // The deal now has a prediction: its other cards may be skipped freely.
+      setQueue((q) => q.map((x) => (x.deal === current.deal ? { ...x, dealPlayed: true } : x)));
       setSettled({ card: current.card, reveal, correct: r.correct, pnl, signature });
       setPhase("revealed");
       void p.refresh();
@@ -260,8 +320,16 @@ export function QuickGame() {
     setPhase(rest.length ? "playing" : "idle");
   };
 
+  // The relayer refuses a new deal while the last one has no prediction ("last_deal_unplayed"), so
+  // the last card of an unplayed deal cannot be skipped: it would leave the player stuck.
+  const lastOfUnplayed =
+    !!current && !current.dealPlayed && queue.filter((x) => x.deal === current.deal).length === 1;
   const skip = () => {
     if (!current || !w.address) return;
+    if (lastOfUnplayed) {
+      setError("Call at least one card of each deal. You can skip the others.");
+      return;
+    }
     addSkipped(w.address, `${current.deal}:${current.cardIndex}`);
     next();
   };
@@ -294,45 +362,57 @@ export function QuickGame() {
   const playable =
     connected &&
     ready &&
-    !p.loading &&
     (queue.length > 0 ||
       phase !== "idle" ||
       (balance !== null && stake !== null && balance >= stake));
 
+  // Known: the wallet's silent reconnect is over and, if connected, its account has been read at
+  // least once. Before that nothing about setup is shown, so the sheet does not flash open.
+  const known = w.ready && (!connected || p.balances !== null || p.error !== null);
   // The setup sheet: open while Quick is not playable, closed by itself once it is.
-  const [setup, setSetup] = useState(true);
+  const [setup, setSetup] = useState(false);
   useEffect(() => {
-    if (!w.ready || (connected && p.loading)) return;
+    // Not while the account is being (re)read: the sheet only opens on a fresh answer, so a
+    // screen opened again from another tab never flashes it.
+    if (!known || (connected && p.loading)) return;
     setSetup(!playable);
-  }, [playable, w.ready, connected, p.loading]);
+  }, [playable, known, connected, p.loading]);
 
   // Behind the setup sheet: the real Quick screen with a real card (from the Practice deck) as a
   // preview, so the player sees what they are setting up for.
-  const [preview, setPreview] = useState<DisguisedCard | null>(null);
+  // One card per visit to the app (kept for the next time Quick opens): never swapped mid-view.
+  const [preview, setPreview] = useState<DisguisedCard | null>(loaded.preview);
   useEffect(() => {
     if (playable || preview) return;
+    let live = true;
     practiceNext()
-      .then((r) => setPreview(r.card))
+      .then((r) => {
+        loaded.preview ??= r.card;
+        if (live) setPreview(loaded.preview);
+      })
       .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [playable, preview]);
 
+  // Still finding out what to show: until then the screen keeps the game's shape (a card
+  // placeholder and RUG/RUN, both inert), so no other screen flashes by on the way in.
+  const booting = !known || (connected && ready && !resumeDone && phase === "idle");
+
   const shown = current && (phase === "playing" || phase === "predicting") ? current : null;
-  const card = shown?.card ?? (!playable ? preview : null);
+  // The preview card only once it is clear the player needs setup (never flashed at a player who
+  // can already play).
+  const card = shown?.card ?? (!playable && known && !booting ? preview : null);
 
   return (
     <div data-swipe-scope className="flex flex-1 flex-col gap-2.5 px-4 pt-1">
-      {/* Balance and stake, always in view. */}
+      {/* Balance and stake, always in view. A soft placeholder while unknown, never a jump. */}
       <div className="flex items-center gap-2">
-        <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 text-xs">
-          <span className="text-white/50">Balance</span>
-          <span className="font-semibold tabular-nums">
-            {connected && balance !== null ? tusdc(balance.toString()) : "—"}
-          </span>
-        </span>
-        <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 text-xs">
-          <span className="text-white/50">Stake</span>
-          <span className="font-semibold tabular-nums">{stakeText}</span>
-        </span>
+        <Chip label="Balance">
+          {!connected ? "—" : balance !== null ? tusdc(balance.toString()) : null}
+        </Chip>
+        <Chip label="Stake">{set ? stakeText : null}</Chip>
       </div>
 
       <div className="relative flex flex-col">
@@ -347,21 +427,29 @@ export function QuickGame() {
             <CardFront card={card} />
             {shown && phase === "playing" && <Detective card={shown.card} deal={shown.deal} />}
           </SwipeCard>
-        ) : playable ? (
+        ) : playable && !booting ? (
           <DealPanel stakeText={stakeText} />
-        ) : null}
+        ) : (
+          <CardPlaceholder />
+        )}
       </div>
 
       {/* Card at the top, the calls at the bottom by the tab bar. */}
       <div className="min-h-0 flex-1" aria-hidden />
 
-      {error && (
+      {error ? (
         <p role="alert" className="text-center text-sm text-rug">
           {error}
         </p>
+      ) : (
+        notice && (
+          <p role="status" className="text-center text-sm text-accent">
+            {notice}
+          </p>
+        )
       )}
 
-      {shown || (!playable && setup) ? (
+      {shown || booting || (!playable && setup) ? (
         <>
           <div className="grid grid-cols-2 gap-3">
             {(["RUG", "RUN"] as const).map((side) => (
@@ -384,15 +472,21 @@ export function QuickGame() {
           </div>
           <p className="text-center text-[0.6875rem] text-white/45">
             Swipe the card left or right.{" "}
-            <button
-              type="button"
-              onClick={skip}
-              disabled={!shown || phase !== "playing"}
-              className="font-medium text-white/70 underline decoration-white/25 underline-offset-2 hover:text-white disabled:no-underline"
-            >
-              Skip it
-            </button>{" "}
-            at no cost.
+            {lastOfUnplayed ? (
+              "Call this one: each deal needs at least one call."
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={skip}
+                  disabled={!shown || phase !== "playing"}
+                  className="font-medium text-white/70 underline decoration-white/25 underline-offset-2 hover:text-white disabled:no-underline"
+                >
+                  Skip it
+                </button>{" "}
+                at no cost.
+              </>
+            )}
           </p>
         </>
       ) : playable ? (
@@ -415,7 +509,7 @@ export function QuickGame() {
       {phase === "predicting" && <SolanaLoader label="Settling on Solana…" />}
       {phase === "dealing" && <SolanaLoader label="Drawing cards on Solana…" />}
 
-      {setup && !playable && w.ready && (
+      {setup && !playable && known && (
         <BottomSheet
           title="Play Quick"
           peek="/modes/quick.webp"
@@ -466,6 +560,25 @@ export function QuickGame() {
       )}
     </div>
   );
+}
+
+/** A chip with a label and a value; a pulsing bar of the same size while the value is unknown. */
+function Chip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 text-xs">
+      <span className="text-white/50">{label}</span>
+      {children === null ? (
+        <span aria-hidden className="h-3 w-20 rounded-full bg-white/10 motion-safe:animate-pulse" />
+      ) : (
+        <span className="min-w-20 font-semibold tabular-nums">{children}</span>
+      )}
+    </span>
+  );
+}
+
+/** Where the card will be, while the first one loads: same size, so nothing below moves. */
+function CardPlaceholder() {
+  return <div aria-hidden className={`h-[344px] motion-safe:animate-pulse ${CARD_SURFACE}`} />;
 }
 
 /** Before a deal: what a deal is and what it costs. */
