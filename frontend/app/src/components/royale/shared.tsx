@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { Timer, Trophy, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { RoyaleRules } from "@/lib/royale";
 
@@ -24,10 +24,8 @@ export function clock(secs: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
-const feeText = (bps: number) => `${(bps / 100).toLocaleString("en-US")}%`;
-
-/** The rules in one short paragraph, from the onchain RoyaleSettings (unknown parts left out). */
-export function RulesLine({
+/** The rules as three short lines with icons, from the onchain RoyaleSettings. */
+export function RulesList({
   rules,
   feeBps,
 }: {
@@ -36,42 +34,20 @@ export function RulesLine({
 }) {
   const fee = feeBps ?? rules?.feeBps;
   return (
-    <p className="text-sm text-white/70">
-      Everyone gets the same card each round. Predict RUG or RUN before the
-      {rules ? ` ${rules.pickSecs}-second` : ""} timer ends: a wrong pick or no pick knocks you out
-      (if everyone misses, nobody is out that round). The last players standing
-      {rules ? ` after ${rules.roundsMax} rounds` : ""} split the pot
-      {fee != null ? `, less a ${feeText(fee)} fee` : ""}.
-    </p>
-  );
-}
-
-/** Sends a player without a deposit or session key to /me, like Quick does. */
-export function SetupNotice({
-  status,
-  hasPlayer,
-  lowBalance,
-}: {
-  status: string;
-  hasPlayer: boolean;
-  lowBalance?: string | null;
-}) {
-  const text = !hasPlayer
-    ? "First get free test tUSDC and deposit it. You sign once; after that there are no wallet popups and you need no SOL."
-    : status !== "active"
-      ? status === "elsewhere"
-        ? "Your session key is in another browser. Renew it here to play."
-        : "Your session key is missing or expired. Renew it to play."
-      : `Your Beagly balance is below the ${lowBalance} entry. Deposit more test tUSDC.`;
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
-      <p className="text-sm text-white/70">{text}</p>
-      <Link
-        href="/me"
-        className="self-start rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink"
-      >
-        Go to wallet settings
-      </Link>
-    </div>
+    <ul className="flex flex-col gap-2 text-xs text-white/65">
+      <li className="flex items-center gap-2">
+        <Timer size={14} className="shrink-0 text-accent" aria-hidden />
+        {rules ? `${rules.pickSecs} seconds to call each card` : "A short timer on each card"}
+      </li>
+      <li className="flex items-center gap-2">
+        <X size={14} className="shrink-0 text-rug" aria-hidden />A wrong call or no call knocks you
+        out
+      </li>
+      <li className="flex items-center gap-2">
+        <Trophy size={14} className="shrink-0 text-run" aria-hidden />
+        {rules ? `After ${rules.roundsMax} rounds` : "At the end"}, survivors share the pot
+        {fee != null ? `, less ${(fee / 100).toLocaleString("en-US")}%` : ""}
+      </li>
+    </ul>
   );
 }

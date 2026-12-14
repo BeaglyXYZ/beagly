@@ -2,13 +2,20 @@
 
 import { randomSalt } from "@beagly/client";
 import type { DisguisedCard, Reveal, RoomPlayer, RoomState, Side } from "@beagly/shared";
+import { Check, ChevronDown, ChevronLeft, Copy, Lock, Swords, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Attribution } from "@/components/attribution";
-import { CardFront } from "@/components/card/card-front";
+import { BottomSheet } from "@/components/bottom-sheet";
+import { CARD_SURFACE, CardFront } from "@/components/card/card-front";
+import { Chip } from "@/components/chip";
+import { SwipeCard, type SwipeCardHandle } from "@/components/feed/swipe-card";
+import { useReducedMotion } from "@/components/feed/use-reduced-motion";
+import { SolanaLoader } from "@/components/loader/solana-loader";
+import { QuickSetup } from "@/components/quick/quick-setup";
 import { RevealView } from "@/components/reveal/reveal-view";
+import { ShimmerButton } from "@/components/shimmer-button";
 import { usePlayer } from "@/components/wallet/use-player";
-import { WalletBar, WalletGate } from "@/components/wallet/wallet-gate";
 import { useBeaglyWallet } from "@/components/wallet/wallet-provider";
 import { ApiFailure, roomRound } from "@/lib/api";
 import { shortAddr, tusdc } from "@/lib/format";
@@ -21,6 +28,7 @@ import {
   pickRoom,
   type RoyaleRules,
   readPick,
+  rememberMyRoom,
   roomFeeBps,
   royaleRules,
   type StoredPick,
@@ -29,7 +37,7 @@ import {
   toHex,
 } from "@/lib/royale";
 import { errorText, revealWhenSettled } from "@/lib/solana/relay";
-import { clock, RulesLine, SetupNotice, useNow } from "./shared";
+import { clock, useNow } from "./shared";
 
 /** The card of the round in play, and whether this player was still in when it was dealt. */
 interface Played {
@@ -108,6 +116,11 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
   const me = room?.players.find((pl) => sameMe(pl, w.address, account)) ?? null;
   const meRef = useRef(me);
   meRef.current = me;
+  // In this room (created, joined here or elsewhere): keep it for the lobby's "Your rooms".
+  const inRoom = !!me;
+  useEffect(() => {
+    if (inRoom && w.address) rememberMyRoom(w.address, address, codeParam);
+  }, [inRoom, w.address, address, codeParam]);
 
   // ---- the round's card, once per draw ----
   const inRound = room && (room.phase === "picking" || room.phase === "revealing");
@@ -173,8 +186,9 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
     ready &&
     (now === null || room.endsAt === null || now < room.endsAt);
 
-  const pick = async (side: Side) => {
-    if (!room || !canPick || !p.session || !p.relayer || !p.player) return;
+  /** Seals the call; true once it is sent (the card then stays out of the swipe). */
+  const pick = async (side: Side): Promise<boolean> => {
+    if (!room || !canPick || !p.session || !p.relayer || !p.player) return false;
     setPicking(true);
     setPickError(null);
     const salt = randomSalt();
@@ -193,23 +207,28 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
       savePick(address, drawId, { side, salt: toHex(salt), round: room.round });
       setPickTick((t) => t + 1);
       await pickRoom(address, tx, side, toHex(salt));
+      return true;
     } catch (e) {
       if (!(e instanceof ApiFailure && e.code === "in_flight")) forgetPick(address, drawId);
       setPickTick((t) => t + 1);
       setPickError(errorText(e));
+      return false;
     } finally {
       setPicking(false);
     }
   };
 
-  const keys = useRef(pick);
-  keys.current = pick;
+  // ← RUG, → RUN: the card flies as if swiped. Not while a sheet is open.
+  const swipeRef = useRef<SwipeCardHandle | null>(null);
+  const reduced = useReducedMotion();
+  const [setup, setSetup] = useState(false);
   useEffect(() => {
     if (!canPick) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.key === "ArrowLeft") void keys.current("RUG");
-      else if (e.key === "ArrowRight") void keys.current("RUN");
+      if (document.querySelector("[aria-modal='true']")) return;
+      if (e.key === "ArrowLeft") swipeRef.current?.fling("RUG");
+      else if (e.key === "ArrowRight") swipeRef.current?.fling("RUN");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -218,10 +237,10 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
   // ---- render ----
   if (!room)
     return (
-      <div className="flex flex-col gap-3 px-4 py-6">
+      <div className="flex flex-1 flex-col gap-3 px-4 pt-1">
         <BackLink />
         {gone ? (
-          <p className="text-sm text-white/70">
+          <p className={`p-4 text-sm text-white/65 ${CARD_SURFACE}`}>
             This room has ended and closed, or it does not exist.
           </p>
         ) : loadError ? (
@@ -229,9 +248,7 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
             {loadError}
           </p>
         ) : (
-          <p className="py-10 text-center text-sm text-white/60" aria-live="polite">
-            Loading the room…
-          </p>
+          <div aria-hidden className={`h-[344px] motion-safe:animate-pulse ${CARD_SURFACE}`} />
         )}
       </div>
     );
@@ -241,36 +258,53 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
   const showResult = latest && !dismissed.has(latest.drawId) ? latest : null;
   const dismiss = (drawId: string) => setDismissed((d) => new Set(d).add(drawId));
   const left = now === null || room.endsAt === null ? null : room.endsAt - now;
+  const inPlay = room.phase === "picking" || room.phase === "revealing";
+  const predicted = room.players.filter((pl) => pl.alive && pl.committed).length;
+  // Why the card cannot be called right now (shown over it).
+  const waiting =
+    room.phase === "revealing"
+      ? "Time's up. Opening everyone's calls…"
+      : myPick || me?.committed
+        ? `Your call${myPick ? ` (${myPick.side})` : ""} is sealed. Waiting for the others.`
+        : me && !me.alive
+          ? "You're out. Watching this round."
+          : me && !ready
+            ? "This browser can't sign your call."
+            : me
+              ? "Loading the card…"
+              : "You're watching this room.";
 
   return (
-    <div className="flex flex-col gap-4 px-4 py-4">
-      <BackLink />
-      {w.connected && <WalletBar />}
-
-      <dl className="grid grid-cols-3 gap-2 rounded-2xl border border-line bg-surface-2 p-3 text-center text-sm">
-        <div>
-          <dt className="text-xs text-white/55">Round</dt>
-          <dd className="font-semibold">
+    <div data-swipe-scope className="flex flex-1 flex-col gap-2.5 px-4 pt-1">
+      <div className="flex items-center justify-between gap-2">
+        <BackLink />
+        <span className="text-[0.6875rem] text-white/40" aria-live="polite">
+          {transport === "live" ? "Live" : transport === "polling" ? "Updating" : "Connecting…"}
+        </span>
+      </div>
+      {room.phase !== "lobby" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip label="Round">
             {room.status === "open"
               ? "—"
-              : `${Math.min(room.round + (room.status === "running" ? 1 : 0), room.roundsMax)} of ${room.roundsMax}`}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-white/55">
-            {room.status === "open" ? "Players" : "Still in"}
-          </dt>
-          <dd className="font-semibold">
+              : `${Math.min(room.round + (room.status === "running" ? 1 : 0), room.roundsMax)}/${room.roundsMax}`}
+          </Chip>
+          <Chip label={room.status === "open" ? "Players" : "Still in"}>
             {room.status === "open"
               ? `${room.players.length}/${room.maxPlayers}`
               : `${alive}/${room.players.length}`}
-          </dd>
+          </Chip>
+          <Chip label="Pot">{tusdc(room.pot)}</Chip>
         </div>
-        <div>
-          <dt className="text-xs text-white/55">Pot</dt>
-          <dd className="font-semibold">{tusdc(room.pot)}</dd>
-        </div>
-      </dl>
+      )}
+
+      {inPlay && (
+        <Timer
+          left={left}
+          total={room.phase === "picking" ? (rules?.pickSecs ?? 15) : (rules?.revealSecs ?? 15)}
+          label={room.phase === "picking" ? "to call" : "to open the calls"}
+        />
+      )}
 
       {room.phase === "lobby" && (
         <LobbyPanel
@@ -279,164 +313,164 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
           me={me}
           codeParam={codeParam}
           rules={rules}
-          feeBps={feeBps}
           player={p}
           ready={ready}
+          onSetup={() => setSetup(true)}
         />
       )}
 
-      {room.phase === "drawing" && !showResult && (
-        <Panel>
-          <p className="font-semibold">Drawing the card for round {room.round + 1}…</p>
-          <p className="text-sm text-white/65">
-            The card is picked at random on Solana. Everyone still in gets the same one.
-          </p>
-        </Panel>
+      {inPlay && cardNow && (
+        <div className="relative flex flex-col">
+          <SwipeCard
+            key={room.drawId}
+            ref={swipeRef}
+            onSwipe={pick}
+            disabled={!canPick || picking}
+            reducedMotion={reduced}
+          >
+            <CardFront card={cardNow} />
+          </SwipeCard>
+          {!canPick && !picking && (
+            <div className="absolute inset-0 grid place-items-center rounded-3xl bg-background/55 px-6 text-center backdrop-blur-[3px]">
+              <div className="flex flex-col items-center gap-1">
+                <span className="rounded-full border border-white/10 bg-surface px-3.5 py-1.5 text-sm font-semibold text-white/85">
+                  {waiting}
+                </span>
+                <span className="text-xs text-white/55">
+                  {predicted} of {alive} have called
+                </span>
+                {me && !ready && room.phase === "picking" && (
+                  <button
+                    type="button"
+                    onClick={() => setSetup(true)}
+                    className="mt-2 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-ink"
+                  >
+                    Set up this browser
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {inPlay && !cardNow && (
+        <div aria-hidden className={`h-[344px] motion-safe:animate-pulse ${CARD_SURFACE}`} />
       )}
 
-      {room.phase === "picking" && canPick && cardNow && (
+      {(room.phase === "finished" || room.phase === "cancelled") && (
+        <EndPanel room={room} me={me} feeBps={feeBps} />
+      )}
+
+      {room.phase !== "lobby" && (
         <>
-          {showResult && <ResultStrip result={showResult} />}
-          <Timer left={left} total={rules?.pickSecs ?? 15} label="to predict" />
-          <CardFront card={cardNow} />
+          <PlayersList room={room} me={me} />
+          <div className="min-h-0 flex-1" aria-hidden />
+        </>
+      )}
+
+      {pickError && (
+        <p role="alert" className="text-center text-sm text-rug">
+          {pickError}
+        </p>
+      )}
+
+      {inPlay && (
+        <>
           <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              disabled={picking}
-              onClick={() => void pick("RUG")}
-              className="rounded-full bg-rug py-3.5 text-base font-bold text-ink disabled:opacity-50"
-            >
-              ← RUG
-            </button>
-            <button
-              type="button"
-              disabled={picking}
-              onClick={() => void pick("RUN")}
-              className="rounded-full bg-run py-3.5 text-base font-bold text-ink disabled:opacity-50"
-            >
-              RUN →
-            </button>
+            {(["RUG", "RUN"] as const).map((side) => (
+              <ShimmerButton
+                key={side}
+                tone={side === "RUG" ? "rug" : "run"}
+                disabled={!canPick || picking}
+                onClick={() => swipeRef.current?.fling(side)}
+                aria-label={`Call ${side}`}
+                className="h-12 disabled:cursor-not-allowed"
+              >
+                {side}
+              </ShimmerButton>
+            ))}
           </div>
-          <p className="text-center text-xs text-white/55" aria-live="polite">
-            {picking
-              ? "Sealing your prediction on Solana…"
-              : "No skipping here: no prediction before the timer ends counts as wrong."}
+          <p className="text-center text-[0.6875rem] text-white/45">
+            Swipe the card left or right. No skipping: no call before the timer ends counts as
+            wrong.
           </p>
           <Attribution />
         </>
       )}
 
-      {(room.phase === "picking" || room.phase === "revealing") &&
-        !canPick &&
-        (showResult ? (
-          <ResultView result={showResult} onNext={() => dismiss(showResult.drawId)} />
-        ) : (
-          <>
-            <Timer
-              left={left}
-              total={room.phase === "picking" ? (rules?.pickSecs ?? 15) : (rules?.revealSecs ?? 15)}
-              label={room.phase === "picking" ? "to predict" : "to open the picks"}
-            />
-            <Panel>
-              <p className="font-semibold">
-                {room.phase === "revealing"
-                  ? "Time's up. Opening everyone's predictions…"
-                  : myPick || me?.committed
-                    ? `Your prediction${myPick ? ` (${myPick.side})` : ""} is sealed. Waiting for the others.`
-                    : me && !me.alive
-                      ? "You're out. Watching this round."
-                      : me && !ready
-                        ? "You're in this room, but this browser can't sign your prediction."
-                        : me
-                          ? "Loading the card…"
-                          : "You're watching this room."}
-              </p>
-              <p className="text-sm text-white/65">
-                {room.players.filter((pl) => pl.alive && pl.committed).length} of {alive} players
-                have predicted.
-              </p>
-              {me && !ready && room.phase === "picking" && (
-                <SetupNotice status={p.sessionStatus} hasPlayer={p.player !== null} />
-              )}
-            </Panel>
-            {cardNow && (
-              <>
-                <CardFront card={cardNow} />
-                <Attribution />
-              </>
-            )}
-          </>
-        ))}
-
-      {room.phase === "drawing" && showResult && (
-        <ResultView result={showResult} onNext={() => dismiss(showResult.drawId)} />
+      {/* Waits on Solana. */}
+      {picking && <SolanaLoader label="Sealing your call on Solana…" />}
+      {room.phase === "drawing" && !showResult && (
+        <SolanaLoader label={`Drawing the card for round ${room.round + 1} on Solana…`} />
       )}
 
-      {(room.phase === "finished" || room.phase === "cancelled") && (
-        <>
-          {showResult && (
-            <ResultView result={showResult} onNext={() => dismiss(showResult.drawId)} />
-          )}
-          <EndPanel room={room} me={me} feeBps={feeBps} />
-        </>
+      {/* The last card's answer, and what it meant for you. */}
+      {showResult && (
+        <BottomSheet
+          key={showResult.drawId}
+          title={`Round ${showResult.round + 1}`}
+          peek="/detective/peek.webp"
+          onClose={() => dismiss(showResult.drawId)}
+        >
+          {(close) => <ResultView result={showResult} onNext={close} />}
+        </BottomSheet>
       )}
 
-      {pickError && (
-        <p role="alert" className="text-sm text-rug">
-          {pickError}
-        </p>
+      {setup && !ready && (
+        <BottomSheet
+          title="Play Battle Royale"
+          peek="/modes/royale.webp"
+          peekRatio={1152 / 928}
+          peekCut={0.56}
+          peekWidth={150}
+          peekFront={false}
+          onClose={() => setSetup(false)}
+        >
+          <p className="mb-3 text-sm text-white/60">
+            Rooms play with test tUSDC. It's free and has no real value.
+          </p>
+          <QuickSetup player={p} stake={BigInt(room.entry)} />
+        </BottomSheet>
       )}
-
-      <PlayersList room={room} me={me} />
-
-      <p className="text-center text-[0.7rem] text-white/45" aria-live="polite">
-        {transport === "live"
-          ? "Live updates on"
-          : transport === "polling"
-            ? "Updating every 2 seconds"
-            : "Connecting…"}
-        {loadError ? `. Last update failed: ${loadError}` : ""}
-      </p>
     </div>
   );
 }
 
 function BackLink() {
   return (
-    <Link href="/royale" className="self-start text-sm text-white/65 hover:text-white">
-      ← All rooms
+    <Link
+      href="/royale"
+      className="inline-flex items-center gap-1 text-xs font-medium text-white/60 hover:text-white"
+    >
+      <ChevronLeft size={14} aria-hidden />
+      All rooms
     </Link>
   );
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2 rounded-3xl border border-line bg-surface-2 p-5">
-      {children}
-    </section>
-  );
+  return <section className={`flex flex-col gap-3 p-5 ${CARD_SURFACE}`}>{children}</section>;
 }
 
 function Timer({ left, total, label }: { left: number | null; total: number; label: string }) {
   const frac = left === null ? 1 : Math.max(0, Math.min(1, left / total));
   const urgent = left !== null && left <= 5;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="text-white/65">{label}</span>
-        <span
-          className={`font-mono text-lg font-semibold tabular-nums ${urgent ? "text-rug" : ""}`}
-          aria-live="off"
-        >
-          {left === null ? "—" : `${Math.max(0, Math.ceil(left))} s`}
-        </span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
+    <div className="flex items-center gap-3">
+      <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/8" aria-hidden>
         <div
           className={`h-full rounded-full transition-[width] duration-300 ease-linear motion-reduce:transition-none ${urgent ? "bg-rug" : "bg-accent"}`}
           style={{ width: `${frac * 100}%` }}
         />
       </div>
+      <span className="shrink-0 text-xs text-white/55">
+        <span
+          className={`font-mono text-sm font-semibold tabular-nums ${urgent ? "text-rug" : "text-white"}`}
+        >
+          {left === null ? "—" : `${Math.max(0, Math.ceil(left))}s`}
+        </span>{" "}
+        {label}
+      </span>
     </div>
   );
 }
@@ -447,19 +481,21 @@ function LobbyPanel({
   me,
   codeParam,
   rules,
-  feeBps,
   player: p,
   ready,
+  onSetup,
 }: {
   room: RoomState;
   left: number | null;
   me: RoomPlayer | null;
   codeParam: string | null;
   rules: RoyaleRules | null;
-  feeBps: number | null;
   player: ReturnType<typeof usePlayer>;
   ready: boolean;
+  /** Opens the setup sheet (connect, get test tUSDC, deposit). */
+  onSetup: () => void;
 }) {
+  const w = useBeaglyWallet();
   const [code, setCode] = useState(codeParam ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -491,69 +527,105 @@ function LobbyPanel({
     }
   };
 
+  const connected = Boolean(w.connected && w.address);
+  const canJoin = !me && !started && room.status === "open" && !full;
+  const needsSetup = !connected || !ready || (balance !== null && balance < entry);
+
   return (
-    <Panel>
-      <p className="text-xs uppercase tracking-wide text-white/55">
-        {room.private ? "Private room" : "Public room"}, entry {tusdc(room.entry)}
-      </p>
-      <p className="text-3xl font-semibold tabular-nums">
-        {left === null ? "—" : started ? "Starting…" : `Starts in ${clock(left)}`}
-      </p>
-      <RulesLine rules={rules} feeBps={feeBps} />
-      {room.players.length < 2 && (
-        <p className="text-sm text-white/65">
-          A room needs at least 2 players. If fewer join, it is cancelled and entries go back.
-        </p>
-      )}
-
-      {room.private && codeParam && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3">
-          <div>
-            <p className="text-xs text-white/55">Room code</p>
-            <p className="font-mono text-xl font-semibold tracking-[0.25em] text-accent">
+    <>
+      <section className={`flex flex-col items-center gap-5 p-5 text-center ${CARD_SURFACE}`}>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1 text-[0.6875rem] font-semibold text-white/75 ring-1 ring-white/10">
+            {room.private ? <Lock size={12} aria-hidden /> : <Swords size={12} aria-hidden />}
+            {room.private ? "Private room" : "Public room"}
+          </span>
+          {room.private && codeParam && (
+            <button
+              type="button"
+              onClick={() =>
+                void navigator.clipboard
+                  ?.writeText(`${window.location.origin}/royale/${room.address}?code=${codeParam}`)
+                  .then(() => setCopied(true))
+              }
+              className="inline-flex items-center gap-1.5 rounded-full bg-accent/12 px-3 py-1 font-mono text-[0.6875rem] font-bold tracking-[0.2em] text-accent ring-1 ring-accent/30"
+              aria-label={`Copy the invite link for code ${codeParam.toUpperCase()}`}
+            >
               {codeParam.toUpperCase()}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              void navigator.clipboard
-                ?.writeText(`${window.location.origin}/royale/${room.address}?code=${codeParam}`)
-                .then(() => setCopied(true))
-            }
-            className="rounded-full border border-line px-4 py-2 text-sm"
-          >
-            {copied ? "Copied" : "Copy invite"}
-          </button>
+              {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+            </button>
+          )}
         </div>
-      )}
 
-      {me ? (
-        <p className="rounded-2xl bg-run/10 p-3 text-sm text-run">
-          You're in. Keep this page open: the first card appears when the room starts.
+        <div>
+          <p className="text-6xl leading-none font-bold tracking-tight tabular-nums">
+            {left === null ? "—" : started ? "0:00" : clock(left)}
+          </p>
+          <p className="mt-2 text-xs text-white/50">
+            {started ? "Starting: the first card is on its way" : "until the first card"}
+          </p>
+        </div>
+
+        <dl className="grid w-full grid-cols-3 divide-x divide-white/8 rounded-2xl bg-white/[0.03] py-3 ring-1 ring-white/6">
+          {[
+            ["Entry", tusdc(room.entry)],
+            ["Pot", tusdc(room.pot)],
+            ["Players", `${room.players.length}/${room.maxPlayers}`],
+          ].map(([k, v]) => (
+            <div key={k}>
+              <dt className="text-[0.625rem] tracking-wide text-white/45 uppercase">{k}</dt>
+              <dd className="m-0 mt-0.5 text-sm font-semibold tabular-nums">{v}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {/* The seats: who is in so far, then the empty ones. */}
+        <ul className="grid w-full grid-cols-8 gap-2" aria-label="Seats">
+          {Array.from({ length: room.maxPlayers }, (_, i) => {
+            const pl = room.players[i];
+            const you = pl && me?.playerAccount === pl.playerAccount;
+            return (
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed seat slots
+                key={i}
+                className={`grid aspect-square place-items-center rounded-full text-[0.625rem] font-bold ${
+                  pl
+                    ? you
+                      ? "bg-accent text-ink"
+                      : "bg-white/12 text-white/80"
+                    : "border border-dashed border-white/12"
+                }`}
+                title={pl ? (pl.wallet ?? pl.playerAccount) : "Empty seat"}
+              >
+                {pl ? (you ? "You" : (pl.wallet ?? pl.playerAccount).slice(0, 2)) : ""}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="-mt-2 text-xs text-white/50">
+          {me
+            ? "You're in. Keep this page open: the first card shows up here."
+            : room.players.length < 2
+              ? "Needs 2 players to start. With fewer, entries go back."
+              : `${rules?.pickSecs ?? 15} seconds per card. One miss and you're out.`}
         </p>
-      ) : started || room.status !== "open" ? (
-        <p className="text-sm text-white/65">This room is no longer taking players.</p>
-      ) : full ? (
-        <p className="text-sm text-white/65">This room is full.</p>
-      ) : (
-        <WalletGate
-          art="royale"
-          reason="Rooms play with test tUSDC. It's free and has no real value."
-        >
-          {p.loading && !p.balances ? (
-            <p className="text-sm text-white/60" aria-live="polite">
-              Reading your account on Solana…
+      </section>
+
+      <div className="min-h-0 flex-1" aria-hidden />
+
+      {/* The way in, at the bottom by the tab bar, like the calls in a game. */}
+      {!me && (
+        <div className="flex flex-col gap-2">
+          {!canJoin ? (
+            <p className="text-center text-sm text-white/55">
+              {full ? "This room is full." : "This room is no longer taking players."}
             </p>
-          ) : !ready || (balance !== null && balance < entry) ? (
-            <SetupNotice
-              status={p.sessionStatus}
-              hasPlayer={p.player !== null}
-              lowBalance={tusdc(room.entry)}
-            />
+          ) : !connected || (needsSetup && !p.loading) ? (
+            <ShimmerButton tone="accent" onClick={onSetup} className="h-12 w-full">
+              Set up to join
+            </ShimmerButton>
           ) : (
-            <div className="flex flex-col gap-2">
-              {room.private && (
+            <>
+              {room.private && !codeParam && (
                 <input
                   aria-label="Room code"
                   value={code}
@@ -561,31 +633,32 @@ function LobbyPanel({
                   placeholder="6-letter room code"
                   autoComplete="off"
                   spellCheck={false}
-                  className="rounded-full border border-line bg-surface px-4 py-2.5 font-mono uppercase tracking-widest placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-white/40"
+                  className="h-12 rounded-full border border-white/10 bg-white/[0.04] px-4 text-center font-mono tracking-widest uppercase outline-none placeholder:font-sans placeholder:tracking-normal placeholder:normal-case placeholder:text-white/35 focus:border-accent/60"
                 />
               )}
-              <button
-                type="button"
-                disabled={busy || (room.private && cleanCode.length !== 6)}
+              <ShimmerButton
+                tone="accent"
+                disabled={busy || p.loading || (room.private && cleanCode.length !== 6)}
                 onClick={() => void join()}
-                className="rounded-full bg-accent px-5 py-3 font-semibold text-ink disabled:opacity-50"
+                className="h-12 w-full"
               >
-                {busy ? "Joining on Solana…" : `Join for ${tusdc(room.entry)}`}
-              </button>
-              <p className="text-xs text-white/55">
-                Your balance: {balance === null ? "—" : tusdc(balance.toString())}. The entry is
-                taken from it when you join.
+                Join for {tusdc(room.entry)}
+              </ShimmerButton>
+              <p className="text-center text-[0.6875rem] text-white/45">
+                Taken from your Beagly balance ({balance === null ? "—" : tusdc(balance.toString())}
+                ).
               </p>
-            </div>
+            </>
           )}
-        </WalletGate>
+        </div>
       )}
+      {busy && <SolanaLoader label="Joining the room on Solana…" />}
       {(error || p.error) && (
-        <p role="alert" className="text-sm text-rug">
+        <p role="alert" className="text-center text-sm text-rug">
           {error ?? p.error}
         </p>
       )}
-    </Panel>
+    </>
   );
 }
 
@@ -601,47 +674,24 @@ function resultLine(r: Result): string | null {
   return null;
 }
 
-function ResultStrip({ result }: { result: Result }) {
-  const line = resultLine(result);
-  return (
-    <p className="rounded-2xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-white/75">
-      Last card: {result.reveal ? result.reveal.outcome : "—"}. {line ?? ""}
-    </p>
-  );
-}
-
 function ResultView({ result, onNext }: { result: Result; onNext: () => void }) {
   const line = resultLine(result);
   const out = result.meAlive && result.aliveAfter === false;
   const correct = result.pick && result.reveal ? result.pick.side === result.reveal.outcome : null;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {line && (
-        <Panel>
-          <p className={`text-lg font-semibold ${out ? "text-rug" : correct ? "text-run" : ""}`}>
-            {out ? "You're out" : line}
-          </p>
-          {out && (
-            <>
-              <p className="text-sm text-white/70">{line}</p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={onNext}
-                  className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink"
-                >
-                  Keep watching
-                </button>
-                <Link
-                  href="/royale"
-                  className="rounded-full border border-line px-5 py-2.5 text-sm"
-                >
-                  Back to rooms
-                </Link>
-              </div>
-            </>
-          )}
-        </Panel>
+        <p
+          className={`rounded-2xl p-3 text-center text-sm font-semibold ring-1 ${
+            out
+              ? "bg-rug/10 text-rug ring-rug/25"
+              : correct
+                ? "bg-run/10 text-run ring-run/25"
+                : "bg-white/[0.05] text-white/80 ring-white/10"
+          }`}
+        >
+          {line}
+        </p>
       )}
       {result.reveal ? (
         <RevealView
@@ -649,18 +699,19 @@ function ResultView({ result, onNext }: { result: Result; onNext: () => void }) 
           reveal={result.reveal}
           correct={result.meAlive ? correct : null}
           onNext={onNext}
+          nextLabel={out ? "Keep watching" : "Continue"}
         />
       ) : (
-        <Panel>
-          <p className="text-sm text-white/70">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-white/65">
             {result.error
               ? `The answer for ${result.card.alias} did not load: ${result.error}`
               : `Loading the answer for ${result.card.alias}…`}
           </p>
-          <button type="button" className="self-start underline" onClick={onNext}>
+          <ShimmerButton tone="accent" onClick={onNext} className="h-12 w-full">
             Close
-          </button>
-        </Panel>
+          </ShimmerButton>
+        </div>
       )}
     </div>
   );
@@ -678,15 +729,15 @@ function EndPanel({
   if (room.status === "cancelled")
     return (
       <Panel>
-        <p className="text-lg font-semibold">Room cancelled</p>
-        <p className="text-sm text-white/70">
+        <p className="text-xl font-bold">Room cancelled</p>
+        <p className="text-sm text-white/60">
           {me
             ? "Your entry goes back to your Beagly balance."
             : "Every entry goes back to its player."}
         </p>
         <Link
           href="/royale"
-          className="self-start rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink"
+          className="grid h-12 place-items-center rounded-full bg-accent text-sm font-semibold text-ink"
         >
           Find another room
         </Link>
@@ -696,20 +747,32 @@ function EndPanel({
   const won = !!me?.alive;
   return (
     <Panel>
-      <p className={`text-2xl font-semibold ${won ? "text-run" : ""}`}>
-        {won ? `You won ${tusdc(room.share)}` : "Room finished"}
-      </p>
-      <p className="text-sm text-white/70">
+      <div className="flex items-center gap-3">
+        <span
+          className={`grid size-11 shrink-0 place-items-center rounded-2xl ${won ? "bg-run/15 text-run" : "bg-white/8 text-white/60"}`}
+        >
+          <Trophy size={20} aria-hidden />
+        </span>
+        <div>
+          <p className={`text-xl leading-tight font-bold ${won ? "text-run" : ""}`}>
+            {won ? `You won ${tusdc(room.share)}` : "Room finished"}
+          </p>
+          {won && <p className="text-xs text-white/55">Paid into your Beagly balance.</p>}
+        </div>
+      </div>
+      <p className="text-sm text-white/60">
         {winners.length === 1
           ? `1 player was left standing and takes ${tusdc(room.share)}`
           : `${winners.length} players were left standing after ${room.round} rounds and get ${tusdc(room.share)} each`}{" "}
         from a pot of {tusdc(room.pot)}
         {feeBps !== null ? `, after a ${(feeBps / 100).toLocaleString("en-US")}% fee` : ""}.
       </p>
-      {won && <p className="text-sm text-white/70">Your share is paid into your Beagly balance.</p>}
-      <ul className="flex flex-col gap-1 text-sm">
+      <ul className="flex flex-wrap gap-1.5 text-xs">
         {winners.map((pl) => (
-          <li key={pl.playerAccount} className="font-mono">
+          <li
+            key={pl.playerAccount}
+            className="rounded-full bg-white/[0.05] px-2.5 py-1 font-mono ring-1 ring-white/10"
+          >
             {shortAddr(pl.wallet ?? pl.playerAccount)}
             {me?.playerAccount === pl.playerAccount ? " (you)" : ""}
           </li>
@@ -717,7 +780,7 @@ function EndPanel({
       </ul>
       <Link
         href="/royale"
-        className="self-start rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink"
+        className="grid h-12 place-items-center rounded-full bg-accent text-sm font-semibold text-ink"
       >
         Play another room
       </Link>
@@ -729,37 +792,60 @@ function PlayersList({ room, me }: { room: RoomState; me: RoomPlayer | null }) {
   const started = room.status !== "open";
   const alive = room.players.filter((pl) => pl.alive).length;
   return (
-    <details className="rounded-2xl border border-line bg-surface-2 p-4 text-sm" open={!started}>
-      <summary className="cursor-pointer font-semibold">
-        Players ({started ? `${alive} still in of ${room.players.length}` : room.players.length})
+    <details className={`group p-4 text-sm ${CARD_SURFACE}`} open={!started}>
+      <summary className="flex cursor-pointer list-none items-center justify-between font-semibold">
+        <span>
+          Players{" "}
+          <span className="font-normal text-white/50">
+            {started ? `${alive} still in of ${room.players.length}` : room.players.length}
+          </span>
+        </span>
+        <ChevronDown
+          size={16}
+          className="text-white/50 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+          aria-hidden
+        />
       </summary>
       {room.players.length === 0 ? (
-        <p className="mt-2 text-white/55">No one has joined yet.</p>
+        <p className="mt-3 text-white/50">No one has joined yet.</p>
       ) : (
-        <ul className="mt-2 flex flex-col gap-1.5">
-          {room.players.map((pl) => (
-            <li key={pl.playerAccount} className="flex items-center justify-between gap-2">
-              <span className="font-mono">
-                {shortAddr(pl.wallet ?? pl.playerAccount)}
-                {me?.playerAccount === pl.playerAccount ? " (you)" : ""}
-              </span>
-              <span
-                className={
-                  !started ? "text-white/55" : pl.alive ? "text-run" : "text-white/40 line-through"
-                }
-              >
-                {!started
-                  ? "Joined"
-                  : !pl.alive
-                    ? "Out"
-                    : room.phase === "picking" || room.phase === "revealing"
-                      ? pl.committed
-                        ? "Predicted"
-                        : "Thinking"
-                      : "In"}
-              </span>
-            </li>
-          ))}
+        <ul className="mt-3 flex flex-col gap-2">
+          {room.players.map((pl) => {
+            const state = !started
+              ? "Joined"
+              : !pl.alive
+                ? "Out"
+                : room.phase === "picking" || room.phase === "revealing"
+                  ? pl.committed
+                    ? "Called"
+                    : "Thinking"
+                  : "In";
+            return (
+              <li key={pl.playerAccount} className="flex items-center justify-between gap-2">
+                <span
+                  className={`font-mono text-xs ${started && !pl.alive ? "text-white/35" : ""}`}
+                >
+                  {shortAddr(pl.wallet ?? pl.playerAccount)}
+                  {me?.playerAccount === pl.playerAccount && (
+                    <span className="ml-1.5 font-sans text-accent">you</span>
+                  )}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-medium ${
+                    !started
+                      ? "bg-white/[0.06] text-white/55"
+                      : !pl.alive
+                        ? "bg-white/[0.04] text-white/35"
+                        : state === "Called"
+                          ? "bg-run/15 text-run"
+                          : "bg-accent/12 text-accent"
+                  }`}
+                >
+                  {state}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </details>

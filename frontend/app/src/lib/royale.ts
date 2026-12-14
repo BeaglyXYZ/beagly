@@ -239,6 +239,20 @@ export function followRoom(
     void poll();
   };
 
+  // Safety net: a read every 3 s even while the stream is open. A stream behind a proxy can stay
+  // open yet deliver nothing (buffered), and then the screen would keep showing an old room (a
+  // join that never shows up). Taking the same state twice changes nothing.
+  const safety = setInterval(() => {
+    if (stopped || ended()) return;
+    getRoom(room)
+      .then((r) => {
+        if (!stopped) take(r.room);
+      })
+      .catch(() => {
+        // The stream or the next read will try again.
+      });
+  }, 3000);
+
   if (typeof EventSource === "undefined") fallBack();
   else {
     on.transport("connecting");
@@ -259,6 +273,57 @@ export function followRoom(
   return () => {
     stopped = true;
     es?.close();
+    clearInterval(safety);
     if (timer) clearTimeout(timer);
   };
+}
+
+// ---------- Rooms this player is in (this browser) ----------
+
+/** A room the player created or joined here; private rooms keep their code for the link. */
+export interface MyRoom {
+  address: string;
+  code: string | null;
+  /** Unix seconds it was remembered. */
+  at: number;
+}
+
+const myKey = (wallet: string) => `beagly:royale:mine:v1:${wallet}`;
+
+/**
+ * Rooms this wallet created or joined in this browser, newest first. The backend has no list of a
+ * player's rooms, so the lobby finds its way back to a private room through this.
+ */
+export function readMyRooms(wallet: string): MyRoom[] {
+  try {
+    return JSON.parse(localStorage.getItem(myKey(wallet)) ?? "[]") as MyRoom[];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberMyRoom(wallet: string, address: string, code: string | null) {
+  try {
+    const rest = readMyRooms(wallet).filter((r) => r.address !== address);
+    const prev = readMyRooms(wallet).find((r) => r.address === address);
+    const next: MyRoom = {
+      address,
+      code: code ?? prev?.code ?? null,
+      at: Math.floor(Date.now() / 1000),
+    };
+    localStorage.setItem(myKey(wallet), JSON.stringify([next, ...rest].slice(0, 20)));
+  } catch {
+    // Storage off: the lobby simply cannot list it.
+  }
+}
+
+export function forgetMyRoom(wallet: string, address: string) {
+  try {
+    localStorage.setItem(
+      myKey(wallet),
+      JSON.stringify(readMyRooms(wallet).filter((r) => r.address !== address)),
+    );
+  } catch {
+    // Nothing to do.
+  }
 }

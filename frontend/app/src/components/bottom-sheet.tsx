@@ -186,7 +186,7 @@ export function BottomSheet({
               ✕
             </button>
           </div>
-          <div className="scroll-accent min-h-0 flex-1 overflow-y-auto px-5 pb-6">
+          <div className="scroll-accent min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-6">
             {typeof children === "function" ? children(close) : children}
           </div>
         </div>
