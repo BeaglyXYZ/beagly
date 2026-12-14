@@ -175,7 +175,11 @@ export function CardFront({ card, className = "" }: { card: DisguisedCard; class
   const last = pts[pts.length - 1];
 
   return (
-    <article ref={root} className={`relative flex flex-col gap-3 p-4 ${CARD_SURFACE} ${className}`}>
+    <article
+      ref={root}
+      data-tour="card"
+      className={`relative flex flex-col gap-3 p-4 ${CARD_SURFACE} ${className}`}
+    >
       <header className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">{card.alias}</h2>
         {/* Where the token traded (its DEX), with a swap icon. */}
@@ -189,7 +193,7 @@ export function CardFront({ card, className = "" }: { card: DisguisedCard; class
 
       <div>
         <p className="mb-1 text-[0.6875rem] text-white/50">Price, first 24 hours</p>
-        <div ref={plot} className="relative">
+        <div ref={plot} data-tour="chart" className="relative">
           <svg
             className="h-24 w-full overflow-visible"
             viewBox="0 0 100 40"
@@ -241,7 +245,12 @@ export function CardFront({ card, className = "" }: { card: DisguisedCard; class
         </div>
       </div>
 
-      <div role="tablist" aria-label="Card details" className="relative grid grid-cols-4 gap-1">
+      <div
+        role="tablist"
+        aria-label="Card details"
+        data-tour="tabs"
+        className="relative grid grid-cols-4 gap-1"
+      >
         <span
           ref={pill}
           aria-hidden

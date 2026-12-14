@@ -8,6 +8,7 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { CardFront } from "@/components/card/card-front";
 import { RevealView } from "@/components/reveal/reveal-view";
 import { ShimmerButton } from "@/components/shimmer-button";
+import { PracticeTour, TOUR_EVENT, tourDone } from "@/components/tour/tour";
 import { Detective } from "./detective";
 import { SwipeCard, type SwipeCardHandle } from "./swipe-card";
 import { type Slot, usePracticeDeck } from "./use-practice-deck";
@@ -27,6 +28,13 @@ export function PracticeFeed() {
   const reduced = useReducedMotion();
   const scroller = useRef<HTMLDivElement>(null);
   const handles = useRef(new Map<number, SwipeCardHandle>());
+
+  // First visit: the how-to-play tour, once the first card is on screen.
+  const [tour, setTour] = useState(false);
+  const firstReady = slots[0]?.phase === "play";
+  useEffect(() => {
+    if (firstReady && !tourDone()) setTour(true);
+  }, [firstReady]);
 
   // Which slide is on screen: the one that covers most of the feed. Re-observed when slides are
   // added (a slide keeps its element when its card is revealed).
@@ -87,6 +95,27 @@ export function PracticeFeed() {
     [reduced],
   );
 
+  // "How to play" in the header: go to a card still in play (the tour points at its buttons),
+  // then start the tour there.
+  const slotsRef = useRef(slots);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    slotsRef.current = slots;
+    activeRef.current = active;
+  }, [slots, active]);
+  useEffect(() => {
+    const onReplay = () => {
+      const list = slotsRef.current;
+      const from = activeRef.current;
+      let i = list.findIndex((x, k) => k >= from && x.phase === "play");
+      if (i < 0) i = from;
+      if (i !== from) goTo(i);
+      setTimeout(() => setTour(true), i !== from ? 550 : 0);
+    };
+    window.addEventListener(TOUR_EVENT, onReplay);
+    return () => window.removeEventListener(TOUR_EVENT, onReplay);
+  }, [goTo]);
+
   // A mouse wheel or trackpad gesture moves exactly one card, up or down (touch keeps the native
   // snap, which already moves one card per swipe). Keys: ArrowDown/ArrowUp, PageDown/PageUp.
   // biome-ignore lint/correctness/useExhaustiveDependencies: hasSlides means the scroller now exists
@@ -145,6 +174,7 @@ export function PracticeFeed() {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const t = e.target as HTMLElement | null;
       if (t?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
+      if (document.querySelector("[aria-modal='true']")) return;
       if (slots[active]?.phase !== "play") return;
       e.preventDefault();
       handles.current.get(active)?.fling(e.key === "ArrowLeft" ? "RUG" : "RUN");
@@ -178,6 +208,7 @@ export function PracticeFeed() {
           register={register}
         />
       ))}
+      {tour && <PracticeTour onEnd={() => setTour(false)} />}
       <section
         data-index={tailIndex}
         className="flex h-full snap-start snap-always flex-col px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
@@ -325,7 +356,7 @@ function CardSlide({
 
       {inPlay && (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div data-tour="calls" className="grid grid-cols-2 gap-3">
             <ShimmerButton
               tone="rug"
               onClick={() => swipeRef.current?.fling("RUG")}
@@ -344,7 +375,7 @@ function CardSlide({
             </ShimmerButton>
           </div>
           {/* On every card in play, not only the first. */}
-          <p className="text-center text-[0.6875rem] text-white/45">
+          <p data-tour="hint" className="text-center text-[0.6875rem] text-white/45">
             Swipe the card left or right. Scroll down to skip it.
           </p>
         </>
