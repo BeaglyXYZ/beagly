@@ -19,7 +19,7 @@ const pct = (x: number | null, signed = true) =>
 const share = (x: number | null | undefined) => (x == null ? "unknown" : `${Math.round(x * 100)}%`);
 
 /** Closing prices as an SVG polyline in a 100 x 40 box. */
-function line(points: ChartPoint[]) {
+export function line(points: ChartPoint[]) {
   const cs = points.map((p) => p.c);
   const min = Math.min(...cs);
   const max = Math.max(...cs);
