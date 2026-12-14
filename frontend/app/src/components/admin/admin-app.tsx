@@ -21,7 +21,7 @@ import { Button, Notice, useLoad, when } from "./ui";
 /** /admin: connect a wallet, sign in with it (Sign In With Solana), then the dashboard. */
 export function AdminApp() {
   return (
-    <WalletGate reason="Connect the Config authority wallet or a wallet on the admin list. Everyone else is turned away by the backend.">
+    <WalletGate steps={false} reason="Only admin wallets can open this page.">
       <Connected />
     </WalletGate>
   );
