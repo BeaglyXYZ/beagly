@@ -41,7 +41,13 @@
 .cork {
   position: absolute;
   inset: 0;
-  background: #0d0c0b url(/demo/board.webp) center / cover no-repeat;
+  background:
+    #0d0c0b
+    image-set(
+      url("/demo/board.avif") type("image/avif"),
+      url("/demo/board.webp") type("image/webp")
+    )
+    center / cover no-repeat;
   opacity: var(--c);
   /* A little closer than the whole board, so its clippings sit clear of the video. */
   scale: 1.12;
@@ -86,16 +92,28 @@
   background-image: url(/demo/benang.webp);
 }
 .map {
-  background-image: url(/demo/map.webp);
+  background-image: image-set(
+    url("/demo/map.avif") type("image/avif"),
+    url("/demo/map.webp") type("image/webp")
+  );
 }
 .bukti {
-  background-image: url(/demo/bukti.webp);
+  background-image: image-set(
+    url("/demo/bukti.avif") type("image/avif"),
+    url("/demo/bukti.webp") type("image/webp")
+  );
 }
 .jejak {
-  background-image: url(/demo/jejak.webp);
+  background-image: image-set(
+    url("/demo/jejak.avif") type("image/avif"),
+    url("/demo/jejak.webp") type("image/webp")
+  );
 }
 .depan {
-  background-image: url(/demo/depan.webp);
+  background-image: image-set(
+    url("/demo/depan.avif") type("image/avif"),
+    url("/demo/depan.webp") type("image/webp")
+  );
 }
 
 /* ---------- The case file: the video in the very middle of the board, the title above it and
@@ -360,6 +378,9 @@
 
 @media (prefers-reduced-motion: reduce) and (min-width: 900px) {
   .track {
-    background-image: url(/demo/board.webp);
+    background-image: image-set(
+      url("/demo/board.avif") type("image/avif"),
+      url("/demo/board.webp") type("image/webp")
+    );
   }
 }

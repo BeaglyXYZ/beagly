@@ -6,6 +6,7 @@ import { Attribution } from "./attribution";
 import styles from "./how-it-works.module.css";
 import { Iphone } from "./iphone";
 import { type CardStep, PhoneCard } from "./phone-card";
+import { Pic } from "./pic";
 
 const STEPS = [
   {
@@ -111,8 +112,7 @@ export function HowItWorks({ card, reveal }: { card: DisguisedCard; reveal: Reve
           <div className={styles.phone}>
             {/* Beagly peeks out from behind the phone: the image sits behind it, and a copy clipped
                 to his paw sits in front, so the paw grips the phone's edge. */}
-            {/* biome-ignore lint/performance/noImgElement: two stacked copies of one decorative image; next/image adds nothing here */}
-            <img
+            <Pic
               className={styles.peekBack}
               src="/how/beagly-peek.webp"
               alt=""
@@ -126,8 +126,7 @@ export function HowItWorks({ card, reveal }: { card: DisguisedCard; reveal: Reve
                 <PhoneCard card={card} reveal={reveal} step={step} />
               </Iphone>
             </div>
-            {/* biome-ignore lint/performance/noImgElement: see above */}
-            <img
+            <Pic
               className={styles.peekPaw}
               src="/how/beagly-peek.webp"
               alt=""

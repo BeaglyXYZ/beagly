@@ -146,15 +146,24 @@
 }
 
 [data-mode="practice"] .bg {
-  background-image: url("/modes/bg-practice.webp");
+  background-image: image-set(
+    url("/modes/bg-practice.avif") type("image/avif"),
+    url("/modes/bg-practice.webp") type("image/webp")
+  );
   background-position: 50% 70%;
 }
 [data-mode="quick"] .bg {
-  background-image: url("/modes/bg-quick.webp");
+  background-image: image-set(
+    url("/modes/bg-quick.avif") type("image/avif"),
+    url("/modes/bg-quick.webp") type("image/webp")
+  );
   background-position: 50% 45%;
 }
 [data-mode="royale"] .bg {
-  background-image: url("/modes/bg-royale.webp");
+  background-image: image-set(
+    url("/modes/bg-royale.avif") type("image/avif"),
+    url("/modes/bg-royale.webp") type("image/webp")
+  );
   background-position: 50% 70%;
 }
 

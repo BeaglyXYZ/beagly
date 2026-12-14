@@ -29,7 +29,11 @@
       transparent 70%,
       rgb(13 14 18 / 0.55)
     ),
-    url(/footer/rooftop.webp) center bottom / 100% auto no-repeat;
+    image-set(
+      url("/footer/rooftop.avif") type("image/avif"),
+      url("/footer/rooftop.webp") type("image/webp")
+    )
+    center bottom / 100% auto no-repeat;
   mask-image: linear-gradient(to bottom, transparent, #000 35%);
 }
 
@@ -169,7 +173,11 @@
     margin: 1.5rem -20px 0;
     background:
       linear-gradient(to top, var(--background), transparent 22%),
-      url(/footer/rooftop-sm.webp) center / cover no-repeat;
+      image-set(
+        url("/footer/rooftop-sm.avif") type("image/avif"),
+        url("/footer/rooftop-sm.webp") type("image/webp")
+      )
+      center / cover no-repeat;
     mask-image: linear-gradient(to bottom, transparent, #000 30%);
   }
 

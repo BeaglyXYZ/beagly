@@ -122,7 +122,12 @@
 .bg {
   position: absolute;
   inset: 0;
-  background: url("/fair/scene.webp") center / cover no-repeat;
+  background:
+    image-set(
+      url("/fair/scene.avif") type("image/avif"),
+      url("/fair/scene.webp") type("image/webp")
+    )
+    center / cover no-repeat;
 }
 
 .sceneTop {
