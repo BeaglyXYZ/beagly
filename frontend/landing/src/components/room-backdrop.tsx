@@ -36,8 +36,17 @@ export function RoomBackdrop() {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     let raf = 0;
     const place = () => {
-      // Mirror the photo's `cover` + `0% 25%` placement to find the board on screen.
-      const r = room.getBoundingClientRect();
+      // Mirror the photo's `cover` + `0% 25%` placement to find the board on screen. Measured from
+      // the room's layout box, not getBoundingClientRect: that one includes the zoom, so measuring
+      // while zoomed in (a resize, or a reload part-way down the page) aimed the camera wrong and
+      // left a bare strip at the right edge.
+      const b = root.getBoundingClientRect();
+      const r = {
+        left: b.left + room.offsetLeft,
+        top: b.top + room.offsetTop,
+        width: room.offsetWidth,
+        height: room.offsetHeight,
+      };
       const k = Math.max(r.width / ROOM.w, r.height / ROOM.h);
       const offY = (r.height - ROOM.h * k) * ROOM.posY;
       // On phones the photo is centred on the board (see the CSS).
