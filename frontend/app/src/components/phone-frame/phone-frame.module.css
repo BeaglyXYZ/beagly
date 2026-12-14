@@ -1,0 +1,161 @@
+/* Phones: no frame, the app is the screen. */
+.stage,
+.device,
+.screen,
+.scroll {
+  display: contents;
+}
+
+.key,
+.status,
+.island,
+.home {
+  display: none;
+}
+
+@media (min-width: 640px) and (min-height: 600px) {
+  .stage {
+    --status-h: 50px;
+    /* The screen is always a real iPhone screen (390 x 844); the app gets it less the status bar. */
+    --app-h: calc(844px - var(--status-h));
+    --titanium: linear-gradient(
+      135deg,
+      #efe3c8 0%,
+      #a8936b 22%,
+      #f5ead2 45%,
+      #9a8661 70%,
+      #e4d5b5 100%
+    );
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: 24px 0;
+    background:
+      radial-gradient(60% 50% at 50% 45%, rgb(255 181 71 / 0.07), transparent 70%), #08090c;
+  }
+
+  .device {
+    display: block;
+    position: relative;
+    /* Always a real iPhone screen (390 x 844). On a short window the whole phone shrinks
+       (zoom, set by PhoneZoom), so it keeps its shape instead of getting squashed. */
+    box-sizing: content-box;
+    width: 390px;
+    height: 844px;
+    zoom: var(--phone-zoom, 1);
+    padding: 9px;
+    /* A thin titanium edge around a black bezel. */
+    border: 3px solid transparent;
+    border-radius: 60px;
+    background:
+      linear-gradient(#050507, #050507) padding-box,
+      var(--titanium) border-box;
+    box-shadow:
+      inset 0 0 0 1px rgb(0 0 0 / 0.9),
+      0 40px 80px -20px rgb(0 0 0 / 0.8);
+  }
+
+  /* Side buttons: action and volume on the left, power on the right. */
+  .key {
+    display: block;
+    position: absolute;
+    width: 4px;
+    background: var(--titanium);
+  }
+  .action,
+  .volUp,
+  .volDown {
+    left: -6px;
+    border-radius: 3px 0 0 3px;
+  }
+  .action {
+    top: 120px;
+    height: 30px;
+  }
+  .volUp {
+    top: 178px;
+    height: 56px;
+  }
+  .volDown {
+    top: 246px;
+    height: 56px;
+  }
+  .power {
+    right: -6px;
+    top: 200px;
+    height: 88px;
+    border-radius: 0 3px 3px 0;
+  }
+
+  .screen {
+    display: block;
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 48px;
+    background: var(--background);
+    /* Makes this the containing block for position: fixed children. */
+    transform: translateZ(0);
+  }
+
+  .status {
+    display: grid;
+    grid-template-columns: 1fr 124px 1fr;
+    align-items: center;
+    height: var(--status-h);
+    padding: 4px 28px 0;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .status > span:first-child {
+    text-align: center;
+  }
+  .status > span:last-child {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .scroll {
+    display: block;
+    height: calc(100% - var(--status-h));
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .island {
+    display: block;
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    z-index: 60;
+    width: 122px;
+    height: 35px;
+    border-radius: 999px;
+    background: #000;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .home {
+    display: block;
+    position: absolute;
+    bottom: 6px;
+    left: 50%;
+    z-index: 60;
+    width: 134px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.55);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+}

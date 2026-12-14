@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
+/* Same palette as the landing (frontend/landing/src/app/globals.css): always dark. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Height of the app screen: the viewport on a phone, the phone frame on a wide screen. */
+  --app-h: 100dvh;
+  --background: #0d0e12;
+  --foreground: #ffffff;
+  --accent: #ffb547;
+  --cream: #f4efe6;
+  --ink: #15161b;
+  --surface: #17171c;
+  --surface-2: #1d1c21;
+  --line: rgb(255 255 255 / 0.08);
+  --rug: #ff5d5d;
+  --run: #3ddc97;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-accent: var(--accent);
+  --color-cream: var(--cream);
+  --color-ink: var(--ink);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-rug: var(--rug);
+  --color-run: var(--run);
+  --font-sans: var(--font-inter), "Helvetica Neue", system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
 }
 
 body {
+  margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The light that runs around the RUG and RUN buttons (components/feed/shimmer-button.tsx). */
+@keyframes shimmer-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* A thin accent scrollbar with no arrow buttons (sheets and other inner scroll areas).
+   Chromium and Safari use the ::-webkit-scrollbar rules (setting scrollbar-color there would
+   switch them to the standard scrollbar, which keeps its arrows on Windows); Firefox, which has
+   no arrows, uses the standard properties. */
+.scroll-accent::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.scroll-accent::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-accent::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--accent);
+}
+.scroll-accent::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+@supports (-moz-appearance: none) {
+  .scroll-accent {
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
 }
