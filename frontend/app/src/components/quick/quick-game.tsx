@@ -3,15 +3,19 @@
 import { findQuickDealPda, quickPayout, SIDE_RUG, SIDE_RUN } from "@beagly/client";
 import type { DisguisedCard, Reveal, Side } from "@beagly/shared";
 import { type Address, address as toAddress } from "@solana/kit";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Attribution } from "@/components/attribution";
-import { CardFront } from "@/components/card/card-front";
+import { BottomSheet } from "@/components/bottom-sheet";
+import { CARD_SURFACE, CardFront } from "@/components/card/card-front";
+import { Detective } from "@/components/feed/detective";
+import { SwipeCard, type SwipeCardHandle } from "@/components/feed/swipe-card";
+import { useReducedMotion } from "@/components/feed/use-reduced-motion";
+import { SolanaLoader } from "@/components/loader/solana-loader";
 import { RevealView } from "@/components/reveal/reveal-view";
+import { ShimmerButton } from "@/components/shimmer-button";
 import { usePlayer } from "@/components/wallet/use-player";
-import { WalletBar } from "@/components/wallet/wallet-gate";
 import { useBeaglyWallet } from "@/components/wallet/wallet-provider";
-import { ApiFailure } from "@/lib/api";
+import { ApiFailure, practiceNext } from "@/lib/api";
 import { tusdc } from "@/lib/format";
 import {
   fetchDeal,
@@ -32,6 +36,7 @@ import {
   revealWhenSettled,
 } from "@/lib/solana/relay";
 import { buildDealTx, buildPredictTx } from "@/lib/solana/tx";
+import { QuickSetup } from "./quick-setup";
 
 /** Cards per deal (the program allows 1–5). Small, so a skipped deal costs few cards. */
 const DEAL_SIZE = 3;
@@ -84,6 +89,7 @@ export function QuickGame() {
   const [settled, setSettled] = useState<Settled | null>(null);
   const [error, setError] = useState<string | null>(null);
   const resumed = useRef(false);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     let live = true;
@@ -193,8 +199,9 @@ export function QuickGame() {
 
   const current = queue[0];
 
-  const predict = async (side: Side) => {
-    if (!current || !p.session || !p.relayer || !p.player || !set) return;
+  /** Sends the call; true once it is on Solana (the card then stays gone). */
+  const predict = async (side: Side): Promise<boolean> => {
+    if (!current || !p.session || !p.relayer || !p.player || !set) return false;
     setPhase("predicting");
     setError(null);
     let signature = "";
@@ -220,6 +227,7 @@ export function QuickGame() {
       setSettled({ card: current.card, reveal, correct: r.correct, pnl, signature });
       setPhase("revealed");
       void p.refresh();
+      return true;
     } catch (e) {
       setError(errorText(e));
       // A prediction that landed (settle failed) or was already made is no longer playable.
@@ -229,6 +237,7 @@ export function QuickGame() {
       if (gone) setQueue((q) => q.slice(1));
       setPhase(gone && queue.length <= 1 ? "idle" : "playing");
       void p.refresh();
+      return false;
     }
   };
 
@@ -257,169 +266,232 @@ export function QuickGame() {
     next();
   };
 
-  // Keyboard: ← RUG, → RUN, ↓ skip.
-  const keys = useRef({ predict, skip });
-  keys.current = { predict, skip };
+  // Keyboard: ← RUG, → RUN (the card flies as if swiped), ↓ skip. Not while a sheet is open.
+  const swipeRef = useRef<SwipeCardHandle | null>(null);
+  const skipRef = useRef(skip);
+  useEffect(() => {
+    skipRef.current = skip;
+  });
   useEffect(() => {
     if (phase !== "playing") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.key === "ArrowLeft") void keys.current.predict("RUG");
-      else if (e.key === "ArrowRight") void keys.current.predict("RUN");
-      else if (e.key === "ArrowDown") keys.current.skip();
+      if (document.querySelector("[aria-modal='true']")) return;
+      if (e.key === "ArrowLeft") swipeRef.current?.fling("RUG");
+      else if (e.key === "ArrowRight") swipeRef.current?.fling("RUN");
+      else if (e.key === "ArrowDown") skipRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [phase]);
 
   const balance = p.player?.data.balance ?? null;
+  const stake = set?.stake ?? null;
   const stakeText = set ? tusdc(set.stake.toString()) : "—";
+  const connected = Boolean(w.connected && w.address);
+  // Playable once connected, with a live session key in this browser and enough in Beagly (or
+  // cards already dealt).
+  const playable =
+    connected &&
+    ready &&
+    !p.loading &&
+    (queue.length > 0 ||
+      phase !== "idle" ||
+      (balance !== null && stake !== null && balance >= stake));
 
-  const header = (
-    <div className="flex flex-col gap-2">
-      <WalletBar />
-      <div className="flex items-center justify-between rounded-2xl border border-line bg-surface-2 px-4 py-2.5 text-sm">
-        <span>
-          <span className="text-white/55">Balance </span>
-          <span className="font-semibold">
-            {balance === null ? "—" : tusdc(balance.toString())}
-          </span>
-        </span>
-        <span>
-          <span className="text-white/55">Stake per card </span>
-          <span className="font-semibold">{stakeText}</span>
-        </span>
-      </div>
-    </div>
-  );
+  // The setup sheet: open while Quick is not playable, closed by itself once it is.
+  const [setup, setSetup] = useState(true);
+  useEffect(() => {
+    if (!w.ready || (connected && p.loading)) return;
+    setSetup(!playable);
+  }, [playable, w.ready, connected, p.loading]);
 
-  if (p.loading && !p.balances)
-    return (
-      <div className="flex flex-col gap-4 px-4 py-4">
-        {header}
-        <p className="py-10 text-center text-sm text-white/60">Reading your account on Solana…</p>
-      </div>
-    );
+  // Behind the setup sheet: the real Quick screen with a real card (from the Practice deck) as a
+  // preview, so the player sees what they are setting up for.
+  const [preview, setPreview] = useState<DisguisedCard | null>(null);
+  useEffect(() => {
+    if (playable || preview) return;
+    practiceNext()
+      .then((r) => setPreview(r.card))
+      .catch(() => {});
+  }, [playable, preview]);
 
-  if (
-    !ready ||
-    (balance !== null && set && balance < set.stake && phase === "idle" && !queue.length)
-  )
-    return (
-      <div className="flex flex-col gap-4 px-4 py-4">
-        {header}
-        <section className="flex flex-col gap-3 rounded-3xl border border-line bg-surface-2 p-5">
-          <h1 className="text-2xl font-semibold">Quick</h1>
-          <p className="text-sm text-white/70">
-            Predict RUG or RUN on real tokens with test tUSDC. Each card has a fixed stake (
-            {stakeText}). A right call pays out right away; a skipped card costs nothing.
-          </p>
-          <p className="text-sm text-white/70">
-            {!p.player
-              ? "First get free test tUSDC and deposit it. You sign once; after that there are no wallet popups and you need no SOL."
-              : p.sessionStatus !== "active"
-                ? p.sessionStatus === "elsewhere"
-                  ? "Your session key is in another browser. Renew it here to play."
-                  : "Your session key is missing or expired. Renew it to play."
-                : "Your Beagly balance is below one card's stake. Deposit more test tUSDC."}
-          </p>
-          <Link
-            href="/me"
-            className="self-start rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink"
-          >
-            Go to wallet settings
-          </Link>
-          {p.error && <p className="text-sm text-rug">{p.error}</p>}
-        </section>
-      </div>
-    );
+  const shown = current && (phase === "playing" || phase === "predicting") ? current : null;
+  const card = shown?.card ?? (!playable ? preview : null);
 
   return (
-    <div className="flex flex-col gap-4 px-4 py-4">
-      {header}
+    <div data-swipe-scope className="flex flex-1 flex-col gap-2.5 px-4 pt-1">
+      {/* Balance and stake, always in view. */}
+      <div className="flex items-center gap-2">
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 text-xs">
+          <span className="text-white/50">Balance</span>
+          <span className="font-semibold tabular-nums">
+            {connected && balance !== null ? tusdc(balance.toString()) : "—"}
+          </span>
+        </span>
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 text-xs">
+          <span className="text-white/50">Stake</span>
+          <span className="font-semibold tabular-nums">{stakeText}</span>
+        </span>
+      </div>
 
-      {phase === "revealed" && settled ? (
-        settled.reveal ? (
-          <RevealView
-            card={settled.card}
-            reveal={settled.reveal}
-            correct={settled.correct}
-            pnl={settled.pnl}
-            onNext={next}
-          />
-        ) : (
-          <section className="flex flex-col gap-3 rounded-3xl border border-line bg-surface-2 p-5">
-            <p className="text-lg font-semibold">
-              {settled.correct ? "Right call" : "Not this time"}, {tusdc(settled.pnl, true)}
-            </p>
-            <button type="button" className="underline" onClick={() => void retryReveal()}>
-              Load the reveal again
-            </button>
-            <button type="button" className="underline" onClick={next}>
-              Next card
-            </button>
-          </section>
-        )
-      ) : current && (phase === "playing" || phase === "predicting") ? (
-        <>
-          <CardFront card={current.card} />
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <button
-              type="button"
-              disabled={phase !== "playing"}
-              onClick={() => void predict("RUG")}
-              className="rounded-full bg-rug py-3.5 text-base font-bold text-ink transition-opacity disabled:opacity-50"
-            >
-              ← RUG
-            </button>
-            <button
-              type="button"
-              disabled={phase !== "playing"}
-              onClick={skip}
-              className="rounded-full border border-line px-4 py-3.5 text-sm text-white/70 disabled:opacity-50"
-            >
-              Skip
-            </button>
-            <button
-              type="button"
-              disabled={phase !== "playing"}
-              onClick={() => void predict("RUN")}
-              className="rounded-full bg-run py-3.5 text-base font-bold text-ink transition-opacity disabled:opacity-50"
-            >
-              RUN →
-            </button>
-          </div>
-          <p className="text-center text-xs text-white/55" aria-live="polite">
-            {phase === "predicting"
-              ? "Sending your prediction to Solana…"
-              : payout
-                ? `Stake ${stakeText}. A right RUG call returns ${tusdc(payout.RUG.toString())}, a right RUN call ${tusdc(payout.RUN.toString())}. Skip costs nothing.`
-                : `Stake ${stakeText}. Skip costs nothing.`}
-          </p>
-          <Attribution />
-        </>
-      ) : (
-        <section className="flex flex-col items-center gap-3 rounded-3xl border border-line bg-surface-2 p-6 text-center">
-          <h1 className="text-xl font-semibold">Ready for a deal?</h1>
-          <p className="text-sm text-white/65">
-            {DEAL_SIZE} cards, drawn at random on Solana. Each prediction stakes {stakeText}.
-          </p>
-          <button
-            type="button"
-            disabled={phase === "dealing" || !set}
-            onClick={() => void dealCards()}
-            className="rounded-full bg-accent px-6 py-3 font-semibold text-ink disabled:opacity-50"
+      <div className="relative flex flex-col">
+        {card ? (
+          <SwipeCard
+            key={shown ? `${shown.deal}:${shown.cardIndex}` : "preview"}
+            ref={swipeRef}
+            onSwipe={predict}
+            disabled={!shown || phase !== "playing"}
+            reducedMotion={reduced}
           >
-            {phase === "dealing" ? "Drawing cards on Solana…" : "Deal cards"}
-          </button>
-        </section>
-      )}
+            <CardFront card={card} />
+            {shown && phase === "playing" && <Detective card={shown.card} deal={shown.deal} />}
+          </SwipeCard>
+        ) : playable ? (
+          <DealPanel stakeText={stakeText} />
+        ) : null}
+      </div>
+
+      {/* Card at the top, the calls at the bottom by the tab bar. */}
+      <div className="min-h-0 flex-1" aria-hidden />
 
       {error && (
-        <p role="alert" className="text-sm text-rug">
+        <p role="alert" className="text-center text-sm text-rug">
           {error}
         </p>
       )}
+
+      {shown || (!playable && setup) ? (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            {(["RUG", "RUN"] as const).map((side) => (
+              <ShimmerButton
+                key={side}
+                tone={side === "RUG" ? "rug" : "run"}
+                disabled={!shown || phase !== "playing"}
+                onClick={() => swipeRef.current?.fling(side)}
+                aria-label={`Predict ${side}`}
+                className="h-12 disabled:cursor-not-allowed"
+              >
+                <span className="flex flex-col items-center leading-tight">
+                  {side}
+                  <span className="text-[0.625rem] font-medium opacity-70">
+                    {payout ? `returns ${tusdc(payout[side].toString())}` : "\u00a0"}
+                  </span>
+                </span>
+              </ShimmerButton>
+            ))}
+          </div>
+          <p className="text-center text-[0.6875rem] text-white/45">
+            Swipe the card left or right.{" "}
+            <button
+              type="button"
+              onClick={skip}
+              disabled={!shown || phase !== "playing"}
+              className="font-medium text-white/70 underline decoration-white/25 underline-offset-2 hover:text-white disabled:no-underline"
+            >
+              Skip it
+            </button>{" "}
+            at no cost.
+          </p>
+        </>
+      ) : playable ? (
+        <ShimmerButton
+          tone="accent"
+          onClick={() => void dealCards()}
+          disabled={phase === "dealing" || !set}
+          className="h-12"
+        >
+          {phase === "dealing" ? "Drawing cards on Solana…" : `Deal ${DEAL_SIZE} cards`}
+        </ShimmerButton>
+      ) : (
+        <ShimmerButton tone="accent" onClick={() => setSetup(true)} className="h-12">
+          Set up Quick
+        </ShimmerButton>
+      )}
+      <Attribution />
+
+      {/* Waits on Solana: the landing's loader over the screen. */}
+      {phase === "predicting" && <SolanaLoader label="Settling on Solana…" />}
+      {phase === "dealing" && <SolanaLoader label="Drawing cards on Solana…" />}
+
+      {setup && !playable && w.ready && (
+        <BottomSheet
+          title="Play Quick"
+          peek="/modes/quick.webp"
+          peekRatio={1152 / 928}
+          peekCut={0.56}
+          peekWidth={150}
+          peekFront={false}
+          onClose={() => setSetup(false)}
+        >
+          <p className="mb-3 text-sm text-white/60">
+            Predict RUG or RUN with test tUSDC. A right call pays out at once. It's free and has no
+            real value.
+          </p>
+          <QuickSetup player={p} stake={stake} />
+        </BottomSheet>
+      )}
+
+      {phase === "revealed" && settled && (
+        <BottomSheet title="The answer" peek="/detective/peek.webp" onClose={next}>
+          {(close) =>
+            settled.reveal ? (
+              <RevealView
+                card={settled.card}
+                reveal={settled.reveal}
+                correct={settled.correct}
+                pnl={settled.pnl}
+                onNext={close}
+              />
+            ) : (
+              <div className="flex flex-col gap-3">
+                <p className="text-lg font-semibold">
+                  {settled.correct ? "Right call" : "Not this time"}, {tusdc(settled.pnl, true)}
+                </p>
+                <button
+                  type="button"
+                  className="self-start text-sm underline"
+                  onClick={() => void retryReveal()}
+                >
+                  Load the answer again
+                </button>
+                <ShimmerButton tone="accent" onClick={close} className="h-12 w-full">
+                  Next card
+                </ShimmerButton>
+              </div>
+            )
+          }
+        </BottomSheet>
+      )}
+    </div>
+  );
+}
+
+/** Before a deal: what a deal is and what it costs. */
+function DealPanel({ stakeText }: { stakeText: string }) {
+  return (
+    <div className={`flex flex-col items-center gap-3 px-6 py-10 text-center ${CARD_SURFACE}`}>
+      {/* A small fan of three cards. */}
+      <div aria-hidden className="relative h-20 w-24">
+        {[-14, 0, 14].map((r, i) => (
+          <span
+            key={r}
+            className="absolute top-1 left-1/2 h-[74px] w-[54px] rounded-xl border border-white/15 bg-surface shadow-lg"
+            style={{
+              translate: "-50% 0",
+              rotate: `${r}deg`,
+              transformOrigin: "50% 120%",
+              zIndex: i,
+              background: i === 1 ? "rgb(255 181 71 / 0.18)" : undefined,
+            }}
+          />
+        ))}
+      </div>
+      <h2 className="text-xl font-semibold">Ready for a deal?</h2>
+      <p className="max-w-xs text-sm text-white/60">
+        {DEAL_SIZE} cards, drawn at random on Solana. Each call stakes {stakeText}.
+      </p>
     </div>
   );
 }

@@ -1,0 +1,154 @@
+/* The landing's loading screen (frontend/landing/src/components/loader.module.css), as an overlay
+   for the waits on Solana: no progress to follow, so the line runs on its own and the eyes keep
+   blinking. */
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  --k: 1;
+  background: rgb(13 14 18 / 0.92);
+  backdrop-filter: blur(6px);
+  animation: fadeIn 0.25s ease both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The logo rises from behind the line: this box clips it at the bottom. */
+.mark {
+  width: 88px;
+  overflow: hidden;
+  padding-top: 8px;
+}
+
+.logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  animation: rise calc(0.55s * var(--k)) cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+.part {
+  transform-box: fill-box;
+}
+
+/* The ears pop up from their base. */
+.earL,
+.earR {
+  transform-origin: 50% 100%;
+  animation: pop calc(0.45s * var(--k)) cubic-bezier(0.3, 1.6, 0.5, 1) calc(0.4s * var(--k)) both;
+}
+
+.earR {
+  animation-delay: calc(0.48s * var(--k));
+}
+
+@keyframes pop {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* The cap drops on. */
+.cap {
+  transform-origin: 50% 100%;
+  animation: drop calc(0.45s * var(--k)) cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.6s * var(--k)) both;
+}
+
+@keyframes drop {
+  from {
+    transform: translateY(-80%);
+    opacity: 0;
+  }
+}
+
+/* The magnifier swings in from its handle. */
+.glass {
+  transform-origin: 100% 100%;
+  animation: swing calc(0.5s * var(--k)) cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.85s * var(--k)) both;
+}
+
+@keyframes swing {
+  from {
+    transform: rotate(-70deg) scale(0.2);
+    opacity: 0;
+  }
+}
+
+/* Then he blinks. */
+.eye {
+  transform-origin: 50% 50%;
+  /* First blink once the logo is built, then every few seconds. */
+  animation: blink 3s ease-in-out calc(1.3s * var(--k)) infinite;
+}
+
+@keyframes blink {
+  0%,
+  6%,
+  100% {
+    transform: scaleY(1);
+  }
+  3% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* The line: an amber segment that keeps running across, since there is no real progress. */
+.line {
+  position: relative;
+  width: 112px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.line span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: run 1.2s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+
+@keyframes run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.label {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: rgb(255 255 255 / 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo,
+  .part {
+    animation: none;
+  }
+  .line span {
+    animation-duration: 2.4s;
+  }
+}

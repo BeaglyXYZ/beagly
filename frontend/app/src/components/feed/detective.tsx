@@ -16,7 +16,7 @@ type State =
  * "Ask the Detective": statistics from cards that were already revealed, for the card in play
  * only. Never the answer: each hint says how often similar cards turned out RUG.
  */
-export function Detective({ card }: { card: DisguisedCard }) {
+export function Detective({ card, deal }: { card: DisguisedCard; deal?: string }) {
   const [state, setState] = useState<State>({ s: "closed" });
   const [cache, setCache] = useState<Hint[] | null>(null);
 
@@ -24,7 +24,7 @@ export function Detective({ card }: { card: DisguisedCard }) {
     if (cache) return setState({ s: "open", hints: cache });
     setState({ s: "loading" });
     try {
-      const r = await loadHints(card.setId, card.leafIndex);
+      const r = await loadHints(card.setId, card.leafIndex, deal ? { deal } : undefined);
       setCache(r.hints);
       setState({ s: "open", hints: r.hints });
     } catch (e) {

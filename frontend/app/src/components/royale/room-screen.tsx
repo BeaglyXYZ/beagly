@@ -537,7 +537,10 @@ function LobbyPanel({
       ) : full ? (
         <p className="text-sm text-white/65">This room is full.</p>
       ) : (
-        <WalletGate reason="Rooms use free test tUSDC on Solana devnet. Connect a wallet to join; you will not need SOL.">
+        <WalletGate
+          art="royale"
+          reason="Rooms play with test tUSDC. It's free and has no real value."
+        >
           {p.loading && !p.balances ? (
             <p className="text-sm text-white/60" aria-live="polite">
               Reading your account on Solana…

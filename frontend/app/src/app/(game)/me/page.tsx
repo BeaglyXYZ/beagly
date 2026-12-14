@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Wallet and settings: Beagly" };
 /** Settings (#58): wallet, test tUSDC faucet, deposit + session key, withdraw. */
 export default function MePage() {
   return (
-    <WalletGate reason="Connect a wallet to get free test tUSDC, deposit it and manage your session key.">
+    <WalletGate reason="Your wallet holds your test tUSDC and the key that signs your calls.">
       <SettingsPanel />
     </WalletGate>
   );

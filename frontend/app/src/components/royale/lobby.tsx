@@ -131,7 +131,10 @@ export function RoyaleLobby() {
           Pick an entry, share the code with friends, and play when the timer runs out. You join
           your own room, so your entry comes from your Beagly balance.
         </p>
-        <WalletGate reason="Rooms use free test tUSDC on Solana devnet. Connect a wallet to create one; you will not need SOL.">
+        <WalletGate
+          art="royale"
+          reason="Rooms play with test tUSDC. It's free and has no real value."
+        >
           <CreatePrivate rules={rules} publicSetIds={rooms?.map((r) => r.setId) ?? []} />
         </WalletGate>
       </section>

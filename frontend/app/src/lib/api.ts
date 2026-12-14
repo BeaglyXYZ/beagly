@@ -73,8 +73,13 @@ export const practicePredict = (setId: number, leafIndex: number, side: Side) =>
 export const reveal = (setId: number, leafIndex: number) =>
   api<RevealResponse>(`/v1/reveal/${setId}/${leafIndex}`);
 /** The Detective's hints for the card in play (only that card: the backend gates it). */
-export const hints = (setId: number, leafIndex: number) =>
-  api<HintsResponse>(`/v1/cards/${setId}/${leafIndex}/hints`);
+/** Quick cards need the deal that holds them (`deal`), Royale cards the room (`room`). */
+export const hints = (setId: number, leafIndex: number, scope?: { deal?: string; room?: string }) =>
+  api<HintsResponse>(
+    `/v1/cards/${setId}/${leafIndex}/hints${
+      scope?.deal ? `?deal=${scope.deal}` : scope?.room ? `?room=${scope.room}` : ""
+    }`,
+  );
 
 // ---------- Relay, faucet ----------
 export const relayInfo = () => api<RelayInfo>("/v1/relay");
