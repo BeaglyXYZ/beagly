@@ -1,4 +1,5 @@
 import { Attribution } from "@/components/attribution";
+import { Demo } from "@/components/demo";
 import { Fair } from "@/components/fair";
 import { Hero } from "@/components/hero";
 import { HowItWorks } from "@/components/how-it-works";
@@ -27,6 +28,7 @@ export default function Landing() {
         </div>
         <Modes />
         <Fair card={EXAMPLE_CARD} reveal={EXAMPLE_REVEAL} />
+        <Demo />
       </main>
       <footer className="flex justify-center px-6 py-8">
         <Attribution />
