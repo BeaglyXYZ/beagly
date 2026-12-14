@@ -20,6 +20,8 @@ export interface RevealViewProps {
   pnl?: string | null;
   /** Shown as the main button ("Next card"). */
   onNext?: () => void;
+  /** The main button's text; "Next card" by default. */
+  nextLabel?: string;
   /** Show the CoinGecko attribution under the reveal. Practice turns it off (Axel, 14 Dec 2026). */
   attribution?: boolean;
 }
@@ -92,6 +94,7 @@ export function RevealView({
   correct,
   pnl,
   onNext,
+  nextLabel = "Next card",
   attribution = true,
 }: RevealViewProps) {
   const rug = reveal.outcome === "RUG";
@@ -118,7 +121,7 @@ export function RevealView({
       {onNext && (
         <ShimmerButton tone="accent" onClick={onNext} className="mt-1 h-12 w-full">
           <Layers size={17} strokeWidth={2.2} aria-hidden />
-          Next card
+          {nextLabel}
         </ShimmerButton>
       )}
     </section>

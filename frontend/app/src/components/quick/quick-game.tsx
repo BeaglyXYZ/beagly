@@ -3,10 +3,11 @@
 import { findQuickDealPda, quickPayout, SIDE_RUG, SIDE_RUN } from "@beagly/client";
 import type { DisguisedCard, Reveal, Side } from "@beagly/shared";
 import { type Address, address as toAddress } from "@solana/kit";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Attribution } from "@/components/attribution";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CARD_SURFACE, CardFront } from "@/components/card/card-front";
+import { Chip } from "@/components/chip";
 import { Detective } from "@/components/feed/detective";
 import { SwipeCard, type SwipeCardHandle } from "@/components/feed/swipe-card";
 import { useReducedMotion } from "@/components/feed/use-reduced-motion";
@@ -559,20 +560,6 @@ export function QuickGame() {
         </BottomSheet>
       )}
     </div>
-  );
-}
-
-/** A chip with a label and a value; a pulsing bar of the same size while the value is unknown. */
-function Chip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 text-xs">
-      <span className="text-white/50">{label}</span>
-      {children === null ? (
-        <span aria-hidden className="h-3 w-20 rounded-full bg-white/10 motion-safe:animate-pulse" />
-      ) : (
-        <span className="min-w-20 font-semibold tabular-nums">{children}</span>
-      )}
-    </span>
   );
 }
 
