@@ -58,9 +58,16 @@ const relayer = () => {
   return relayerCache;
 };
 
+/** The last state read per wallet, so a screen opened again starts from it (then re-reads). */
+const lastRead = new Map<string, PlayerState>();
+const startFrom = (wallet: string | null): PlayerState => {
+  const last = wallet ? lastRead.get(wallet) : undefined;
+  return last ? { ...last, loading: true } : EMPTY;
+};
+
 /** The wallet's PlayerAccount, balances and session key, read from devnet; `refresh()` re-reads. */
 export function usePlayer(wallet: string | null) {
-  const [state, setState] = useState<PlayerState>(EMPTY);
+  const [state, setState] = useState<PlayerState>(() => startFrom(wallet));
 
   const refresh = useCallback(async () => {
     if (!wallet) return;
@@ -83,7 +90,7 @@ export function usePlayer(wallet: string | null) {
           : session
             ? "active"
             : "elsewhere";
-      setState({
+      const next: PlayerState = {
         loading: false,
         error: null,
         player,
@@ -92,16 +99,18 @@ export function usePlayer(wallet: string | null) {
         sessionStatus,
         sessionExpiry: expiry,
         relayer: relayerAddr,
-      });
+      };
+      lastRead.set(wallet, next);
+      setState(next);
     } catch (e) {
       setState((s) => ({ ...s, loading: false, error: errorText(e) }));
     }
   }, [wallet]);
 
   useEffect(() => {
-    setState(EMPTY);
+    setState(startFrom(wallet));
     void refresh();
-  }, [refresh]);
+  }, [refresh, wallet]);
 
   return { ...state, refresh };
 }
