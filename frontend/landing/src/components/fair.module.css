@@ -4,7 +4,8 @@
    - pinned, first 200svh (--a 0 to 1, linear): the window opens to the whole screen while the
      picture zooms from 0.78 to 1 and pans left, and the text pans away with it. "Check it
      yourself" is part of the picture, so it zooms in with it.
-   - pinned, last 150svh: the proof's links light up, then the lock on Solana closes.
+   - pinned, next 150svh: the proof's links light up, then the lock on Solana closes.
+   - pinned, last 100svh: the final frame holds while the demo's papers fly in over it (demo.tsx).
    Linear on purpose: with the glide in fair.tsx, constant speed is what reads as smooth. */
 .track {
   --p: 0;
@@ -14,7 +15,7 @@
   --card: #15161b;
   --line: rgb(255 255 255 / 0.1);
   position: relative;
-  height: 450svh;
+  height: 550svh;
   background: var(--background);
 }
 

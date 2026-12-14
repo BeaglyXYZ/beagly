@@ -101,7 +101,8 @@ export function Fair({ card, reveal }: { card: Card; reveal: Reveal }) {
     const targets = () => {
       const r = track.getBoundingClientRect();
       return {
-        p: Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - innerHeight))),
+        // The last screen of the pin holds the final frame while the demo's papers fly in over it.
+        p: Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - 2 * innerHeight))),
         // 0 while the section's top is at the bottom of the screen, 1 once it reaches the top.
         q: Math.max(0, Math.min(1, 1 - r.top / innerHeight)),
       };

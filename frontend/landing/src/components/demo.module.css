@@ -1,0 +1,356 @@
+/* The demo. Like the clouds after hellonear's "Every payment asks you first": the section starts
+   one screen early (margin-top) and sits on top, so its papers fly in over the held last frame of
+   "Why it's fair". Pinned for 260svh, --t from 0 to 1:
+   - 0 to 0.58: case files, evidence, paw prints and string rise up the screen from below and out the top, the
+     front ones faster, as hellonear's clouds do (no zoom: the page just moves on, downwards);
+   - 0.12 to 0.56: a dark veil hides the swap from Why it's fair to the cork board underneath;
+   - 0.3 to 0.58: the board (and the video on it) comes up from 30svh below, a short scroll.
+   The title, video and steps are pinned to the board: they show with it. */
+.track {
+  --t: 0;
+  position: relative;
+  z-index: 2;
+  height: 360svh;
+  margin-top: -200svh;
+  /* Transparent while it overlaps Why it's fair: clicks go through to it. */
+  pointer-events: none;
+}
+
+.stage {
+  --nav: 88px;
+  --c: clamp(0, (var(--t) - 0.26) / 0.04, 1);
+  /* The board comes up from 30svh below as you scroll, over the last of the papers. */
+  --rise: clamp(0, (var(--t) - 0.3) / 0.28, 1);
+  --dy: calc((1 - var(--rise) * (2 - var(--rise))) * 30svh);
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+
+/* ---------- The board behind everything ---------- */
+/* The dark wall above the board while it is still coming up. */
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #0b0a09;
+  opacity: var(--c);
+}
+
+.cork {
+  position: absolute;
+  inset: 0;
+  background: #0d0c0b url(/demo/board.webp) center / cover no-repeat;
+  opacity: var(--c);
+  /* A little closer than the whole board, so its clippings sit clear of the video. */
+  scale: 1.12;
+  translate: 0 var(--dy);
+}
+
+/* Stacking: the board and what is pinned to it, then the veil, then the papers flying past. */
+.shade {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, #1a1613, #0b0a09 75%);
+  opacity: calc(
+    0.94 *
+    min(clamp(0, (var(--t) - 0.12) / 0.14, 1), clamp(0, (0.56 - var(--t)) / 0.2, 1))
+  );
+}
+
+/* ---------- The papers flying past ---------- */
+.fly {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+}
+
+.layer {
+  --k: clamp(0, (var(--t) - var(--a)) / (var(--b) - var(--a)), 1);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--w);
+  aspect-ratio: 1;
+  background: center / contain no-repeat;
+  /* From just under the screen to just over it, growing a touch on the way (as the clouds do). */
+  transform: translate(-50%, -50%)
+    translate(var(--x), calc((1 - 2 * var(--k)) * (50svh + var(--w) / 2))) rotate(var(--r))
+    scale(calc(1 + 0.2 * var(--k)));
+  opacity: calc(min(1, var(--k) * 5) * min(1, (1 - var(--k)) * 4));
+}
+
+.benang {
+  background-image: url(/demo/benang.webp);
+}
+.map {
+  background-image: url(/demo/map.webp);
+}
+.bukti {
+  background-image: url(/demo/bukti.webp);
+}
+.jejak {
+  background-image: url(/demo/jejak.webp);
+}
+.depan {
+  background-image: url(/demo/depan.webp);
+}
+
+/* ---------- The case file: the video in the very middle of the board, the title above it and
+   the steps below; the board's own clippings stay round it ---------- */
+.board {
+  /* The video's width: 40% of the board picture (which covers the screen at 7:3, a little closer,
+     see .cork), and short enough to leave room for the nav and the title above it. */
+  --fw: min(0.4 * max(100vw, 100svh * 7 / 3), (100svh - 23rem) * 16 / 9);
+  position: absolute;
+  z-index: 1;
+  top: calc(50% + var(--dy));
+  left: 50%;
+  width: var(--fw);
+  translate: -50% -50%;
+  /* Pinned to the board: it shows with it. */
+  opacity: var(--c);
+}
+
+.track[data-on] .board {
+  pointer-events: auto;
+}
+
+/* The title, plain like hellonear's "Two minutes with a Mind", above the video. */
+.title {
+  position: absolute;
+  bottom: calc(100% + 1.5rem);
+  left: 50%;
+  width: max-content;
+  margin: 0;
+  translate: -50% 0;
+  /* Light with a soft shadow, like the steps under the video. */
+  color: #fbf6ec;
+  font-size: clamp(2rem, min(3.4vw, 6svh), 3rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-shadow:
+    0 2px 4px rgb(0 0 0 / 0.75),
+    0 0 24px rgb(0 0 0 / 0.5);
+}
+
+/* The video, as on hellonear: a rounded screen with a "Watch with sound" pill. */
+.frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #121216;
+  box-shadow: 0 18px 44px rgb(0 0 0 / 0.55);
+}
+
+.video {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #121216;
+  color: #fff;
+}
+
+.video img,
+.video iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+}
+
+/* Muted, the player is made taller than the frame: YouTube letterboxes the video inside it and
+   puts its title bar and "More videos" in the bars, which the frame then crops away. */
+.video iframe[data-muted] {
+  inset: -17% 0;
+  height: 134%;
+  pointer-events: none;
+}
+
+/* The whole picture is the button; the muted player under it never takes the click. */
+.sound {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The pill fills from the left as the video plays (--pp, from the player). */
+.pill {
+  --pp: 0%;
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.1rem 0.6rem 0.95rem;
+  border-radius: 999px;
+  background: linear-gradient(to right, #fff var(--pp), rgb(70 70 74 / 0.8) var(--pp));
+  backdrop-filter: blur(8px);
+  color: rgb(160 160 166);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.pill svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.sound:hover .pill,
+.sound:focus-visible .pill {
+  color: #fff;
+}
+
+/* Full screen, the frame's crop and corners give way to the player. */
+.video:fullscreen {
+  border-radius: 0;
+  background: #000;
+}
+
+.soon {
+  margin: 0;
+  color: rgb(255 255 255 / 0.66);
+  font-size: 1rem;
+}
+
+/* Three steps under the video, as on hellonear: plain text on the cork. Small dark text gets lost
+   in the cork's grain, so these are light with a soft shadow, like subtitles. */
+.steps {
+  position: absolute;
+  top: calc(100% + 1.5rem);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-shadow:
+    0 1px 2px rgb(0 0 0 / 0.85),
+    0 0 14px rgb(0 0 0 / 0.55);
+}
+
+.steps li {
+  display: flex;
+  gap: 0.75rem;
+  color: #fbf6ec;
+}
+
+.steps span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: #fbf6ec;
+  color: #1c1a17;
+  text-shadow: none;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.steps h3 {
+  margin: 0.1rem 0 0.2rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.steps p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: rgb(251 246 236 / 0.9);
+}
+
+/* ---------- Phones and reduced motion: no flight, the board as the section's background ---------- */
+@media (max-width: 899px), (prefers-reduced-motion: reduce) {
+  .track {
+    --t: 1;
+    height: auto;
+    margin-top: 0;
+    padding: 96px 20px 4rem;
+    pointer-events: auto;
+    background: #0d0c0b url(/demo/board-sm.webp) center / cover no-repeat;
+  }
+
+  .stage {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+
+  .stage::before,
+  .cork,
+  .shade,
+  .fly {
+    display: none;
+  }
+
+  /* demo.tsx still writes --t on the track here, so the board is shown outright. */
+  .board {
+    position: static;
+    width: min(100%, 40rem);
+    margin: 0 auto;
+    opacity: 1;
+    translate: none;
+    scale: none;
+  }
+
+  .title {
+    position: static;
+    width: auto;
+    margin-bottom: 1.5rem;
+    translate: none;
+    text-align: center;
+    font-size: 36px;
+    letter-spacing: -1.2px;
+  }
+
+  .frame {
+    border-radius: 18px;
+  }
+
+  .pill {
+    bottom: 12px;
+    left: 12px;
+  }
+
+  /* On a small player YouTube's bars take more of the height: crop more. */
+  .video iframe[data-muted] {
+    inset: -26% 0;
+    height: 152%;
+  }
+
+  .steps {
+    position: static;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    margin-top: 1.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (min-width: 900px) {
+  .track {
+    background-image: url(/demo/board.webp);
+  }
+}
