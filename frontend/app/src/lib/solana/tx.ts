@@ -16,6 +16,7 @@ import {
 import type { Side } from "@beagly/shared";
 import {
   type Address,
+  address,
   appendTransactionMessageInstructions,
   createNoopSigner,
   createTransactionMessage,
@@ -50,14 +51,42 @@ const noop = (a: Address) => {
 /** RUG = 1, RUN = 0 (onchain encoding, packages/shared hash.ts). */
 export const sideCode = (side: Side) => (side === "RUG" ? SIDE_RUG : SIDE_RUN);
 
+const COMPUTE_BUDGET = address("ComputeBudget111111111111111111111111111111");
+/** Compute units asked for a relayed tx: enough for deposit + set_session or a deal. */
+const RELAY_CU_LIMIT = 300_000;
+/** Priority fee per compute unit, micro-lamports: 300k CU x 1000 = 300 lamports, far under the
+ * relayer's 10,000-lamport cap (backend/src/relay/relayer.ts). */
+const RELAY_CU_PRICE = 1_000n;
+
+/**
+ * SetComputeUnitLimit and SetComputeUnitPrice, set by Beagly itself. Without them a wallet that
+ * modifies before signing (Phantom) adds its own priority fee, often above what the relayer
+ * accepts ("The priority fee is too high"); with them set, it leaves them alone.
+ */
+function computeBudget(): Instruction[] {
+  const limit = new Uint8Array(5);
+  limit[0] = 2;
+  new DataView(limit.buffer).setUint32(1, RELAY_CU_LIMIT, true);
+  const price = new Uint8Array(9);
+  price[0] = 3;
+  new DataView(price.buffer).setBigUint64(1, RELAY_CU_PRICE, true);
+  return [
+    { programAddress: COMPUTE_BUDGET, data: limit },
+    { programAddress: COMPUTE_BUDGET, data: price },
+  ];
+}
+
 /** A base64 wire tx with fee payer = relayer, signed by every non-relayer signer in `ixs`. */
 export async function relayTx(relayer: Address, ixs: Instruction[]): Promise<string> {
-  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+  // "finalized", not "confirmed": the public devnet RPC is many nodes behind a load balancer, and
+  // a just-confirmed blockhash can be unknown to the node the relayer sends through
+  // ("BlockhashNotFound"). A finalized one is known everywhere and still valid for about a minute.
+  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "finalized" }).send();
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(relayer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
-    (m) => appendTransactionMessageInstructions(ixs, m),
+    (m) => appendTransactionMessageInstructions([...computeBudget(), ...ixs], m),
   );
   const signed = await partiallySignTransactionMessageWithSigners(message);
   return getBase64EncodedWireTransaction(signed);
@@ -180,7 +209,10 @@ export async function sendWithWallet(
   wallet: TransactionSigner,
   ixs: Instruction[],
 ): Promise<Signature> {
-  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
+  // "finalized", not "confirmed": the public devnet RPC is many nodes behind a load balancer, and
+  // a just-confirmed blockhash can be unknown to the node the relayer sends through
+  // ("BlockhashNotFound"). A finalized one is known everywhere and still valid for about a minute.
+  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "finalized" }).send();
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayerSigner(wallet, m),
