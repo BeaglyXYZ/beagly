@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import styles from "./modes.module.css";
+import { Pic } from "./pic";
 
 // Beagly poses from AI Studio (transparent): `idle` at rest, `action` on hover, or on phones for the
 // card in the middle of the carousel. Each mode has its own room behind (bg-<mode>.webp).
@@ -127,15 +128,13 @@ export function Modes() {
   return (
     <section id="modes" className={styles.modes} aria-labelledby="modes-title">
       {/* Beagly peeks over the top edge of the sheet: his body behind it, the paw on the edge in front. */}
-      {/* biome-ignore lint/performance/noImgElement: static decorative layer */}
-      <img
+      <Pic
         className={`${styles.peek} ${styles.peekBack}`}
         src="/modes/peek.webp"
         alt=""
         aria-hidden="true"
       />
-      {/* biome-ignore lint/performance/noImgElement: static decorative layer */}
-      <img
+      <Pic
         className={`${styles.peek} ${styles.peekFront}`}
         src="/modes/peek.webp"
         alt=""
@@ -156,10 +155,8 @@ export function Modes() {
               <li key={m.key} className={styles.mode} data-mode={m.key}>
                 <div className={styles.scene} aria-hidden="true">
                   <div className={styles.bg} />
-                  {/* biome-ignore lint/performance/noImgElement: static prototype layer */}
-                  <img className={`${styles.beagly} ${styles.idle}`} src={m.idle} alt="" />
-                  {/* biome-ignore lint/performance/noImgElement: static prototype layer */}
-                  <img className={`${styles.beagly} ${styles.action}`} src={m.action} alt="" />
+                  <Pic className={`${styles.beagly} ${styles.idle}`} src={m.idle} alt="" />
+                  <Pic className={`${styles.beagly} ${styles.action}`} src={m.action} alt="" />
                 </div>
                 <div className={styles.body}>
                   <div className={styles.title}>

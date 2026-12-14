@@ -126,6 +126,7 @@ export function HeroStage({ children }: { children: ReactNode }) {
       >
         <picture className={styles.still}>
           <source media="(min-width: 760px)" srcSet={BLANK} />
+          <source type="image/avif" srcSet="/modes/quick.avif" />
           {/* Art-directed phone-only still (the Quick pose, Beagly pointing): the <source> keeps larger
               screens from downloading it. */}
           <img src="/modes/quick.webp" alt="" width={928} height={1152} decoding="async" />

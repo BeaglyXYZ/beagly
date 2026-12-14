@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./cta.module.css";
 import hero from "./hero.module.css";
 import { line } from "./phone-card";
+import { Pic } from "./pic";
 
 // The closing call to play, like hellonear's "Ready to meet your Mind?": the copy on the left and
 // Beagly running in from the right (wind and dust behind him), the phone in his paw playing a round of
@@ -157,8 +158,7 @@ export function Cta({ appUrl, card }: { appUrl: string; card: DisguisedCard }) {
               <span className={styles.run}>RUN</span>
             </div>
           </div>
-          {/* biome-ignore lint/performance/noImgElement: a fixed cut-out with srcset; next/image adds nothing here */}
-          <img
+          <Pic
             className={styles.img}
             src="/cta/beagly-run.webp"
             srcSet="/cta/beagly-run-sm.webp 640w, /cta/beagly-run.webp 1100w"
