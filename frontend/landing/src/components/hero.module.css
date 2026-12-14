@@ -246,10 +246,17 @@
     width: min(72vw, 340px, 72cqh);
     animation: rise 1.3s cubic-bezier(0.34, 1.3, 0.5, 1) 0.15s both;
   }
+  /* The Quick pose is full length; framed like the old bust: head and chest, at the same size. */
+  .still {
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+  }
   .still img {
     display: block;
-    width: 100%;
+    width: 158%;
+    max-width: none;
     height: auto;
+    translate: calc(-48.7% + 31.6%) -2%;
   }
   .copy {
     text-align: center;

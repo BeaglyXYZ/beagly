@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { BeaglyScene } from "@/lib/beagly-scene";
+import { reportModelDone, reportModelProgress } from "@/lib/model-load";
 import styles from "./hero.module.css";
 
 // Cursor parallax depth per layer, in px at the screen edge (far layers move little, near ones more).
@@ -9,6 +10,9 @@ const PARALLAX = { beagly: 28, copy: 5 };
 const PARALLAX_MIN_WIDTH = 1024;
 // Phones get a still render of Beagly instead of the 3D scene (no three.js, no 1.4 MB model).
 const PHONE = "(max-width: 759px)";
+// Size of /hero/beagly.glb in bytes, for the loading screen's progress when the server sends no
+// Content-Length (a compressed response). Keep it in step with the file.
+const MODEL_BYTES = 1_398_552;
 // 1x1 transparent GIF: what the <picture> fetches instead of the still on larger screens.
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
@@ -33,12 +37,25 @@ export function HeroStage({ children }: { children: ReactNode }) {
     let observer: IntersectionObserver | null = null;
 
     const start = async () => {
-      const { createBeaglyScene } = await import("@/lib/beagly-scene");
-      if (cancelled) return;
-      scene = createBeaglyScene({
-        modelUrl: "/hero/beagly.glb",
-        onReady: () => setBeaglyReady(true),
-      });
+      // The loading screen waits for this; if three.js or WebGL fails, it goes on without it.
+      try {
+        const { createBeaglyScene } = await import("@/lib/beagly-scene");
+        if (cancelled) return;
+        scene = createBeaglyScene({
+          modelUrl: "/hero/beagly.glb",
+          onReady: () => {
+            setBeaglyReady(true);
+            reportModelDone();
+          },
+          // Short of full until it is on screen: compressed bytes undercount the file.
+          onProgress: (loaded, total) =>
+            reportModelProgress(Math.min(0.95, loaded / (total || MODEL_BYTES))),
+          onError: reportModelDone,
+        });
+      } catch {
+        reportModelDone();
+        return;
+      }
       holder.appendChild(scene.canvas);
       observer = new IntersectionObserver(([entry]) => scene?.setRunning(entry.isIntersecting));
       observer.observe(stage);
@@ -109,8 +126,9 @@ export function HeroStage({ children }: { children: ReactNode }) {
       >
         <picture className={styles.still}>
           <source media="(min-width: 760px)" srcSet={BLANK} />
-          {/* Art-directed phone-only still: the <source> keeps larger screens from downloading it. */}
-          <img src="/hero/beagly-still.webp" alt="" width={900} height={1200} decoding="async" />
+          {/* Art-directed phone-only still (the Quick pose, Beagly pointing): the <source> keeps larger
+              screens from downloading it. */}
+          <img src="/modes/quick.webp" alt="" width={928} height={1152} decoding="async" />
         </picture>
       </div>
       <div ref={copyRef} className={styles.copy}>

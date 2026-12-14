@@ -17,6 +17,10 @@ type Options = {
   modelUrl: string;
   /** Called once the model is on screen, so the page can fade the canvas in. */
   onReady?: () => void;
+  /** Bytes of the model downloaded so far, and its size (0 when the server does not send it). */
+  onProgress?: (loaded: number, total: number) => void;
+  /** The model could not be loaded. */
+  onError?: () => void;
 };
 
 // Where Beagly stands: [paw height in model units, share of the viewport height, horizontal centre
@@ -33,7 +37,12 @@ const easeOutBack = (x: number) => {
   return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2;
 };
 
-export function createBeaglyScene({ modelUrl, onReady }: Options): BeaglyScene {
+export function createBeaglyScene({
+  modelUrl,
+  onReady,
+  onProgress,
+  onError,
+}: Options): BeaglyScene {
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -87,35 +96,40 @@ export function createBeaglyScene({ modelUrl, onReady }: Options): BeaglyScene {
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  loader.load(modelUrl, (gltf) => {
-    if (disposed) return;
-    const root = gltf.scene;
-    scene.add(root);
-    model = root;
-    root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.frustumCulled = false;
-      if ((o as THREE.Bone).isBone) bones[o.name.replace(/[^a-zA-Z]/g, "")] = o as THREE.Bone;
-    });
-    root.updateMatrixWorld(true);
-    root.traverse((o) => {
-      const mesh = o as THREE.SkinnedMesh;
-      if (mesh.isSkinnedMesh && !o.name.startsWith("brow") && !o.name.startsWith("vest")) {
-        setupEyes(mesh);
+  loader.load(
+    modelUrl,
+    (gltf) => {
+      if (disposed) return;
+      const root = gltf.scene;
+      scene.add(root);
+      model = root;
+      root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.frustumCulled = false;
+        if ((o as THREE.Bone).isBone) bones[o.name.replace(/[^a-zA-Z]/g, "")] = o as THREE.Bone;
+      });
+      root.updateMatrixWorld(true);
+      root.traverse((o) => {
+        const mesh = o as THREE.SkinnedMesh;
+        if (mesh.isSkinnedMesh && !o.name.startsWith("brow") && !o.name.startsWith("vest")) {
+          setupEyes(mesh);
+        }
+      });
+      makeLids();
+      for (const [name, bone] of Object.entries(bones)) {
+        rest[name] = bone.quaternion.clone();
+        const inv = bone.getWorldQuaternion(new THREE.Quaternion()).invert();
+        axes[name] = {
+          up: WORLD.up.clone().applyQuaternion(inv),
+          side: WORLD.side.clone().applyQuaternion(inv),
+          fwd: WORLD.fwd.clone().applyQuaternion(inv),
+        };
       }
-    });
-    makeLids();
-    for (const [name, bone] of Object.entries(bones)) {
-      rest[name] = bone.quaternion.clone();
-      const inv = bone.getWorldQuaternion(new THREE.Quaternion()).invert();
-      axes[name] = {
-        up: WORLD.up.clone().applyQuaternion(inv),
-        side: WORLD.side.clone().applyQuaternion(inv),
-        fwd: WORLD.fwd.clone().applyQuaternion(inv),
-      };
-    }
-    placeModel();
-    onReady?.();
-  });
+      placeModel();
+      onReady?.();
+    },
+    (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : 0),
+    () => onError?.(),
+  );
 
   function setupEyes(mesh: THREE.SkinnedMesh) {
     // Rest-pose position: dequantization lives in the inverse bind matrices, so bone world * boneInverse gives it.
