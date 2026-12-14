@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { DevPanel } from "@/components/dev/dev-panel";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -22,11 +21,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-dvh">
-        {children}
-        {/* Dev only: compare design options. Never in a production build. */}
-        {process.env.NODE_ENV === "development" && <DevPanel />}
-      </body>
+      <body className="min-h-dvh">{children}</body>
     </html>
   );
 }

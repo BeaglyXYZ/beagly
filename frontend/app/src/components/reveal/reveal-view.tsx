@@ -5,7 +5,6 @@ import { Check, Copy, ExternalLink, Layers, Lightbulb, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Attribution } from "@/components/attribution";
 import { CARD_SURFACE } from "@/components/card/card-front";
-import { useDevOption } from "@/components/dev/dev-option";
 import { ShimmerButton } from "@/components/shimmer-button";
 import { VerifiedPanel } from "@/components/verify/verified-panel";
 import { share, shortAddr, tusdc, usd } from "@/lib/format";
@@ -41,268 +40,6 @@ const dateTimeFmt = new Intl.DateTimeFormat("en-US", {
   timeZoneName: "short",
 });
 
-/**
- * The reveal (issue #32): the chart plays to day 7 (the answer), then "what came after" to day 30
- * apart from it; right/wrong banner; the token is no longer disguised (name, symbol, CA with copy,
- * pool, launch date, GeckoTerminal links, coingecko.com only with a coin id); the lesson card
- * ("the clue you missed") from the Detective; the Verified on Solana panel. RUN means "survived
- * the first week", never "safe".
- */
-export function RevealView(props: RevealViewProps) {
-  const design = useDevOption("reveal", "new");
-  return design === "old" ? <RevealOld {...props} /> : <RevealNew {...props} />;
-}
-
-function RevealOld({ card, reveal, correct, pnl, onNext, attribution = true }: RevealViewProps) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setShown(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-  return (
-    <section
-      className="flex flex-col gap-4 transition-[opacity,translate] duration-500 ease-out motion-reduce:transition-none"
-      style={{ opacity: shown ? 1 : 0, translate: shown ? "0 0" : "0 12px" }}
-      aria-label={`Reveal of ${card.alias}`}
-    >
-      <Banner reveal={reveal} correct={correct} pnl={pnl} />
-
-      <div className="rounded-3xl border border-line bg-surface-2 p-4">
-        <RevealChart reveal={reveal} outcome={reveal.outcome} />
-        {reveal.outcome === "RUN" && (
-          <p className="mt-3 text-xs text-white/60">
-            RUN means it survived its first week, not that it is safe.
-          </p>
-        )}
-      </div>
-
-      <Identity card={card} reveal={reveal} />
-      <Lesson reveal={reveal} correct={correct} />
-      <VerifiedPanel reveal={reveal} />
-      <Sources sources={reveal.sources} />
-
-      {onNext && (
-        <button
-          type="button"
-          onClick={onNext}
-          className="h-12 rounded-full bg-cream font-semibold text-ink transition-transform active:scale-[0.98] motion-reduce:transition-none"
-        >
-          Next card
-        </button>
-      )}
-      {attribution && <Attribution />}
-    </section>
-  );
-}
-
-function Banner({
-  reveal,
-  correct,
-  pnl,
-}: {
-  reveal: Reveal;
-  correct: boolean | null;
-  pnl?: string | null;
-}) {
-  const rug = reveal.outcome === "RUG";
-  const verdict = correct === null ? "No call" : correct ? "Right call" : "Not this time";
-  const pnlNum = pnl == null ? null : Number(pnl);
-  return (
-    <header
-      className={`flex items-center justify-between gap-3 rounded-3xl border p-4 ${
-        rug ? "border-rug/30 bg-rug/10" : "border-run/30 bg-run/10"
-      }`}
-    >
-      <div>
-        <p className="text-sm text-white/70">
-          {correct !== null && (
-            <span aria-hidden="true" className={correct ? "text-run" : "text-rug"}>
-              {correct ? "✓ " : "✕ "}
-            </span>
-          )}
-          {verdict}
-        </p>
-        <p className="text-2xl font-bold tracking-tight">
-          <span className={rug ? "text-rug" : "text-run"}>{reveal.outcome}</span>
-          <span className="text-white/80"> by day 7</span>
-        </p>
-      </div>
-      {pnl != null && (
-        <p
-          className={`shrink-0 text-right text-lg font-semibold tabular-nums ${
-            pnlNum !== null && pnlNum > 0
-              ? "text-run"
-              : pnlNum !== null && pnlNum < 0
-                ? "text-rug"
-                : "text-white/80"
-          }`}
-        >
-          {tusdc(pnl, true)}
-        </p>
-      )}
-    </header>
-  );
-}
-
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          setCopied(true);
-        } catch {
-          setCopied(false);
-        }
-      }}
-      className="rounded-full bg-white/8 px-2.5 py-1 text-xs font-medium text-white/80 hover:bg-white/12"
-      aria-label={`Copy ${label}`}
-    >
-      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
-    </button>
-  );
-}
-
-function Identity({ card, reveal }: { card: DisguisedCard; reveal: Reveal }) {
-  const id = reveal.identity;
-  const links = [
-    { href: id.geckoterminalTokenUrl, text: "Token on GeckoTerminal" },
-    { href: id.geckoterminalPoolUrl, text: "Pool on GeckoTerminal" },
-    ...(id.coingeckoUrl ? [{ href: id.coingeckoUrl, text: "CoinGecko" }] : []),
-  ];
-  return (
-    <section className="rounded-3xl border border-line bg-surface p-4">
-      <h3 className="text-lg font-semibold leading-snug">
-        <span className="text-white/60">{card.alias} was </span>
-        {id.name} <span className="text-accent">(${id.symbol})</span>
-      </h3>
-      <dl className="mt-3 flex flex-col gap-2 text-sm">
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-white/55">Contract address</dt>
-          <dd className="m-0 flex items-center gap-2">
-            <code className="text-white/85" title={id.mint}>
-              {shortAddr(id.mint)}
-            </code>
-            <CopyButton value={id.mint} label="contract address" />
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-white/55">Pool</dt>
-          <dd className="m-0">
-            <code className="text-white/85" title={id.pool}>
-              {shortAddr(id.pool)}
-            </code>
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-white/55">Launched</dt>
-          <dd className="m-0 text-white/85">{dateFmt.format(new Date(id.launchedAt * 1000))}</dd>
-        </div>
-      </dl>
-      <ul className="mt-3 flex flex-wrap gap-2">
-        {links.map((l) => (
-          <li key={l.href}>
-            <a
-              href={l.href}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-8 items-center rounded-full border border-line px-3 text-xs font-medium text-white/85 hover:bg-white/6"
-            >
-              {l.text} ↗
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function HintStats({ hint }: { hint: Hint }) {
-  return (
-    <div className="mt-2 flex flex-col gap-1.5 text-xs">
-      <Bar
-        value={hint.bucketRugShare}
-        label={`${share(hint.bucketRugShare)} of ${hint.bucketN.toLocaleString("en-US")} similar cards were RUG`}
-        strong
-      />
-      <Bar
-        value={hint.baseRugShare}
-        label={`Base rate: ${share(hint.baseRugShare)} of all earlier cards were RUG`}
-      />
-    </div>
-  );
-}
-
-function Bar({ value, label, strong = false }: { value: number; label: string; strong?: boolean }) {
-  return (
-    <div>
-      <p className={strong ? "text-white/80" : "text-white/50"}>{label}</p>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/8">
-        <div
-          className={`h-full rounded-full ${strong ? "bg-rug" : "bg-white/30"}`}
-          style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function Lesson({ reveal, correct }: { reveal: Reveal; correct: boolean | null }) {
-  const { missed, misleading } = reveal.clues;
-  const hints = missed.length ? missed : misleading;
-  const title = missed.length
-    ? correct
-      ? "The clue that pointed the right way"
-      : "The clue you missed"
-    : misleading.length
-      ? "What looked right but misled"
-      : "The clue you missed";
-  return (
-    <section className="rounded-3xl border border-accent/25 bg-accent/5 p-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-accent">{title}</h3>
-      {hints.length === 0 ? (
-        <p className="mt-2 text-sm text-white/70">
-          The Detective found no clear clue on this card.
-        </p>
-      ) : (
-        <>
-          <p className="mt-2 text-sm leading-relaxed text-white/90">{hints[0]?.text}</p>
-          {hints[0] && <HintStats hint={hints[0]} />}
-          {hints.length > 1 && (
-            <details className="group mt-3">
-              <summary className="cursor-pointer list-none text-xs font-medium text-white/60 hover:text-white/85">
-                {hints.length - 1} more {hints.length === 2 ? "clue" : "clues"}{" "}
-                <span
-                  aria-hidden="true"
-                  className="inline-block transition-transform group-open:rotate-180 motion-reduce:transition-none"
-                >
-                  ▾
-                </span>
-              </summary>
-              <ul className="mt-3 flex flex-col gap-4">
-                {hints.slice(1).map((h) => (
-                  <li key={h.feature}>
-                    <p className="text-sm leading-relaxed text-white/80">{h.text}</p>
-                    <HintStats hint={h} />
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
 function Sources({ sources }: { sources: Source[] }) {
   return (
     <details className="group rounded-2xl border border-line bg-surface p-4 text-sm">
@@ -337,16 +74,26 @@ function Sources({ sources }: { sources: Source[] }) {
   );
 }
 
-/* ---------------------------------------------------------------------------------------------
- * The new design: a big result first, then why the rule called it, the clue, the token and the
- * proof. Sections are separated by space and thin lines instead of a box around each one.
- * ------------------------------------------------------------------------------------------ */
-
 /** R6v1 (backend/src/data/rules.ts): RUG if day-7 price < 10% of the card's, or volume under
  * $100 on each of the last 3 days before day 7. Shown only for this rule version. */
 const R6V1 = { version: "R6v1", priceFloor: 0.1, deadDays: 3, minDailyVolumeUsd: 100 };
 
-function RevealNew({ card, reveal, correct, pnl, onNext, attribution = true }: RevealViewProps) {
+/**
+ * The reveal (issue #32), shown in the answer sheet: the result big (right/wrong, RUG or RUN by
+ * day 7, the token's real name); the chart to day 7 (the answer) with "what came after" apart;
+ * why the rule called it (R6v1 inputs); the clue from the Detective; the token, no longer
+ * disguised (CA and pool with copy, launch date, GeckoTerminal links, coingecko.com only with a
+ * coin id); the Verified on Solana panel; sources. RUN means "survived the first week", never
+ * "safe".
+ */
+export function RevealView({
+  card,
+  reveal,
+  correct,
+  pnl,
+  onNext,
+  attribution = true,
+}: RevealViewProps) {
   const rug = reveal.outcome === "RUG";
   return (
     <section aria-label={`Reveal of ${card.alias}`} className="flex flex-col gap-5">
