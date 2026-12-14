@@ -1,0 +1,591 @@
+/* Why it's fair. Built like hellonear's "Every payment asks you first":
+   - before the pin (--q 0 to 1): a window over the picture opens from the right edge; the picture
+     itself barely moves.
+   - pinned, first 200svh (--a 0 to 1, linear): the window opens to the whole screen while the
+     picture zooms from 0.78 to 1 and pans left, and the text pans away with it. "Check it
+     yourself" is part of the picture, so it zooms in with it.
+   - pinned, last 150svh: the proof's links light up, then the lock on Solana closes.
+   Linear on purpose: with the glide in fair.tsx, constant speed is what reads as smooth. */
+.track {
+  --p: 0;
+  --q: 0;
+  --ink-2: rgb(255 255 255 / 0.66);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --card: #15161b;
+  --line: rgb(255 255 255 / 0.1);
+  position: relative;
+  height: 450svh;
+  background: var(--background);
+}
+
+.stage {
+  --nav: 88px;
+  --side: max(clamp(16px, 5vw, 120px), (100vw - 1200px) / 2);
+  /* The pan and zoom: done at 200 of the 350svh pinned. */
+  --a: clamp(0, var(--p) / 0.5714, 1);
+  --k: calc(1 - var(--a));
+  /* The window: 11svh from top and bottom, its left edge at 44.4vw when the pin starts. */
+  --t: 11svh;
+  --l0: 44.4vw;
+  --l: calc(var(--l0) + (1 - var(--q)) * (100vw - var(--l0)));
+  /* The picture's left edge at the end: puts "Check it yourself" 5vw from the right. */
+  --xEnd: min(0px, 95vw - 205.3svh);
+  --x: calc(var(--l0) + (1 - var(--q)) * 6vw + var(--a) * (var(--xEnd) - var(--l0)));
+  --f0: clamp(0, (var(--a) - 0.25) / 0.25, 1);
+  --f: calc(var(--f0) * var(--f0) * (3 - 2 * var(--f0)));
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+
+/* ---------- The text column ---------- */
+.copy {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: var(--side);
+  width: min(30rem, 38vw);
+  /* Leaves at the same speed as the picture pans, as if both sat on one strip. */
+  translate: calc(var(--a) * (var(--xEnd) - var(--l0))) calc(-50% + var(--nav) / 2);
+}
+
+.copy h2 {
+  margin: 0 0 clamp(1rem, 3svh, 1.75rem);
+  font-size: clamp(2.4rem, min(4.2vw, 7svh), 3.8rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.lead {
+  max-width: 28rem;
+  margin: 0 0 1.5rem;
+  color: var(--ink-2);
+  font-size: clamp(0.95rem, 2svh, 1.05rem);
+  line-height: 1.6;
+}
+
+.points {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.95rem;
+}
+
+.points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.icon {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.1rem;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- The picture, seen through a window that opens to the whole screen ---------- */
+.visual {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  background: #121216;
+  clip-path: inset(
+    calc(var(--t) * var(--k)) 0 calc(var(--t) * var(--k)) min(100vw, calc(var(--l) * var(--k)))
+      round calc(36px * var(--k)) 0 0 calc(36px * var(--k))
+  );
+}
+
+/* One fixed-size picture (the scene's 7:3), moved only by transforms: no layout while scrolling. */
+.scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100svh * 7 / 3);
+  height: 100svh;
+  transform-origin: 0 0;
+  translate: var(--x) calc(var(--t) * var(--k));
+  scale: calc(0.78 + 0.22 * var(--a));
+}
+
+.bg {
+  position: absolute;
+  inset: 0;
+  background: url("/fair/scene.webp") center / cover no-repeat;
+}
+
+.sceneTop {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------- The sealed game card, on the wall beside Beagly ---------- */
+.cardWrap {
+  position: absolute;
+  top: 26%;
+  left: 5%;
+  width: 28svh;
+  transform: perspective(1200px) rotateX(10deg) rotateZ(-7deg);
+}
+
+.card {
+  position: relative;
+  aspect-ratio: 5 / 6;
+  transform-style: preserve-3d;
+  transform: perspective(1400px) rotateY(calc(var(--f) * 180deg));
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 30px 70px rgb(0 0 0 / 0.55);
+  backface-visibility: hidden;
+}
+
+.front header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.front strong {
+  font-size: 1.05rem;
+}
+
+.chip {
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--ink-2);
+  font-size: 0.72rem;
+}
+
+.chart {
+  width: 100%;
+  height: 32%;
+  margin: 0.8rem 0;
+}
+
+.chart polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.front dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3rem 1rem;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.front dt {
+  color: var(--ink-2);
+}
+
+.front dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.sealed {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: auto 0 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 12px;
+  background: rgb(255 181 71 / 0.12);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.back {
+  justify-content: center;
+  gap: 0.2rem;
+  transform: rotateY(180deg);
+  background: radial-gradient(120% 80% at 50% 0%, #3a1616 0%, var(--card) 70%);
+}
+
+.backLabel {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.outcome {
+  margin: 0;
+  color: #ff6b5a;
+  font-size: clamp(2.6rem, 4.4vw, 4rem);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.backMeta {
+  margin: 0.5rem 0 0;
+  color: var(--ink-2);
+  font-size: 0.78rem;
+}
+
+/* ---------- Check it yourself, further along the scene ---------- */
+.check {
+  position: absolute;
+  top: calc(var(--nav) + 3svh);
+  left: 49%;
+  width: 91svh;
+  opacity: clamp(0, (var(--a) - 0.17) / 0.16, 1);
+  pointer-events: none;
+}
+
+.track[data-done] .check {
+  pointer-events: auto;
+}
+
+.check h3 {
+  margin: 0;
+  font-size: clamp(2rem, min(3.6vw, 6.5svh), 3.2rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  text-shadow: 0 2px 20px rgb(0 0 0 / 0.5);
+}
+
+.checkLead {
+  max-width: 34rem;
+  margin: 0.6rem 0 clamp(1.25rem, 3.5svh, 2rem);
+  color: rgb(255 255 255 / 0.85);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+/* Smoked glass, in Beagly's dark colours. */
+.glass {
+  padding: 0.6rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 22px;
+  background: rgb(13 14 18 / 0.5);
+  box-shadow: 0 30px 60px rgb(0 0 0 / 0.4);
+  backdrop-filter: blur(14px);
+}
+
+.inner {
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgb(21 22 27 / 0.85);
+  font-size: 0.85rem;
+}
+
+.inner + .inner {
+  margin-top: 0.45rem;
+}
+
+.inner p {
+  margin: 0;
+}
+
+.inner code {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+
+.muted {
+  color: var(--ink-2);
+  font-size: 0.78rem;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.15rem 0.3rem 0.55rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.step span {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #1d1e22;
+  font-size: 0.75rem;
+}
+
+.answer {
+  font-size: 1rem;
+}
+
+.answer strong {
+  margin-left: 0.25rem;
+  color: #ff6b5a;
+  font-size: 1.6rem;
+}
+
+/* The lock on Solana: open, then shut and green once the links reach it. */
+.glass[data-matched] {
+  --c: clamp(0, (var(--p) - 0.84) * 40, 1);
+}
+
+.lock {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.glass[data-matched] .lock {
+  border-color: rgb(52 199 112 / calc(var(--c) * 0.6 + 0.1));
+  background: color-mix(in srgb, #10351f calc(var(--c) * 100%), rgb(21 22 27 / 0.85));
+}
+
+.lock div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.lockTitle {
+  display: grid;
+  font-weight: 600;
+}
+
+.lockTitle span {
+  grid-area: 1 / 1;
+}
+
+.lockTitle span + span {
+  opacity: var(--c, 0);
+}
+
+.glass[data-matched] .lockTitle span:first-child {
+  opacity: calc(1 - var(--c));
+}
+
+.lockIcon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.lock .lockIcon {
+  color: var(--accent);
+}
+
+.glass[data-matched] .lock .lockIcon {
+  color: color-mix(in srgb, #34c770 calc(var(--c) * 100%), var(--accent));
+}
+
+/* Open until the links reach the lock; the sealed card's lock is always shut. */
+.shackle {
+  translate: 0 calc(-3px * (1 - var(--c, 0)));
+}
+
+.lockIcon[data-closed] .shackle {
+  translate: 0 0;
+}
+
+.chain {
+  /* Read down the first column, then the second: card, step 1 … step 11. */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(6, auto);
+  grid-auto-flow: column;
+  gap: 0.05rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chain li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.16rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.76rem;
+  opacity: clamp(0.12, (var(--p) - 0.6 - var(--i) * 0.018) * 50, 1);
+}
+
+.chain li span {
+  color: var(--ink-2);
+}
+
+.inner .chain code {
+  font-size: 0.76rem;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin: 0.6rem 0.3rem 0.2rem;
+  font-size: 0.8rem;
+}
+
+.links a {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.attribution {
+  position: absolute;
+  bottom: 1rem;
+  left: var(--side);
+  opacity: clamp(0, (var(--a) - 0.4) * 4, 1);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.7);
+}
+
+/* ---------- Phones, and reduced motion: no pinning, one part after the other ----------
+   Sized like hellonear on a phone: 20px sides, centered copy, 40px headings, a 24px-round
+   picture, then "Check it yourself" as its own block under it. */
+@media (max-width: 899px), (prefers-reduced-motion: reduce) {
+  .track {
+    height: auto;
+    padding: 96px 0 4rem;
+  }
+  .stage {
+    --a: 1;
+    --f: 0;
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+  .copy {
+    position: static;
+    width: auto;
+    padding: 0 20px;
+    text-align: center;
+    translate: none;
+  }
+  /* Same type as "Check it yourself" below. */
+  .copy h2 {
+    margin-bottom: 1rem;
+    font-size: 36px;
+    line-height: 1.05;
+    letter-spacing: -1.2px;
+  }
+  .lead {
+    max-width: none;
+    margin-bottom: 2.5rem;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .points {
+    gap: 0.75rem;
+    text-align: left;
+    font-size: 15px;
+  }
+  .points li {
+    align-items: center;
+    gap: 0.85rem;
+  }
+  .icon {
+    box-sizing: content-box;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    padding: 0.45rem;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.08);
+  }
+  .visual,
+  .scene {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    background: none;
+    clip-path: none;
+    translate: none;
+    scale: none;
+  }
+  .bg {
+    display: none;
+  }
+  /* No picture on phones: the copy, then "Check it yourself" right under it. */
+  .sceneTop {
+    display: none;
+  }
+  .check {
+    position: static;
+    width: auto;
+    margin-top: 4.5rem;
+    padding: 0 20px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .check h3 {
+    font-size: 36px;
+    line-height: 1.05;
+    letter-spacing: -1.2px;
+    text-align: center;
+    text-shadow: none;
+  }
+  .checkLead {
+    margin: 1rem 0 2.5rem;
+    color: var(--ink-2);
+    font-size: 17px;
+    line-height: 1.5;
+    text-align: center;
+    text-shadow: none;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+  .glass {
+    padding: 0.75rem;
+    border-radius: 24px;
+    background: #16171c;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .glass[data-matched] {
+    --c: 1;
+  }
+  .chain li {
+    opacity: 1;
+  }
+  .attribution {
+    position: static;
+    justify-content: center;
+    margin-top: 1.5rem;
+    opacity: 1;
+    text-shadow: none;
+  }
+}
