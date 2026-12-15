@@ -116,7 +116,7 @@ export function Cta({ appUrl, card }: { appUrl: string; card: DisguisedCard }) {
           real money is at stake.
         </p>
         <div className={hero.buttons}>
-          <a className={hero.primary} href={appUrl}>
+          <a className={hero.primary} href={appUrl} target="_blank" rel="noopener">
             <span>Play Beagly</span>
             <i>
               <svg

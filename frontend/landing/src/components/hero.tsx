@@ -16,7 +16,7 @@ export function Hero({ appUrl }: { appUrl: string }) {
           in Practice.
         </p>
         <div className={styles.buttons}>
-          <a className={styles.primary} href={appUrl}>
+          <a className={styles.primary} href={appUrl} target="_blank" rel="noopener">
             <span>Play Beagly</span>
             <i>
               <svg

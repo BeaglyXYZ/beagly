@@ -24,10 +24,13 @@ export function OriginLink({
   href,
   className,
   children,
+  newTab = false,
 }: {
   href: string;
   className?: string;
   children: ReactNode;
+  /** Opens in a new tab, so the landing page stays open behind the app. */
+  newTab?: boolean;
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
   const [filled, setFilled] = useState(false);
@@ -55,6 +58,7 @@ export function OriginLink({
     <a
       ref={ref}
       href={href}
+      {...(newTab && { target: "_blank", rel: "noopener" })}
       className={`${styles.link} ${className ?? ""}`}
       data-filled={filled}
       onPointerEnter={(e) => {
