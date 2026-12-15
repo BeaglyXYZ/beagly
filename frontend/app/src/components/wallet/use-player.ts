@@ -12,6 +12,7 @@ import {
 } from "@/lib/solana/chain";
 import { errorText } from "@/lib/solana/relay";
 import { sessionSigner } from "@/lib/solana/session";
+import { useLive } from "@/lib/use-live";
 
 const NO_KEY = "11111111111111111111111111111111";
 
@@ -69,48 +70,60 @@ const startFrom = (wallet: string | null): PlayerState => {
 export function usePlayer(wallet: string | null) {
   const [state, setState] = useState<PlayerState>(() => startFrom(wallet));
 
-  const refresh = useCallback(async () => {
-    if (!wallet) return;
-    setState((s) => ({ ...s, loading: true, error: null }));
-    try {
-      const owner = toAddress(wallet);
-      const [player, balances, relayerAddr] = await Promise.all([
-        fetchPlayer(owner),
-        walletBalances(owner),
-        relayer(),
-      ]);
-      const onchainKey =
-        player && player.data.sessionKey !== NO_KEY ? player.data.sessionKey : null;
-      const expiry = onchainKey && player ? Number(player.data.sessionExpiry) : null;
-      const session = await sessionSigner(wallet, onchainKey);
-      const sessionStatus: SessionStatus = !onchainKey
-        ? "none"
-        : (expiry ?? 0) <= nowSecs()
-          ? "expired"
-          : session
-            ? "active"
-            : "elsewhere";
-      const next: PlayerState = {
-        loading: false,
-        error: null,
-        player,
-        balances,
-        session: sessionStatus === "active" ? session : null,
-        sessionStatus,
-        sessionExpiry: expiry,
-        relayer: relayerAddr,
-      };
-      lastRead.set(wallet, next);
-      setState(next);
-    } catch (e) {
-      setState((s) => ({ ...s, loading: false, error: errorText(e) }));
-    }
-  }, [wallet]);
+  /** Re-reads from devnet. `quiet` (the background re-read) shows no loading state and no error. */
+  const refresh = useCallback(
+    async (quiet = false) => {
+      if (!wallet) return;
+      if (!quiet) setState((s) => ({ ...s, loading: true, error: null }));
+      try {
+        const owner = toAddress(wallet);
+        const [player, balances, relayerAddr] = await Promise.all([
+          fetchPlayer(owner),
+          walletBalances(owner),
+          relayer(),
+        ]);
+        const onchainKey =
+          player && player.data.sessionKey !== NO_KEY ? player.data.sessionKey : null;
+        const expiry = onchainKey && player ? Number(player.data.sessionExpiry) : null;
+        const session = await sessionSigner(wallet, onchainKey);
+        const sessionStatus: SessionStatus = !onchainKey
+          ? "none"
+          : (expiry ?? 0) <= nowSecs()
+            ? "expired"
+            : session
+              ? "active"
+              : "elsewhere";
+        const next: PlayerState = {
+          loading: false,
+          error: null,
+          player,
+          balances,
+          session: sessionStatus === "active" ? session : null,
+          sessionStatus,
+          sessionExpiry: expiry,
+          relayer: relayerAddr,
+        };
+        lastRead.set(wallet, next);
+        setState(next);
+      } catch (e) {
+        if (!quiet) setState((s) => ({ ...s, loading: false, error: errorText(e) }));
+      }
+    },
+    [wallet],
+  );
 
   useEffect(() => {
     setState(startFrom(wallet));
     void refresh();
   }, [refresh, wallet]);
 
-  return { ...state, refresh };
+  // Live: balances and the session key re-read quietly while the screen is in view, so a
+  // deposit, a settled call or a prize shows up without leaving the page.
+  const tick = useLive(8_000);
+  useEffect(() => {
+    if (tick > 0) void refresh(true);
+  }, [tick, refresh]);
+
+  const reread = useCallback(() => refresh(), [refresh]);
+  return { ...state, refresh: reread };
 }

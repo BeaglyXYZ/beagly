@@ -28,6 +28,7 @@ import {
   royaleSetId,
 } from "@/lib/royale";
 import { errorText } from "@/lib/solana/relay";
+import { useLive } from "@/lib/use-live";
 import { clock, RulesList, useNow } from "./shared";
 
 const STATUS: Record<RoomSummary["status"], string> = {
@@ -43,19 +44,30 @@ export function RoyaleLobby() {
   const [rules, setRules] = useState<RoyaleRules | null>(null);
   const [error, setError] = useState<string | null>(null);
   const now = useNow();
+  const tick = useLive(3_000);
+  // Rooms whose start time has passed: when this count grows, read the list at once (a room
+  // starts, ends, or the scheduler opens the next one) instead of waiting for the next tick.
+  const started = now === null ? 0 : (rooms?.filter((r) => r.startsAt <= now).length ?? 0);
+  const listed = rooms !== null;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` and `started` re-read the list
+  useEffect(() => {
+    let live = true;
+    listRooms()
+      .then((r) => {
+        if (!live) return;
+        setRooms(r.rooms);
+        setError(null);
+      })
+      // A failed background read keeps the list on screen; only the first read reports.
+      .catch((e) => live && !listed && setError(errorText(e)));
+    return () => {
+      live = false;
+    };
+  }, [tick, started]);
 
   useEffect(() => {
     let live = true;
-    const load = () =>
-      listRooms()
-        .then((r) => {
-          if (!live) return;
-          setRooms(r.rooms);
-          setError(null);
-        })
-        .catch((e) => live && setError(errorText(e)));
-    void load();
-    const id = setInterval(load, 10_000);
     royaleRules()
       .then((r) => live && setRules(r))
       .catch(() => {
@@ -63,7 +75,6 @@ export function RoyaleLobby() {
       });
     return () => {
       live = false;
-      clearInterval(id);
     };
   }, []);
 
@@ -200,6 +211,8 @@ export function RoyaleLobby() {
  */
 function YourRooms({ wallet, now }: { wallet: string; now: number | null }) {
   const [list, setList] = useState<{ mine: MyRoom; room: RoomState }[] | null>(null);
+  const tick = useLive(5_000);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` re-reads the rooms
   useEffect(() => {
     let live = true;
     const load = async () => {
@@ -225,12 +238,10 @@ function YourRooms({ wallet, now }: { wallet: string; now: number | null }) {
       if (live) setList(open);
     };
     void load();
-    const id = setInterval(load, 10_000);
     return () => {
       live = false;
-      clearInterval(id);
     };
-  }, [wallet]);
+  }, [wallet, tick]);
 
   if (!list?.length) return null;
   return (
