@@ -4,7 +4,7 @@ import type { DisguisedCard } from "@beagly/shared";
 import { useEffect, useRef, useState } from "react";
 import styles from "./cta.module.css";
 import hero from "./hero.module.css";
-import { line } from "./phone-card";
+import { PhoneCard } from "./phone-card";
 import { Pic } from "./pic";
 
 // The closing call to play, like hellonear's "Ready to meet your Mind?": the copy on the left and
@@ -142,21 +142,10 @@ export function Cta({ appUrl, card }: { appUrl: string; card: DisguisedCard }) {
 
       <div className={styles.runner} aria-hidden="true">
         <div ref={figRef} className={styles.figure}>
-          {/* The game on his phone: the example card swiped RUG, then RUN, over and over. */}
+          {/* The game on his phone: the app's Quick screen, the example card swiped RUG, then RUN,
+              over and over. */}
           <div ref={screenRef} className={styles.screen} style={{ width: VW, height: VH }}>
-            <span className={styles.mode}>Quick</span>
-            <div className={styles.card}>
-              <strong>{card.alias}</strong>
-              <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-                <polyline points={line(card.features.chart)} />
-              </svg>
-              <i className={styles.rugStamp}>RUG</i>
-              <i className={styles.runStamp}>RUN</i>
-            </div>
-            <div className={styles.buttons}>
-              <span className={styles.rug}>RUG</span>
-              <span className={styles.run}>RUN</span>
-            </div>
+            <PhoneCard card={card} mode="quick" loop />
           </div>
           <Pic
             className={styles.img}
