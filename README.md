@@ -9,7 +9,7 @@ check it.
 Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).
 **Play:** [app.beagly.xyz](https://app.beagly.xyz) · **Landing:** [beagly.xyz](https://beagly.xyz) ·
 **API:** [api.beagly.xyz](https://api.beagly.xyz/v1/health/coingecko) · **X:**
-[@beaglyxyz](https://x.com/beaglyxyz) · **Demo video:** [youtu.be/YMpM9o2yZwU](https://youtu.be/YMpM9o2yZwU)
+[@beaglyxyz](https://x.com/beaglyxyz) ([launch post](https://x.com/beaglyxyz/status/2132957872980173226)) · **Demo video:** [youtu.be/YMpM9o2yZwU](https://youtu.be/YMpM9o2yZwU)
 
 ## Try it
 
