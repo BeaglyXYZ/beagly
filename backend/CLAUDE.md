@@ -327,7 +327,7 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   one-use nonce, 5 min challenge, 12 h in-memory session that ends when the wallet leaves the list.
   Limits are per IP (10 challenges per 5 min) and per wallet (5 newest open), never global.
   Sessions are kept by sha256 of the token; `POST /v1/admin/auth/logout` ends one.
-  Domain and URI come from `ADMIN_ORIGIN` (default `FRONTEND_ORIGIN`).
+  Domain and URI come from `ADMIN_ORIGIN` (default the first `FRONTEND_ORIGIN`).
 - Reads (`service.ts`): overview (cached 5 s) = HouseVault counters, house token balance,
   PnL = balance - total_funded + total_withdrawn, Config, RoyaleSettings, SOL of the relayer, faucet
   and scheduler (public keys only); rooms from `game.rooms`; sets from `card_sets` + onchain
