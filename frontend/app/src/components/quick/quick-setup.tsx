@@ -9,9 +9,9 @@ import { useBeaglyWallet } from "@/components/wallet/wallet-provider";
 import { ApiFailure, faucet, faucetStatus } from "@/lib/api";
 import { shortAddr, tusdc } from "@/lib/format";
 import { nowSecs } from "@/lib/solana/chain";
-import { errorText, relayDeposit } from "@/lib/solana/relay";
+import { errorText, relayDeposit, renewSession } from "@/lib/solana/relay";
 import { newSession } from "@/lib/solana/session";
-import { buildDepositTx, setSessionWithWallet } from "@/lib/solana/tx";
+import { buildDepositTx } from "@/lib/solana/tx";
 
 const when = (secs: number) =>
   new Date(secs * 1000).toLocaleString("en-US", {
@@ -102,8 +102,8 @@ export function QuickSetup({
         });
         await relayDeposit(tx);
       } else {
-        // Nothing in the wallet to ride on a sponsored deposit: the wallet pays (a little SOL).
-        await setSessionWithWallet(w.signer, s.signer.address, s.expiry);
+        // Nothing in the wallet to deposit: set_session alone, still paid by Beagly.
+        await renewSession(w.signer, s.signer.address, s.expiry);
       }
     });
 

@@ -20,9 +20,9 @@ import { ApiFailure, faucet, faucetStatus } from "@/lib/api";
 import { explorer } from "@/lib/env";
 import { shortAddr, tusdc } from "@/lib/format";
 import { nowSecs } from "@/lib/solana/chain";
-import { errorText, relayDeposit } from "@/lib/solana/relay";
+import { errorText, relayDeposit, renewSession, withdrawToWallet } from "@/lib/solana/relay";
 import { newSession } from "@/lib/solana/session";
-import { buildDepositTx, setSessionWithWallet, withdraw } from "@/lib/solana/tx";
+import { buildDepositTx } from "@/lib/solana/tx";
 import { About, Preferences } from "./profile-extras";
 import { usePlayer } from "./use-player";
 import { useBeaglyWallet } from "./wallet-provider";
@@ -140,12 +140,9 @@ export function SettingsPanel() {
 
   const renew = () =>
     run("session", async () => {
-      // With tUSDC in the wallet, renewing rides on a sponsored deposit of up to 1 tUSDC
-      // (no SOL): the relayer only sponsors deposit + set_session together.
-      if (walletTusdc && walletTusdc > 0n)
-        return depositWithSession(walletTusdc < 1_000_000n ? walletTusdc : 1_000_000n);
+      // set_session alone through the relayer: no SOL and no tUSDC needed in the wallet.
       const s = await newSession(owner, nowSecs());
-      const sig: Signature = await setSessionWithWallet(signer, s.signer.address, s.expiry);
+      const sig: Signature = await renewSession(signer, s.signer.address, s.expiry);
       return { text: `You can play until ${when(Number(s.expiry))}.`, signature: sig };
     });
 
@@ -353,30 +350,12 @@ export function SettingsPanel() {
             <AmountForm
               from="In Beagly"
               max={inGame ?? 0n}
-              note={
-                p.balances?.lamports === 0n ? (
-                  <>
-                    Your wallet signs and pays a tiny fee (about 0.000005 SOL), and it has no devnet
-                    SOL. Get some free at{" "}
-                    <a
-                      className="text-accent underline"
-                      href="https://faucet.solana.com"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      faucet.solana.com
-                    </a>
-                    .
-                  </>
-                ) : (
-                  "Your wallet signs and pays a tiny fee, about 0.000005 devnet SOL."
-                )
-              }
+              note="You sign once. Beagly pays the network fee, so no SOL is needed."
               cta="Withdraw to wallet"
               busy={busy === "withdraw"}
               onSubmit={async (amount) => {
                 const ok = await run("withdraw", async () => {
-                  const sig = await withdraw(signer, amount);
+                  const sig = await withdrawToWallet(signer, amount);
                   return { text: `Withdrew ${tusdc(amount.toString())}.`, signature: sig };
                 });
                 if (ok) close();
