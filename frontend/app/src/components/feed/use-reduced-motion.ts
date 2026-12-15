@@ -1,20 +1,12 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { reducedMotion, subscribePrefs } from "@/lib/prefs";
 
-const QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribe(onChange: () => void) {
-  const mq = window.matchMedia(QUERY);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-}
-
-/** True when the player asked the system for less motion: no fly or rotate animations then. */
+/**
+ * True when the player wants less motion, from the device (prefers-reduced-motion) or from the
+ * Reduce motion switch on Profile: no fly or rotate animations then.
+ */
 export function useReducedMotion() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(QUERY).matches,
-    () => false,
-  );
+  return useSyncExternalStore(subscribePrefs, reducedMotion, () => false);
 }

@@ -9,6 +9,7 @@ import {
   useImperativeHandle,
   useRef,
 } from "react";
+import { haptic } from "@/lib/prefs";
 
 export interface SwipeCardHandle {
   /** Throw the card to one side, as if swiped (buttons and arrow keys use this). */
@@ -102,6 +103,7 @@ export function SwipeCard({
       node.style.opacity = "0";
       await new Promise((r) => setTimeout(r, FLY_MS));
     }
+    haptic("call");
     const ok = await onSwipe(side);
     flying.current = false;
     if (!ok) back();

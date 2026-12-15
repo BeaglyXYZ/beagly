@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { AlertTriangle, Info } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { reducedMotion } from "@/lib/prefs";
 
 type Tone = "error" | "warning";
 
@@ -57,7 +58,7 @@ export function AlertDialog({
     setHost(document.querySelector("[data-app-screen]") ?? document.body);
   }, []);
 
-  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = () => reducedMotion();
 
   useGSAP(
     () => {

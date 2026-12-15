@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ArrowLeftRight } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { reducedMotion } from "@/lib/prefs";
 import { cardPages, type Fact } from "./facts";
 
 /** Closing prices as points in a 100 x 40 box (the same scale as chartLine). */
@@ -93,7 +94,7 @@ export function CardFront({ card, className = "" }: { card: DisguisedCard; class
     const from = shown.current;
     shown.current = i;
     setPage(i);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = reducedMotion();
     const panels = root.current?.querySelectorAll<HTMLElement>('[role="tabpanel"]');
     const box = tabBox(i);
     if (!panels || !box || !pill.current) return;
@@ -121,7 +122,7 @@ export function CardFront({ card, className = "" }: { card: DisguisedCard; class
       if (!el) return;
       const dot = el.querySelector("[data-end-dot]");
       const hidden = "inset(-20% 100% -20% 0)";
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (reducedMotion()) {
         gsap.set(el, { clipPath: "none" });
         return;
       }
@@ -154,7 +155,7 @@ export function CardFront({ card, className = "" }: { card: DisguisedCard; class
   useGSAP(
     () => {
       if (!open) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (reducedMotion()) return;
       gsap.from("[data-source-note]", {
         autoAlpha: 0,
         y: 12,
