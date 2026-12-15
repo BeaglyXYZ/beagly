@@ -40,6 +40,7 @@ import {
 } from "@/lib/royale";
 import { errorText, revealWhenSettled } from "@/lib/solana/relay";
 import { RoomEnd } from "./end-panel";
+import { inSecs, nextDrawAt, reviewLeft, shouldCloseResult } from "./review";
 import { clock, useNow } from "./shared";
 
 /** The card of the round in play, and whether this player was still in when it was dealt. */
@@ -83,6 +84,16 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [, setPickTick] = useState(0);
+
+  // The review window between rounds as this screen first saw it: its length is the server's
+  // setting, so the countdown bars run from the first reading (the sheet and the placeholder share it).
+  const drawAt = room ? nextDrawAt(room) : null;
+  const [review, setReview] = useState<{ at: number; total: number } | null>(null);
+  useEffect(() => {
+    if (drawAt !== null && review?.at !== drawAt)
+      setReview({ at: drawAt, total: Math.max(1, drawAt - Date.now() / 1000) });
+  }, [drawAt, review]);
+  const reviewTotal = review && review.at === drawAt ? review.total : null;
 
   const fetchedDraws = useRef(new Set<string>());
   const revealedDraws = useRef(new Set<string>());
@@ -267,6 +278,9 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
   const left = now === null || room.endsAt === null ? null : room.endsAt - now;
   const inPlay = room.phase === "picking" || room.phase === "revealing";
   const predicted = room.players.filter((pl) => pl.alive && pl.committed).length;
+  // Between rounds the server may hold the next draw so players can read the answer.
+  const reviewSecs = reviewLeft(room, now);
+  const reviewing = reviewSecs !== null && reviewSecs > 0;
   // Why the card cannot be called right now (shown over it).
   const waiting =
     room.phase === "revealing"
@@ -363,6 +377,16 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
       {inPlay && !cardNow && (
         <div aria-hidden className={`h-[344px] motion-safe:animate-pulse ${CARD_SURFACE}`} />
       )}
+      {room.phase === "drawing" && !showResult && reviewSecs !== null && reviewSecs > 0 && (
+        <section
+          className={`flex h-[344px] flex-col justify-center gap-4 px-6 text-center ${CARD_SURFACE}`}
+        >
+          <ReviewCountdown left={reviewSecs} total={reviewTotal} label="Next card" big />
+          <p className="text-xs text-white/50">
+            Round {room.round} is over. The card for round {room.round + 1} shows up here.
+          </p>
+        </section>
+      )}
 
       {room.phase === "finished" && room.status === "finished" && (
         <RoomEnd room={room} me={me} feeBps={feeBps} />
@@ -404,7 +428,7 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
 
       {/* Waits on Solana. */}
       {picking && <SolanaLoader label="Sealing your call on Solana…" />}
-      {room.phase === "drawing" && !showResult && (
+      {room.phase === "drawing" && !showResult && !reviewing && (
         <SolanaLoader label={`Drawing the card for round ${room.round + 1} on Solana…`} />
       )}
 
@@ -416,7 +440,15 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
           peek="/detective/peek.webp"
           onClose={() => dismiss(showResult.drawId)}
         >
-          {(close) => <ResultView result={showResult} onNext={close} />}
+          {(close) => (
+            <ResultView
+              result={showResult}
+              room={room}
+              now={now}
+              reviewTotal={reviewTotal}
+              onNext={close}
+            />
+          )}
         </BottomSheet>
       )}
 
@@ -678,12 +710,76 @@ function resultLine(r: Result): string | null {
   return null;
 }
 
-function ResultView({ result, onNext }: { result: Result; onNext: () => void }) {
+/** The time left before the next card, as words and a thin bar that empties over the window. */
+function ReviewCountdown({
+  left,
+  total,
+  label,
+  big = false,
+}: {
+  left: number;
+  /** Length of the window as first seen; null until known (the bar then shows full). */
+  total: number | null;
+  label: string;
+  big?: boolean;
+}) {
+  const frac = total === null ? 1 : Math.max(0, Math.min(1, left / total));
+  return (
+    <div className="flex flex-col gap-2">
+      <p className={big ? "text-base font-semibold text-white/85" : "text-xs text-white/55"}>
+        {label} in{" "}
+        <span
+          className={`font-mono font-semibold text-white tabular-nums ${big ? "text-2xl" : "text-sm"}`}
+        >
+          {inSecs(left)}
+        </span>
+      </p>
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/8" aria-hidden>
+        <div
+          className="h-full rounded-full bg-accent transition-[width] duration-300 ease-linear motion-reduce:transition-none"
+          style={{ width: `${frac * 100}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ResultView({
+  result,
+  room,
+  now,
+  reviewTotal,
+  onNext,
+}: {
+  result: Result;
+  room: RoomState;
+  now: number | null;
+  reviewTotal: number | null;
+  onNext: () => void;
+}) {
   const line = resultLine(result);
   const out = result.meAlive && result.aliveAfter === false;
   const correct = result.pick && result.reveal ? result.pick.side === result.reveal.outcome : null;
+
+  // Close on our own once the review window runs out or the next card is dealt, so the player
+  // lands on the new card with its full timer. Only after a window was shown: without
+  // `nextDrawAt` the sheet stays until the player closes it, as before.
+  const left = reviewLeft(room, now);
+  const windowShown = left !== null;
+  const [hadReview, setHadReview] = useState(false);
+  useEffect(() => {
+    if (windowShown) setHadReview(true);
+  }, [windowShown]);
+  const autoClose = shouldCloseResult(room, result.drawId, hadReview || windowShown, now);
+  useEffect(() => {
+    if (autoClose) onNext();
+  }, [autoClose, onNext]);
+
   return (
     <div className="flex flex-col gap-4">
+      {left !== null && left > 0 && (
+        <ReviewCountdown left={left} total={reviewTotal} label="Next round" />
+      )}
       {line && (
         <p
           className={`rounded-2xl p-3 text-center text-sm font-semibold ring-1 ${
