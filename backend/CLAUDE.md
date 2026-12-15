@@ -505,7 +505,7 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
 | --- | --- |
 | `GET /actions.json` | rules: `/daily` → `/api/actions/daily`, and `/api/actions/**` to itself |
 | `GET /api/actions/daily` | `ActionGetResponse`: card image icon, T0+24h facts, buttons RUG / RUN (`transaction`), plus `card: DisguisedCard` (T0+24h features, `publicSources`, alias `Token #NNNN` from `disguise`; identity-checked with `assertNoIdentity`) for the app's `/daily` page |
-| `POST /api/actions/daily?side=rug\|run&day=` | `{account}` → unsigned legacy tx with one SPL Memo, inline next action "come back after the reveal" + `external-link` to the app |
+| `POST /api/actions/daily?side=rug\|run&day=` | `{account}` → legacy tx with one SPL Memo (relayer-signed fee payer when set), inline next action "come back after the reveal" + `external-link` to the app |
 | `POST /api/actions/daily/open?day=` | `external-link` → `${FRONTEND_ORIGIN}/daily?day=YYYY-MM-DD` |
 | `GET /api/actions/daily/reveal?day=` | closed days only (default yesterday): answer, name, symbol, CA, pool, launch date, GeckoTerminal links (CoinGecko coin page only with a `coingecko_coin_id`), Merkle proof recomputed to the set root and the devnet `CardSet` root |
 | `POST /api/actions/daily/reveal/link?day=&to=token\|pool\|coingecko\|app` | `external-link` for the reveal buttons |
@@ -515,7 +515,17 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
   `GET,POST,PUT,OPTIONS`, the spec's allowed headers, `X-Action-Version: 2.3`,
   `X-Blockchain-Ids: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (devnet). `*` only on these paths.
 - **The pick** is a Memo `beagly:daily:v1|<day>|<set>|<leaf>|<RUG\|RUN>|<sha256 commitment>` signed
-  by the player, fee payer = player, no other instruction: no token moves, only the devnet fee.
+  by the player, no other instruction: no token moves, only the devnet fee. **Fee payer** = the
+  relayer when `RELAYER_SECRET_KEY` is set (it signs server-side, the player's slot stays empty
+  for the wallet, so a player with 0 SOL can pick), else the player. Sponsored builds are limited
+  in memory (restart resets): 10 per IP per minute, 3 per wallet per UTC day (a rejected wallet
+  prompt can be retried), `DAILY_SPONSORED_MAX_PER_DAY` (default 1000) in total. Over any limit
+  the pick is player-pays and the message says so, so exhausting the shared cap cannot block
+  players who hold SOL. Wallet and total caps are checked before the IP limit is spent; only fully
+  validated requests (side, account, open day, before the cutoff) count. Known gap: a build needs
+  no proof of wallet ownership, so anyone can spend another wallet's 3 sponsored builds for the
+  day; the full fix (player signs first, relayer co-signs on a second POST) breaks the plain
+  Blink flow and waits until after the hackathon.
   A memo timestamps the pick on Solana before the reveal; a v2.4 signed message would not. Legacy
   format because the spec has clients deserialize web3.js `Transaction`. The blockhash comes from
   `SOLANA_RPC_URL`, shared for 10 s. **Picks close at 23:58 UTC** (`PICK_CUTOFF_MS`): a tx built at

@@ -3,7 +3,7 @@
 //
 //   GET  /actions.json                          rules mapping /daily to the Action API
 //   GET  /api/actions/daily                     today's card: metadata + RUG / RUN buttons
-//   POST /api/actions/daily?side=rug|run&day=   unsigned devnet Memo tx recording the pick
+//   POST /api/actions/daily?side=rug|run&day=   devnet Memo tx recording the pick (fee: relayer if set)
 //   POST /api/actions/daily/open?day=           external link to the app
 //   GET  /api/actions/daily/reveal?day=         a closed day: answer, identity, Merkle proof
 //   POST /api/actions/daily/reveal/link?day=&to= external link to GeckoTerminal / CoinGecko / app
@@ -19,11 +19,13 @@ import {
   leafHash,
   rootFromProof,
 } from "@beagly/shared";
-import { type Address, isAddress } from "@solana/kit";
+import { type Address, isAddress, type KeyPairSigner } from "@solana/kit";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { assertNoLeak } from "../data/features.ts";
+import { clientIp } from "../relay/index.ts";
+import { createLimiter } from "../relay/limiter.ts";
 import { cardFacts, ruleText, venueName } from "./card-text.ts";
 import { cardSvg, escapeXml, type Layout, svgToPng } from "./image.ts";
 import type { BlockhashSource } from "./onchain.ts";
@@ -65,6 +67,20 @@ export interface ActionsDeps {
   now?: () => number;
   /** Uncached PNG renders allowed per minute (each blocks the event loop ~0.2 s). Default 30. */
   rendersPerMinute?: number;
+  /** The relayer pays the pick's fee, so a player with 0 SOL can pick. Without it the player pays. */
+  sponsor?: SponsorConfig;
+}
+
+export interface SponsorConfig {
+  signer: KeyPairSigner;
+  /** Sponsored pick txs built per UTC day, all wallets. Default 1000. */
+  maxPerDay?: number;
+  /** Per wallet per UTC day, so a rejected wallet prompt can be retried. Default 3. */
+  perWalletPerDay?: number;
+  /** Per client IP per minute. Default 10. */
+  perIpPerMinute?: number;
+  /** TRUSTED_PROXY_HOPS, for the client IP. Default 1. */
+  proxyHops?: number;
 }
 
 const ATTRIBUTION_LINE = `${ATTRIBUTION.onchain.text}. ${ATTRIBUTION.api.text}.`;
@@ -83,7 +99,7 @@ export const appDailyUrl = (appUrl: string, day: string) =>
   `${appUrl.replace(/\/$/, "")}/daily?day=${day}`;
 
 class ActionFail extends Error {
-  readonly status: 400 | 403 | 404 | 409 | 413 | 500 | 503;
+  readonly status: 400 | 403 | 404 | 409 | 413 | 429 | 500 | 503;
   constructor(status: ActionFail["status"], message: string) {
     super(message);
     this.status = status;
@@ -149,6 +165,26 @@ export function actionsApp(deps: ActionsDeps): Hono {
     renderWindow.used++;
     return true;
   };
+
+  // Sponsored picks: in-memory counters (one process; a restart resets them).
+  const sponsor = deps.sponsor;
+  const ipLimiter = createLimiter({
+    max: sponsor?.perIpPerMinute ?? 10,
+    windowMs: 60_000,
+    now,
+  });
+  let sponsored = { day: "", total: 0, perWallet: new Map<string, number>() };
+  /** Counts one sponsored build; false when a limit is reached and the player pays the fee. */
+  function takeSponsored(c: Context, s: SponsorConfig, day: string, account: string): boolean {
+    if (sponsored.day !== day) sponsored = { day, total: 0, perWallet: new Map() };
+    const mine = sponsored.perWallet.get(account) ?? 0;
+    if (mine >= (s.perWalletPerDay ?? 3)) return false;
+    if (sponsored.total >= (s.maxPerDay ?? 1000)) return false;
+    if (!ipLimiter.take(clientIp(c, s.proxyHops ?? 1))) return false;
+    sponsored.perWallet.set(account, mine + 1);
+    sponsored.total++;
+    return true;
+  }
 
   /** The published set, checked against devnet when a reader is configured. */
   async function ready(): Promise<Ready | null> {
@@ -307,11 +343,13 @@ export function actionsApp(deps: ActionsDeps): Hono {
     const revealAt = new Date((dayStart(day) as number) + DAY_MS);
     const hours = Math.max(1, Math.ceil((revealAt.getTime() - now()) / 3_600_000));
     const label = side.toUpperCase();
+    const payer = sponsor && takeSponsored(c, sponsor, day, account) ? sponsor.signer : undefined;
+    const transaction = await buildPickTransaction(input, lifetime, payer);
     c.header("Cache-Control", "no-store");
     return c.json({
       type: "transaction",
-      transaction: buildPickTransaction(input, lifetime),
-      message: `Records your ${label} pick for Daily Challenge #${pick.number} in a devnet memo (${pickMemo(input).length} bytes). No tokens move; only the devnet network fee.`,
+      transaction,
+      message: `Records your ${label} pick for Daily Challenge #${pick.number} in a devnet memo (${pickMemo(input).length} bytes). ${payer ? "No tokens move and no SOL needed: Beagly pays the devnet fee." : sponsor ? "No tokens move. Free picks are used up for now, so you pay the devnet network fee." : "No tokens move; only the devnet network fee."}`,
       links: {
         next: {
           type: "inline",

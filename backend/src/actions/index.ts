@@ -4,7 +4,7 @@
 // "no challenge today" (noDailySource). See backend/CLAUDE.md "Daily Challenge Blink".
 import type { Hono } from "hono";
 import { rpcBlockhash, rpcCardSetReader } from "./onchain.ts";
-import { actionsApp } from "./routes.ts";
+import { actionsApp, type SponsorConfig } from "./routes.ts";
 import { type DailySource, noDailySource } from "./source.ts";
 
 export interface DailyActionsConfig {
@@ -15,6 +15,8 @@ export interface DailyActionsConfig {
   /** frontend/app origin; the Blink links to `${appUrl}/daily?day=YYYY-MM-DD`. */
   appUrl: string;
   source?: DailySource;
+  /** The relayer pays pick fees (players need no SOL). Omit: the player pays. */
+  sponsor?: SponsorConfig;
 }
 
 export const dailyActions = (c: DailyActionsConfig): Hono =>
@@ -24,4 +26,5 @@ export const dailyActions = (c: DailyActionsConfig): Hono =>
     blockhash: rpcBlockhash(c.rpcUrl),
     publicUrl: c.publicUrl,
     appUrl: c.appUrl,
+    ...(c.sponsor ? { sponsor: c.sponsor } : {}),
   });
