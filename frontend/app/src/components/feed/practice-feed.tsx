@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertDialog, AlertWhen } from "@/components/alert-dialog";
+import { Attribution } from "@/components/attribution";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CardFront } from "@/components/card/card-front";
 import { RevealView } from "@/components/reveal/reveal-view";
@@ -289,7 +290,7 @@ function CardSlide({
       data-index={index}
       data-swipe-scope
       aria-label={card.alias}
-      className="relative flex h-full snap-start snap-always flex-col gap-2.5 px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--under-bar,0px))]"
+      className="relative flex h-full snap-start snap-always flex-col gap-2.5 short:gap-2 px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--under-bar,0px))]"
     >
       <div className="relative flex flex-col">
         {phase === "calling" && (
@@ -369,7 +370,7 @@ function CardSlide({
               tone="rug"
               onClick={() => swipeRef.current?.fling("RUG")}
               aria-label="Predict RUG"
-              className="h-11"
+              className="h-11 short:h-10"
             >
               RUG
             </ShimmerButton>
@@ -377,14 +378,18 @@ function CardSlide({
               tone="run"
               onClick={() => swipeRef.current?.fling("RUN")}
               aria-label="Predict RUN"
-              className="h-11"
+              className="h-11 short:h-10"
             >
               RUN
             </ShimmerButton>
           </div>
           {/* On every card in play, not only the first. */}
           {/* Same hint as Daily (red arrow to the RUG side, green to RUN), plus how to skip. */}
-          <p data-tour="hint" className="flex flex-col items-center gap-1 text-xs text-white/50">
+          {/* One line on short screens, so the attribution below still clears the tab bar. */}
+          <p
+            data-tour="hint"
+            className="flex flex-col items-center gap-1 text-xs text-white/50 short:flex-row short:justify-center short:gap-4"
+          >
             <span className="inline-flex items-center gap-2">
               <ArrowLeft size={14} className="text-rug" aria-hidden />
               Swipe the card
@@ -394,6 +399,8 @@ function CardSlide({
           </p>
         </>
       )}
+      {/* The card stays on screen in every phase, so its CoinGecko attribution does too (rule 8). */}
+      <Attribution className="short:gap-y-0 short:leading-tight" />
     </section>
   );
 }
