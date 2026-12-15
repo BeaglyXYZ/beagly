@@ -9,7 +9,9 @@ function subscribe(update: () => void) {
   window.addEventListener("resize", update);
   return () => window.removeEventListener("resize", update);
 }
-const zoom = () => String(Math.min(1, window.innerHeight / PHONE).toFixed(3));
+// Rounded down: rounding up (e.g. 0.9956 → 0.996) made the page half a pixel too tall, so the
+// window showed a scrollbar.
+const zoom = () => String(Math.floor(Math.min(1, window.innerHeight / PHONE) * 1000) / 1000);
 
 /** Sets `--phone-zoom` so the framed phone fits the window height without changing its shape. */
 export function PhoneZoom({ className, children }: { className: string; children: ReactNode }) {
