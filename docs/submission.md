@@ -2,27 +2,27 @@
 
 Text to paste into the Superteam Earn form for
 <https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data>. Deadline
-**15 Dec 2026, 23:59 UTC**. Fill every `TODO` before submitting; every figure below is one the
-README cites, so update both together. Submitting needs Axel's approval.
+**15 Dec 2026, 23:59 UTC**. Every figure below is one the README cites, so update both together.
 
 ## Links
 
 | Field | Value |
 | --- | --- |
-| Live app | TODO (#27; the app is not deployed yet) |
-| API (live) | <https://165-22-252-6.sslip.io/v1/practice/next> |
-| GitHub repo | <https://github.com/BeaglyXYZ/beagly> (**private today: make it public before submitting**, after a last secret check) |
-| Demo video (≤ 3 min) | TODO (#39) |
+| Live app | <https://app.beagly.xyz> (landing <https://beagly.xyz>) |
+| API (live) | <https://api.beagly.xyz/v1/practice/next> |
+| GitHub repo | <https://github.com/BeaglyXYZ/beagly> |
+| Demo video (≤ 3 min) | <https://youtu.be/YMpM9o2yZwU> |
+| X | <https://x.com/beaglyxyz> (launch post: <https://x.com/beaglyxyz/status/2132957872980173226>) |
 | Program on devnet | <https://explorer.solana.com/address/96yLSsnGEEKHzgQs7AqXQDheepvXo6m36ghEWKTSZiDm?cluster=devnet> |
 | Track | Consumer Apps (this project is entered in one track only) |
 
 ## Project name
 
-TODO (product name still open; "Beagly" is the repository name).
+Beagly.
 
 ## One-liner (≤ 140 characters)
 
-> A free swipe game that trains new Solana traders to spot rugs on real tokens, with every answer locked on Solana first.
+> Beagly: learn to spot rugs by swiping on real Solana tokens, with data from the CoinGecko API.
 
 ## Description
 

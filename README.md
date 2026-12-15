@@ -1,7 +1,7 @@
 # Beagly
 
-**A free swipe game that teaches new Solana traders to spot rugs, using real tokens whose story is
-already over.** Each card is a real, disguised Solana token as it looked 24 hours after its pool
+**Learn to spot rugs by swiping on real Solana tokens, with data from the CoinGecko API.** Practice
+is free; Quick and Battle Royale use test USDC on Solana devnet. Each card is a real, disguised Solana token as it looked 24 hours after its pool
 launched. You predict **RUG** or **RUN**, and the reveal shows what actually happened and which clue
 you missed. The answer to every card is committed on Solana before the card is dealt, so anyone can
 check it.
@@ -9,7 +9,7 @@ check it.
 Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).
 **Play:** [app.beagly.xyz](https://app.beagly.xyz) · **Landing:** [beagly.xyz](https://beagly.xyz) ·
 **API:** [api.beagly.xyz](https://api.beagly.xyz/v1/health/coingecko) · **X:**
-[@beaglyxyz](https://x.com/beaglyxyz) · **Demo video:** [youtu.be/YMpM9o2yZwU](https://youtu.be/YMpM9o2yZwU)
+[@beaglyxyz](https://x.com/beaglyxyz) ([launch post](https://x.com/beaglyxyz/status/2132957872980173226)) · **Demo video:** [youtu.be/YMpM9o2yZwU](https://youtu.be/YMpM9o2yZwU)
 
 ## Try it
 
