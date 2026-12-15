@@ -2,7 +2,7 @@
 // deterministic card choice and the card image. Fixtures only: no network, no key, no devnet.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ATTRIBUTION } from "@beagly/shared";
+import { ATTRIBUTION, type DisguisedCard } from "@beagly/shared";
 import {
   getBase64Encoder,
   getCompiledTransactionMessageDecoder,
@@ -19,6 +19,7 @@ import {
   dailyOrder,
   dailyPick,
   dayOf,
+  disguise,
   noDailySource,
   type OnchainReader,
 } from "./source.ts";
@@ -196,6 +197,27 @@ describe("GET /api/actions/daily", () => {
     assert.match(d, /24 hours after its pool opened/);
     assert.match(d, /Volume day 1: \$/);
     assert.doesNotMatch(d, /\b(bet|wager|gamble|gambling|casino|odds|safe)\b/i);
+  });
+
+  test("carries today's card as a DisguisedCard: T0+24h features, public sources, no identity", async () => {
+    const { req, fx } = setup();
+    const a = (await (await req("/api/actions/daily")).json()) as { card: DisguisedCard };
+    const pick = dailyPick(fx.set, TODAY);
+    assert.ok(pick);
+    const c = fx.cards[pick.leafIndex];
+    assert.ok(c);
+    assert.equal(a.card.setId, fx.set.setId);
+    assert.equal(a.card.leafIndex, pick.leafIndex);
+    assert.equal(a.card.alias, `Token #${disguise(fx.set, TODAY)}`);
+    assert.deepEqual(a.card.features, c.safe.features);
+    assert.ok(a.card.sources.length > 0);
+    for (const src of a.card.sources) {
+      assert.equal(src.endpoint, "/onchain/networks/solana/pools/{pool}/ohlcv/hour");
+      assert.equal(src.provider, "GeckoTerminal (CoinGecko API)");
+    }
+    const json = JSON.stringify(a.card);
+    for (const v of [c.secret.pool, c.secret.mint, String(c.secret.launchedAt), c.secret.symbol])
+      assert.ok(!json.includes(v), `card leaks ${v}`);
   });
 
   test("an unknown value reads 'unknown', never 0", async () => {

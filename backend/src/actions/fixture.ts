@@ -1,11 +1,13 @@
 // Test fixture for the Daily Challenge: a synthetic Practice set built with the real pipeline
 // hashing (buildLeaves from src/data/sets.ts, hash scheme v1). Tests only; it is never mounted
 // in the server, because the cards are made up (rule 5). Addresses are sha256-derived, not tokens.
+
 import { createHash } from "node:crypto";
 import { getAddressDecoder } from "@solana/kit";
 import type { CardFeatures, ChartPoint } from "../data/features.ts";
 import { R6_V1 } from "../data/rules.ts";
 import { buildLeaves, type Candidate } from "../data/sets.ts";
+import { publicSources } from "../data/sources.ts";
 import type { DailySource, PracticeSet, RevealedCard, SafeCard } from "./source.ts";
 
 const addr = (seed: string) =>
@@ -122,7 +124,18 @@ export function makeFixture(publishedAt: number, n = 16, setId = 7): Fixture {
     const s = secrets[i] as Secret;
     return {
       secret: s,
-      safe: { leafIndex: i, features: feats[i] as CardFeatures },
+      safe: {
+        leafIndex: i,
+        features: feats[i] as CardFeatures,
+        // As dbDailySource serves them: the stored request paths (pool + window) made public.
+        sources: publicSources([
+          {
+            part: "price,volume,chart",
+            endpoint: `/onchain/networks/solana/pools/${s.pool}/ohlcv/hour?before_timestamp=${s.launchedAt + 86_400}&limit=26`,
+            fetched_at: new Date((s.launchedAt + 90_000) * 1000).toISOString(),
+          },
+        ]),
+      },
       reveal: {
         leafIndex: i,
         outcome: l.outcome,

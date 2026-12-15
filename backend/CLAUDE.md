@@ -504,7 +504,7 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
 | Route | What |
 | --- | --- |
 | `GET /actions.json` | rules: `/daily` → `/api/actions/daily`, and `/api/actions/**` to itself |
-| `GET /api/actions/daily` | `ActionGetResponse`: card image icon, T0+24h facts, buttons RUG / RUN (`transaction`) |
+| `GET /api/actions/daily` | `ActionGetResponse`: card image icon, T0+24h facts, buttons RUG / RUN (`transaction`), plus `card: DisguisedCard` (T0+24h features, `publicSources`, alias `Token #NNNN` from `disguise`; identity-checked with `assertNoIdentity`) for the app's `/daily` page |
 | `POST /api/actions/daily?side=rug\|run&day=` | `{account}` → unsigned legacy tx with one SPL Memo, inline next action "come back after the reveal" + `external-link` to the app |
 | `POST /api/actions/daily/open?day=` | `external-link` → `${FRONTEND_ORIGIN}/daily?day=YYYY-MM-DD` |
 | `GET /api/actions/daily/reveal?day=` | closed days only (default yesterday): answer, name, symbol, CA, pool, launch date, GeckoTerminal links (CoinGecko coin page only with a `coingecko_coin_id`), Merkle proof recomputed to the set root and the devnet `CardSet` root |
