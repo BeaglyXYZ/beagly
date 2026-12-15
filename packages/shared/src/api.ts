@@ -523,6 +523,7 @@ export interface ProgressResponse {
   modes: { quick: ProgressStats; royale: ProgressStats };
   /** Right picks in a row, over Quick and Royale in settle order. */
   streak: { current: number; best: number };
+  /** `won`: rooms that paid out more than the entry; a pot split by every player is a draw, not a win. */
   rooms: { played: number; won: number };
   /** All-time rank on the mode=all leaderboard; null with nothing recorded. */
   rank: number | null;
