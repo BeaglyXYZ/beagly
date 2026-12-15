@@ -154,7 +154,8 @@ describe("sponsored Daily pick (relayer pays the fee)", () => {
 
   test("a wallet gets 3 sponsored builds per UTC day, then pays its own fee; other wallets unaffected", async () => {
     const { pick } = await setup();
-    for (let i = 0; i < 3; i++) await assertSponsored(await pick(PLAYER, `198.51.100.${i}`), PLAYER);
+    for (let i = 0; i < 3; i++)
+      await assertSponsored(await pick(PLAYER, `198.51.100.${i}`), PLAYER);
     await assertSelfPay(await pick(PLAYER, "198.51.100.9", "run"), PLAYER);
     await assertSponsored(await pick(wallet(1), "198.51.100.10"), wallet(1));
   });
