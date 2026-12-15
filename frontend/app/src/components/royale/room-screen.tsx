@@ -2,7 +2,7 @@
 
 import { randomSalt } from "@beagly/client";
 import type { DisguisedCard, Reveal, RoomPlayer, RoomState, Side } from "@beagly/shared";
-import { Check, ChevronDown, ChevronLeft, Copy, Lock, Swords, Trophy } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, Copy, Lock, Swords } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -39,6 +39,7 @@ import {
   toHex,
 } from "@/lib/royale";
 import { errorText, revealWhenSettled } from "@/lib/solana/relay";
+import { RoomEnd } from "./end-panel";
 import { clock, useNow } from "./shared";
 
 /** The card of the round in play, and whether this player was still in when it was dealt. */
@@ -288,7 +289,7 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
           {transport === "live" ? "Live" : transport === "polling" ? "Updating" : "Connecting…"}
         </span>
       </div>
-      {room.phase !== "lobby" && (
+      {room.phase !== "lobby" && room.phase !== "finished" && (
         <div className="flex flex-wrap items-center gap-2">
           <Chip label="Round">
             {room.status === "open"
@@ -363,11 +364,12 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
         <div aria-hidden className={`h-[344px] motion-safe:animate-pulse ${CARD_SURFACE}`} />
       )}
 
-      {(room.phase === "finished" || room.phase === "cancelled") && (
-        <EndPanel room={room} me={me} feeBps={feeBps} />
+      {room.phase === "finished" && room.status === "finished" && (
+        <RoomEnd room={room} me={me} feeBps={feeBps} />
       )}
+      {room.phase === "cancelled" && <EndPanel room={room} me={me} />}
 
-      {room.phase !== "lobby" && (
+      {room.phase !== "lobby" && room.status !== "finished" && (
         <>
           <PlayersList room={room} me={me} />
           <div className="min-h-0 flex-1" aria-hidden />
@@ -719,72 +721,20 @@ function ResultView({ result, onNext }: { result: Result; onNext: () => void }) 
   );
 }
 
-function EndPanel({
-  room,
-  me,
-  feeBps,
-}: {
-  room: RoomState;
-  me: RoomPlayer | null;
-  feeBps: number | null;
-}) {
-  if (room.status === "cancelled")
-    return (
-      <Panel>
-        <p className="text-xl font-bold">Room cancelled</p>
-        <p className="text-sm text-white/60">
-          {me
-            ? "Your entry goes back to your Beagly balance."
-            : "Every entry goes back to its player."}
-        </p>
-        <Link
-          href="/royale"
-          className="grid h-12 place-items-center rounded-full bg-accent text-sm font-semibold text-ink"
-        >
-          Find another room
-        </Link>
-      </Panel>
-    );
-  const winners = room.players.filter((pl) => pl.alive);
-  const won = !!me?.alive;
+function EndPanel({ me }: { room: RoomState; me: RoomPlayer | null }) {
   return (
     <Panel>
-      <div className="flex items-center gap-3">
-        <span
-          className={`grid size-11 shrink-0 place-items-center rounded-2xl ${won ? "bg-run/15 text-run" : "bg-white/8 text-white/60"}`}
-        >
-          <Trophy size={20} aria-hidden />
-        </span>
-        <div>
-          <p className={`text-xl leading-tight font-bold ${won ? "text-run" : ""}`}>
-            {won ? `You won ${tusdc(room.share)}` : "Room finished"}
-          </p>
-          {won && <p className="text-xs text-white/55">Paid into your Beagly balance.</p>}
-        </div>
-      </div>
+      <p className="text-xl font-bold">Room cancelled</p>
       <p className="text-sm text-white/60">
-        {winners.length === 1
-          ? `1 player was left standing and takes ${tusdc(room.share)}`
-          : `${winners.length} players were left standing after ${room.round} rounds and get ${tusdc(room.share)} each`}{" "}
-        from a pot of {tusdc(room.pot)}
-        {feeBps !== null ? `, after a ${(feeBps / 100).toLocaleString("en-US")}% fee` : ""}.
+        {me
+          ? "Your entry goes back to your Beagly balance."
+          : "Every entry goes back to its player."}
       </p>
-      <ul className="flex flex-wrap gap-1.5 text-xs">
-        {winners.map((pl) => (
-          <li
-            key={pl.playerAccount}
-            className="rounded-full bg-white/[0.05] px-2.5 py-1 font-mono ring-1 ring-white/10"
-          >
-            {shortAddr(pl.wallet ?? pl.playerAccount)}
-            {me?.playerAccount === pl.playerAccount ? " (you)" : ""}
-          </li>
-        ))}
-      </ul>
       <Link
         href="/royale"
         className="grid h-12 place-items-center rounded-full bg-accent text-sm font-semibold text-ink"
       >
-        Play another room
+        Find another room
       </Link>
     </Panel>
   );
