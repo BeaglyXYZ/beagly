@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+/* motion-reduce / motion-safe follow the device setting or the player's Reduce motion switch on
+   Profile (<html data-motion="reduce">, lib/prefs.ts). */
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where([data-motion="reduce"], [data-motion="reduce"] *) {
+    @slot;
+  }
+}
+@custom-variant motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(:not([data-motion="reduce"], [data-motion="reduce"] *)) {
+      @slot;
+    }
+  }
+}
+
 /* Same palette as the landing (frontend/landing/src/app/globals.css): always dark. */
 :root {
   /* Height of the app screen: the viewport on a phone, the phone frame on a wide screen. */

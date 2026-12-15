@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CARD_SURFACE } from "@/components/card/card-front";
 import { SolanaLoader } from "@/components/loader/solana-loader";
+import { About, Preferences } from "./profile-extras";
 import { BankCard, SettingsPanel } from "./settings-panel";
 import { WalletList } from "./wallet-gate";
 import { useBeaglyWallet } from "./wallet-provider";
@@ -72,6 +73,9 @@ export function ProfileScreen() {
           text="100 free tUSDC, once a day."
         />
       </ul>
+
+      <Preferences />
+      <About />
 
       {sheet && (
         <BottomSheet

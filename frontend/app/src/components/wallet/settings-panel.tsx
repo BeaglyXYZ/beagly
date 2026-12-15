@@ -23,6 +23,7 @@ import { nowSecs } from "@/lib/solana/chain";
 import { errorText, relayDeposit } from "@/lib/solana/relay";
 import { newSession } from "@/lib/solana/session";
 import { buildDepositTx, setSessionWithWallet, withdraw } from "@/lib/solana/tx";
+import { About, Preferences } from "./profile-extras";
 import { usePlayer } from "./use-player";
 import { useBeaglyWallet } from "./wallet-provider";
 
@@ -312,6 +313,9 @@ export function SettingsPanel() {
           bought or sold.
         </span>
       </p>
+
+      <Preferences />
+      <About />
 
       {/* Every failed action, and a failed devnet read, as one dialog in the middle. */}
       {failed ? (

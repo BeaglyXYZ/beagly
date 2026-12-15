@@ -4,6 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { reducedMotion } from "@/lib/prefs";
 
 /** Width of the peeking Beagly, px. The art is 4:3. */
 const PEEK_W = 200;
@@ -61,7 +62,7 @@ export function BottomSheet({
   const hiddenY = () =>
     (sheet.current?.offsetHeight ?? 0) + (peek ? peekWidth * peekRatio * peekCut : 0) + 8;
 
-  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = () => reducedMotion();
 
   useGSAP(
     () => {

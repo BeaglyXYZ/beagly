@@ -152,3 +152,9 @@
     animation-duration: 2.4s;
   }
 }
+
+/* The player's Reduce motion switch (lib/prefs.ts), same as the media query above. */
+:global([data-motion="reduce"]) .logo,
+:global([data-motion="reduce"]) .part {
+  animation: none;
+}

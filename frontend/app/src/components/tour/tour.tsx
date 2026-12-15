@@ -4,6 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { reducedMotion } from "@/lib/prefs";
 
 /** Remembered after the tour ends (finished or skipped), so it shows once per browser. */
 const KEY = "beagly:tour:practice:v1";
@@ -145,7 +146,7 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
     return () => window.removeEventListener("resize", measure);
   }, [measure]);
 
-  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = () => reducedMotion();
 
   // Move the light to the step's element; the note fades in beside it.
   useGSAP(

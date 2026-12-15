@@ -17,6 +17,7 @@ import { CARD_SURFACE } from "@/components/card/card-front";
 import { useBeaglyWallet } from "@/components/wallet/wallet-provider";
 import { leaderboard, progress } from "@/lib/api";
 import { shortAddr, tusdc } from "@/lib/format";
+import { reducedMotion } from "@/lib/prefs";
 import { errorText } from "@/lib/solana/relay";
 import { useLive } from "@/lib/use-live";
 
@@ -597,7 +598,7 @@ function Avatar({ wallet }: { wallet: string }) {
   );
 }
 
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const still = () => reducedMotion();
 
 /**
  * Tabs with one pill behind them that slides (and settles) to the chosen tab with GSAP. The pill

@@ -8,6 +8,7 @@ import { CARD_SURFACE } from "@/components/card/card-front";
 import { ShimmerButton } from "@/components/shimmer-button";
 import { VerifiedPanel } from "@/components/verify/verified-panel";
 import { share, shortAddr, tusdc, usd } from "@/lib/format";
+import { haptic } from "@/lib/prefs";
 import { RevealChart } from "./reveal-chart";
 
 export interface RevealViewProps {
@@ -78,7 +79,7 @@ function Sources({ sources }: { sources: Source[] }) {
 
 /** R6v1 (backend/src/data/rules.ts): RUG if day-7 price < 10% of the card's, or volume under
  * $100 on each of the last 3 days before day 7. Shown only for this rule version. */
-const R6V1 = { version: "R6v1", priceFloor: 0.1, deadDays: 3, minDailyVolumeUsd: 100 };
+export const R6V1 = { version: "R6v1", priceFloor: 0.1, deadDays: 3, minDailyVolumeUsd: 100 };
 
 /**
  * The reveal (issue #32), shown in the answer sheet: the result big (right/wrong, RUG or RUN by
@@ -98,6 +99,11 @@ export function RevealView({
   attribution = true,
 }: RevealViewProps) {
   const rug = reveal.outcome === "RUG";
+  // A buzz for the answer (right or wrong), once per card, when haptics are on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `card.alias` buzzes again for the next card
+  useEffect(() => {
+    if (correct !== null) haptic(correct ? "right" : "wrong");
+  }, [correct, card.alias]);
   return (
     <section aria-label={`Reveal of ${card.alias}`} className="flex flex-col gap-5">
       <Hero card={card} reveal={reveal} correct={correct} pnl={pnl} />
