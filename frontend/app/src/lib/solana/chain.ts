@@ -21,6 +21,8 @@ import {
   createSolanaRpc,
   getAddressEncoder,
   getProgramDerivedAddress,
+  isSolanaError,
+  SOLANA_ERROR__JSON_RPC__INVALID_PARAMS,
 } from "@solana/kit";
 import { api } from "@/lib/api";
 import { RPC_URL } from "@/lib/env";
@@ -90,8 +92,13 @@ export async function walletBalances(owner: Address): Promise<WalletBalances> {
       .send()
       .then((r) => ({ amount: BigInt(r.value.amount), exists: true }))
       .catch((e: unknown) => {
-        // A missing account is "could not find account"; anything else is a real failure.
-        if (/could not find account|Invalid param/i.test(String((e as Error)?.message)))
+        // A missing account comes back as JSON-RPC "invalid params" (-32602, "could not find
+        // account"). Matched by code: production builds of Kit drop the message text, so a new
+        // wallet would read as an error ("Solana error #-32602"). Anything else is a real failure.
+        if (
+          isSolanaError(e, SOLANA_ERROR__JSON_RPC__INVALID_PARAMS) ||
+          /could not find account|Invalid param/i.test(String((e as Error)?.message))
+        )
           return { amount: 0n, exists: false };
         throw e;
       }),
