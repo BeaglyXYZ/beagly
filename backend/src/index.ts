@@ -107,6 +107,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
       depositWalletMaxPerDay: env.RELAY_DEPOSIT_WALLET_MAX_PER_DAY,
       depositMaxCreationsPerDay: env.RELAY_DEPOSIT_MAX_PER_DAY,
       depositMaxTopUpsPerDay: env.RELAY_DEPOSIT_MAX_TOPUPS_PER_DAY,
+      depositMaxPriorityLamports: BigInt(env.RELAY_DEPOSIT_MAX_PRIORITY_LAMPORTS),
     },
   });
   app.route("/", relayApi(relayer, { proxyHops: env.TRUSTED_PROXY_HOPS }));

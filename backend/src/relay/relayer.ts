@@ -44,6 +44,8 @@ export interface RelayLimitsConfig extends DepositLimits {
   maxSkippedPerHour: number;
   minRelayerLamports: bigint;
   maxPriorityLamports: bigint;
+  /** Sponsored deposits only: Solflare raises the priority fee before signing. */
+  depositMaxPriorityLamports: bigint;
   maxComputeUnits: number;
   confirmTimeoutMs: number;
 }
@@ -56,6 +58,7 @@ export const DEFAULT_RELAY_LIMITS: RelayLimitsConfig = {
   maxSkippedPerHour: 10,
   minRelayerLamports: 50_000_000n,
   maxPriorityLamports: 10_000n,
+  depositMaxPriorityLamports: 200_000n,
   maxComputeUnits: 400_000,
   confirmTimeoutMs: 45_000,
 };
@@ -564,7 +567,12 @@ export function createRelayer(deps: RelayerDeps) {
     limits,
     now,
     log,
-    decode: (wire) => decodeRelayTx(wire, relayer, { programId, ...limits }),
+    decode: (wire) =>
+      decodeRelayTx(wire, relayer, {
+        programId,
+        ...limits,
+        maxPriorityLamports: limits.depositMaxPriorityLamports,
+      }),
     config,
     cosign,
   });
