@@ -18,6 +18,10 @@
   }
 }
 
+/* Short screens (360x600 and the like): the Practice slide tightens its hint and attribution so
+   both stay above the tab bar. */
+@custom-variant short (@media (max-height: 640px));
+
 /* Same palette as the landing (frontend/landing/src/app/globals.css): always dark. */
 :root {
   /* Height of the app screen: the viewport on a phone (less the status bar when installed as an
