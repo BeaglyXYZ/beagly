@@ -8,8 +8,8 @@ import styles from "./demo.module.css";
 // frame of "Why it's fair", and as they clear a cork board comes up with the demo video pinned in
 // the middle.
 
-/** YouTube id of the demo video (a stand-in until our own demo is recorded). Empty: the frame says it is coming. */
-const VIDEO_ID = "QzPnnn7laRY";
+/** YouTube id of the Beagly demo video (https://youtu.be/YMpM9o2yZwU). Empty: the frame says it is coming. */
+const VIDEO_ID = "YMpM9o2yZwU";
 
 /** The papers that rise past the screen, like hellonear's clouds: left-right offset (vw), width
  * (vw), when each one crosses (--a to --b, of --t) and a tilt. The front ones are the widest and
