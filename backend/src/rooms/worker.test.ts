@@ -179,3 +179,36 @@ test("near a room's start the worker ticks fast, whatever ROOMS_TICK_MS, and cap
   await w.runOnce();
   assert.equal(w.nextDelayMs(), 20_000);
 });
+
+test("a room row whose account is not on chain yet is kept while its create may still land", async () => {
+  const ROOM = address("ErfKDmaxbSCZZ6RxHLo9uxZMDhGGeP3RVgg8K1SfPpZk");
+  const rpc = {
+    getAccountInfo: () => ({
+      send: async () => ({ value: { data: [clockData(1_000), "base64"] } }),
+    }),
+    getMultipleAccounts: () => ({ send: async () => ({ value: [null] }) }),
+  } as unknown as Rpc<SolanaRpcApi>;
+  const run = async (ageSecs: number) => {
+    const updates: string[] = [];
+    const sql = (async (strings: TemplateStringsArray) => {
+      const q = strings.join("?");
+      if (/FROM rooms WHERE closed_at IS NULL/.test(q))
+        return [{ room_address: ROOM, set_id: 3, age: ageSecs }];
+      if (/UPDATE rooms SET closed_at/.test(q)) updates.push(q);
+      return [];
+    }) as unknown as Sql;
+    const w = createRoomWorker({
+      rpc,
+      relayer: await generateKeyPairSigner(),
+      dataset: sql,
+      game: sql,
+      tickMs: 10_000,
+      log: () => {},
+    });
+    await w.tick();
+    return updates.length;
+  };
+  assert.equal(await run(2), 0, "a row inserted 2 s ago is not closed");
+  assert.equal(await run(119), 0, "still within the grace");
+  assert.equal(await run(121), 1, "an old row with no account is closed");
+});

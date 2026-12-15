@@ -348,6 +348,9 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   block the others); settle with the proof from
   `card_set_leaves`; cancel when stuck; claim for every player; `close_room` (rent to its payer).
   Rooms not in `game.rooms` (e.g. `devnet:smoke`) are left alone.
+  A row whose `Room` account is missing is marked closed only after `GONE_GRACE_SECS` (120 s):
+  `POST /v1/rooms/private` inserts the row before the create tx confirms, and closing it earlier
+  left a real room unmanaged (join 404, entry held until a manual fix, 16 Dec).
 - **Review pause** (`ROOM_REVIEW_SECS`, 0..30, default 10): after a settled round (`Room.round` >= 1,
   rounds settled so far) the worker draws only once `now >= queuedAt + ROOM_REVIEW_SECS` (and the
   slot is past `seed_slot`), so players can read the result before the next 15 s pick window.
