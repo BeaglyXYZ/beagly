@@ -94,6 +94,9 @@ const schema = z.object({
   // Idle tick; ROOMS_URGENT_TICK_MS applies while a room is live or within 15 s of its start.
   ROOMS_TICK_MS: z.coerce.number().int().min(200).default(5000),
   ROOMS_URGENT_TICK_MS: z.coerce.number().int().min(200).max(3000).default(1000),
+  // Pause after a settled round before the next draw, so players can read the result. Max 30: the
+  // draw reads seed_slot from SlotHashes (512 slots, ~3 min), and stuck_timeout_secs >= round + 60.
+  ROOM_REVIEW_SECS: z.coerce.number().int().min(0).max(30).default(10),
   ROOMS_SCHEDULE_MINUTES: z.coerce.number().int().positive().default(10),
   ROOMS_SCHEDULE_ENTRIES: z
     .string()

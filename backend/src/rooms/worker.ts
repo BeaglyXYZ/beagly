@@ -45,6 +45,8 @@ export interface RoomWorkerDeps {
   urgentTickMs?: number;
   /** Longest pause after rate-limited (429) ticks. */
   maxBackoffMs?: number;
+  /** Pause after a settled round before the next draw (ROOM_REVIEW_SECS). */
+  reviewSecs?: number;
   confirmTimeoutMs?: number;
   pendingRetrySecs?: number;
   log?: (line: string) => void;
@@ -293,9 +295,12 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
         seedSlot: r.seedSlot,
         pickDeadline: Number(r.pickDeadline),
         revealDeadline: Number(r.revealDeadline),
+        round: r.round,
+        stuckTimeoutSecs: Number(r.stuckTimeoutSecs),
       },
       clock,
       [...heldBy.keys()],
+      deps.reviewSecs ?? 0,
     );
     const send = async (ixs: Instruction[], label: string) => {
       const sig = await sender.sendOwn(ixs, label);

@@ -136,6 +136,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
         dataset,
         game: roomsGame,
         codeSecret: env.ROOM_CODE_SECRET,
+        reviewSecs: env.ROOM_REVIEW_SECS,
         limits: {
           perMinute: env.RELAY_PER_MINUTE,
           perIpPerMinute: env.RELAY_PER_IP_PER_MINUTE,
@@ -162,6 +163,7 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
       },
       tickMs: env.ROOMS_TICK_MS,
       urgentTickMs: env.ROOMS_URGENT_TICK_MS,
+      reviewSecs: env.ROOM_REVIEW_SECS,
     }).start();
 }
 

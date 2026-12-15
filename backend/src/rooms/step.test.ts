@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextStep, type RoomFacts, urgent } from "./step.ts";
+import { nextDrawAt, nextStep, type RoomFacts, urgent } from "./step.ts";
 
 const base: RoomFacts = {
   status: "Open",
@@ -14,6 +14,8 @@ const base: RoomFacts = {
   seedSlot: 0n,
   pickDeadline: 0,
   revealDeadline: 0,
+  round: 0,
+  stuckTimeoutSecs: 300,
 };
 const picking: RoomFacts = {
   ...base,
@@ -36,6 +38,48 @@ test("a draw waits for a slot past the seed slot", () => {
   const r: RoomFacts = { ...base, status: "AwaitingDraw", seedSlot: 10n };
   assert.deepEqual(nextStep(r, at(1001, 10n), []), { kind: "wait" });
   assert.deepEqual(nextStep(r, at(1001, 11n), []), { kind: "draw" });
+});
+
+const nextRound: RoomFacts = {
+  ...base,
+  status: "AwaitingDraw",
+  round: 1,
+  seedSlot: 10n,
+  deadline: 1500 + 300,
+};
+
+test("after a settled round the draw waits ROOM_REVIEW_SECS from the queue time, then fires", () => {
+  assert.deepEqual(nextStep(nextRound, at(1501, 11n), [], 10), { kind: "wait" });
+  assert.deepEqual(nextStep(nextRound, at(1509, 11n), [], 10), { kind: "wait" });
+  assert.deepEqual(nextStep(nextRound, at(1510, 11n), [], 10), { kind: "draw" });
+  assert.deepEqual(nextStep(nextRound, at(1510, 10n), [], 10), { kind: "wait" });
+});
+
+test("the first round's draw is not delayed by the review pause", () => {
+  const first: RoomFacts = { ...nextRound, round: 0 };
+  assert.deepEqual(nextStep(first, at(1501, 11n), [], 10), { kind: "draw" });
+});
+
+test("ROOM_REVIEW_SECS=0 draws as soon as the seed slot has passed", () => {
+  assert.deepEqual(nextStep(nextRound, at(1500, 11n), [], 0), { kind: "draw" });
+  assert.deepEqual(nextStep(nextRound, at(1500, 11n), []), { kind: "draw" });
+});
+
+test("a 30 s review pause never reaches the stuck deadline (stuck_timeout_secs >= round + 60)", () => {
+  const tight: RoomFacts = { ...nextRound, stuckTimeoutSecs: 90, deadline: 1500 + 90 };
+  assert.deepEqual(nextStep(tight, at(1530, 11n), [], 30), { kind: "draw" });
+  assert.deepEqual(nextStep(tight, at(1590, 11n), [], 30), { kind: "cancel" });
+});
+
+test("nextDrawAt: queue time plus the review pause, only while awaiting a draw after round 1", () => {
+  assert.equal(nextDrawAt(nextRound, 10), 1510);
+  assert.equal(nextDrawAt(nextRound, 0), 1500);
+  assert.equal(nextDrawAt({ ...nextRound, round: 0 }, 10), null);
+  assert.equal(nextDrawAt({ ...nextRound, status: "Picking" }, 10), null);
+});
+
+test("urgent: the review pause keeps the fast tick", () => {
+  assert.equal(urgent({ status: "AwaitingDraw", startTs: 1000 }, 1505), true);
 });
 
 test("held picks are revealed only once the pick window closed or every alive player committed", () => {
