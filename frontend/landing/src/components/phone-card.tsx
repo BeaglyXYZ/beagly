@@ -1,5 +1,6 @@
 import type { ChartPoint, DisguisedCard, Reveal } from "@beagly/shared";
 import { type ReactNode, useId } from "react";
+import { showSymbol } from "@/lib/format";
 import styles from "./phone-card.module.css";
 
 /** Which step of a round the screen shows: the card, the swipe, or the reveal. */
@@ -370,8 +371,10 @@ function AnswerSheet({
             </p>
             <p className={styles.byDay}>by day 7</p>
             <p className={styles.identity}>
-              {card.alias} was <strong>{reveal.identity.name}</strong>{" "}
-              <span>${reveal.identity.symbol}</span>
+              {card.alias} was <strong>{reveal.identity.name}</strong>
+              {showSymbol(reveal.identity.name, reveal.identity.symbol) && (
+                <span> ${reveal.identity.symbol}</span>
+              )}
             </p>
           </div>
           <div className={styles.answerChart}>

@@ -44,7 +44,7 @@ import {
   utcDay,
 } from "@/lib/daily";
 import { EXPLORER_CLUSTER, explorer } from "@/lib/env";
-import { shortAddr } from "@/lib/format";
+import { shortAddr, showSymbol } from "@/lib/format";
 import { useLive } from "@/lib/use-live";
 
 /**
@@ -512,8 +512,10 @@ function PastPanel({ day }: { day: string }) {
             Daily {data.number}, {weekday(day)}
           </p>
           <p className="truncate text-base font-bold">
-            {data.token.name}{" "}
-            <span className="font-medium text-white/55">${data.token.symbol}</span>
+            {data.token.name}
+            {showSymbol(data.token.name, data.token.symbol) && (
+              <span className="font-medium text-white/55"> ${data.token.symbol}</span>
+            )}
           </p>
         </div>
       </div>
