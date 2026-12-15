@@ -18,13 +18,17 @@ import {
   type Address,
   address,
   appendTransactionMessageInstructions,
+  type CompiledTransactionMessage,
+  type CompiledTransactionMessageWithLifetime,
+  compileTransaction,
   createNoopSigner,
   createTransactionMessage,
   getBase58Decoder,
   getBase64EncodedWireTransaction,
+  getCompiledTransactionMessageDecoder,
   getSignatureFromTransaction,
+  getSignersFromTransactionMessage,
   type Instruction,
-  partiallySignTransactionMessageWithSigners,
   pipe,
   type Signature,
   setTransactionMessageFeePayer,
@@ -32,6 +36,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   signAndSendTransactionMessageWithSigners,
   signTransactionMessageWithSigners,
+  type Transaction,
   type TransactionSigner,
 } from "@solana/kit";
 import { findAta, gameConfig, rpc } from "./chain";
@@ -61,7 +66,8 @@ const RELAY_CU_PRICE = 1_000n;
 /**
  * SetComputeUnitLimit and SetComputeUnitPrice, set by Beagly itself. Without them a wallet that
  * modifies before signing (Phantom) adds its own priority fee, often above what the relayer
- * accepts ("The priority fee is too high"); with them set, it leaves them alone.
+ * accepts ("The priority fee is too high"). Most wallets then leave them alone; one that still
+ * changes them is caught in `relayTx`.
  */
 function computeBudget(): Instruction[] {
   const limit = new Uint8Array(5);
@@ -88,8 +94,74 @@ export async function relayTx(relayer: Address, ixs: Instruction[]): Promise<str
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
     (m) => appendTransactionMessageInstructions([...computeBudget(), ...ixs], m),
   );
-  const signed = await partiallySignTransactionMessageWithSigners(message);
-  return getBase64EncodedWireTransaction(signed);
+  const tx = compileTransaction(message);
+  let signed: Transaction = tx;
+  // Wallets first (they may only offer modify-and-sign), then the session key and the no-op
+  // relayer, which only add signatures.
+  const signers = [...getSignersFromTransactionMessage(message)].sort(
+    (a: TransactionSigner, b: TransactionSigner) =>
+      Number("signTransactions" in a) - Number("signTransactions" in b),
+  );
+  for (const s of signers) {
+    if ("signTransactions" in s) {
+      const [sigs] = await s.signTransactions([signed as never]);
+      signed = { ...signed, signatures: { ...signed.signatures, ...sigs } };
+    } else if ("modifyAndSignTransactions" in s) {
+      // A Wallet Standard wallet only offers this: it may change the tx before signing. The
+      // relayer pays the fee and checks every byte, so any change is refused here, before it is
+      // sent, with a message that says what happened.
+      const [out] = (await s.modifyAndSignTransactions([
+        signed as never,
+      ])) as readonly Transaction[];
+      if (!out || !sameBytes(out.messageBytes, signed.messageBytes)) {
+        console.warn("[beagly] the wallet changed a relayed transaction", {
+          before: feeOf(signed),
+          after: out ? feeOf(out) : null,
+        });
+        throw new WalletChangedTx(out ? feeOf(out).price !== feeOf(signed).price : false);
+      }
+      const sig = out.signatures[s.address];
+      if (!sig) throw new Error("Your wallet did not sign. Try again.");
+      signed = { ...signed, signatures: { ...signed.signatures, [s.address]: sig } };
+    } else {
+      throw new Error(
+        "This wallet can only sign and send at once. Use Phantom, Solflare or Backpack.",
+      );
+    }
+  }
+  return getBase64EncodedWireTransaction(signed as never);
+}
+
+/** The wallet changed a tx the relayer pays for, so the relayer would refuse it. */
+export class WalletChangedTx extends Error {
+  constructor(fee: boolean) {
+    super(
+      fee
+        ? "Your wallet changed the network fee, which Beagly pays for you. Try another wallet, like Phantom or Solflare."
+        : "Your wallet changed the transaction before signing. Try another wallet, like Phantom or Solflare.",
+    );
+    this.name = "WalletChangedTx";
+  }
+}
+
+const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>) =>
+  a.length === b.length && Array.from(a).every((v, i) => v === b[i]);
+
+/** Compute unit limit and price (micro-lamports) in a signed tx, null when it sets none. */
+function feeOf(tx: Transaction): { limit: number | null; price: bigint | null } {
+  const m = getCompiledTransactionMessageDecoder().decode(
+    tx.messageBytes,
+  ) as CompiledTransactionMessage & CompiledTransactionMessageWithLifetime;
+  let limit: number | null = null;
+  let price: bigint | null = null;
+  if (!("instructions" in m)) return { limit, price };
+  for (const ix of m.instructions) {
+    if (m.staticAccounts[ix.programAddressIndex] !== COMPUTE_BUDGET || !ix.data) continue;
+    const d = new DataView(ix.data.buffer, ix.data.byteOffset, ix.data.byteLength);
+    if (ix.data[0] === 2 && ix.data.length >= 5) limit = d.getUint32(1, true);
+    if (ix.data[0] === 3 && ix.data.length >= 9) price = d.getBigUint64(1, true);
+  }
+  return { limit, price };
 }
 
 /** True when the wallet can sign without sending (needed for any relayed tx). */
