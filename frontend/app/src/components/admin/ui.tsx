@@ -5,6 +5,7 @@ import { adminErrorText } from "@/lib/admin/client";
 import { ApiFailure } from "@/lib/api";
 import { explorer } from "@/lib/env";
 import { shortAddr, UNKNOWN } from "@/lib/format";
+import { useLive } from "@/lib/use-live";
 
 // ---- Admin look: square corners, no gutters, dense. ----
 /** A section box: square, a 1px line, no shadow. Put cards in a `GRID`. */
@@ -45,6 +46,22 @@ export function useLoad<T>(fn: () => Promise<T>, onExpired: () => void, key: unk
       live = false;
     };
   }, [key, tick]);
+  // Live: re-read quietly every 10 s while the page is in view (no loading state; a failed
+  // background read keeps what is on screen).
+  const live = useLive(10_000);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-reads on the live tick only
+  useEffect(() => {
+    if (live === 0) return;
+    let on = true;
+    fn()
+      .then((d) => on && setData(d))
+      .catch((e) => {
+        if (on && e instanceof ApiFailure && e.status === 401) onExpired();
+      });
+    return () => {
+      on = false;
+    };
+  }, [live]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { data, error, loading, reload };
 }
