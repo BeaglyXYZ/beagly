@@ -161,7 +161,8 @@ signs it with the session key and leaves the relayer signature empty.
   lands, `quick_claim_timeout` pays the player (game-modes §4).
 - **Before signing** (`validate.ts`, `quick.ts`): base64 wire tx ≤ 1232 bytes, no lookup tables,
   blockhash lifetime, fee payer = relayer with an empty slot, every other signature verified,
-  compute budget only (limit ≤ 400k, priority fee ≤ 10,000 lamports), every other instruction in the
+  compute budget only (limit ≤ 400k, priority fee ≤ 10,000 lamports; sponsored deposit
+  `RELAY_DEPOSIT_MAX_PRIORITY_LAMPORTS`, default 200,000), every other instruction in the
   Beagly program and byte-equal (accounts, roles, data) to the one we rebuild with Codama from
   on-chain state: `Config.houseToken`, `PlayerAccount` (signer = owner or session key, PDA of owner),
   the next `QuickDeal` PDA, a published Quick set from `card_sets`. Then a `sigVerify` simulation;
@@ -195,7 +196,10 @@ signs it with the session key and leaves the relayer signature empty.
   owner's ATA and byte-matched; the relayer is never the owner or the session key; the session
   must expire between now + 60 s and now + 7 days (403 `bad_session`, so it cannot expire between
   the simulation and the landing, which would cost a fee for nothing); a compute unit
-  price needs a compute unit limit (all relay routes). Sponsored only when the ATA already holds
+  price needs a compute unit limit (all relay routes). Solflare raises the priority fee before
+  signing, so this route alone allows up to `RELAY_DEPOSIT_MAX_PRIORITY_LAMPORTS` (200,000; worst
+  case per day = cap × (`RELAY_DEPOSIT_MAX_PER_DAY` + `RELAY_DEPOSIT_MAX_TOPUPS_PER_DAY`), 0.26 SOL
+  at the defaults). Sponsored only when the ATA already holds
   tUSDC (403 `no_tusdc`). Under one advisory lock (`beagly:relay-deposit`), like the faucet, the
   limits are recounted from `game.sponsored_deposits` before the `pending` row and the send: one
   account creation per wallet ever (409 `already_sponsored`, also after a close), at most
@@ -234,7 +238,8 @@ signs it with the session key and leaves the relayer signature empty.
   program: ProgramData bytes after offset 45); `pnpm --filter @beagly/backend load:relayer`
   (`RELAY_LOAD_PLAYERS`, default 32): N players request deals and swipe in parallel.
   Sponsored deposit: `src/relay/deposit.test.ts` (shape, relayer as owner/session, foreign mint /
-  token / payer), `test/integration/relay-deposit.test.ts` (Surfpool: 0-SOL wallet, smuggled
+  token / payer), `src/relay/priority.test.ts` (deposit vs other routes' priority cap),
+  `test/integration/relay-deposit.test.ts` (Surfpool: 0-SOL wallet, smuggled
   instructions, foreign token account, empty ATA, parallel creations from one IP, double submit,
   second sponsorship after close, wallet limit), `pnpm --filter @beagly/backend load:deposit`.
 

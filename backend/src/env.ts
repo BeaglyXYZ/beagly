@@ -68,6 +68,7 @@ const schema = z.object({
   RELAY_DEPOSIT_WALLET_MAX_PER_DAY: z.coerce.number().int().positive().default(3),
   RELAY_DEPOSIT_MAX_PER_DAY: z.coerce.number().int().positive().default(300),
   RELAY_DEPOSIT_MAX_TOPUPS_PER_DAY: z.coerce.number().int().positive().default(1000),
+  RELAY_DEPOSIT_MAX_PRIORITY_LAMPORTS: z.coerce.number().int().positive().default(200_000),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
   // Daily Challenge picks paid by the relayer, all wallets, per UTC day.
   DAILY_SPONSORED_MAX_PER_DAY: z.coerce.number().int().positive().default(1000),
