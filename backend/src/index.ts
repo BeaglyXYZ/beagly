@@ -60,6 +60,16 @@ app.route(
     appUrl: env.FRONTEND_ORIGIN,
     // The published Practice set DAILY_SET_ID, read-only. Without DATABASE_URL: "no challenge today".
     ...(dataset ? { source: dbDailySource(dataset, env.DAILY_SET_ID as number) } : {}),
+    // The relayer pays the pick fee, so players with 0 SOL can pick.
+    ...(env.RELAYER_SECRET_KEY
+      ? {
+          sponsor: {
+            signer: await createKeyPairSignerFromBytes(env.RELAYER_SECRET_KEY),
+            maxPerDay: env.DAILY_SPONSORED_MAX_PER_DAY,
+            proxyHops: env.TRUSTED_PROXY_HOPS,
+          },
+        }
+      : {}),
   }),
 );
 
