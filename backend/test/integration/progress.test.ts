@@ -184,6 +184,8 @@ describe("progress and leaderboard from recorded results", () => {
     const [x, y] = await Promise.all(
       [1, 2].map(async () => (await generateKeyPairSigner()).address as string),
     );
+    for (const w of [x, y])
+      await gs`INSERT INTO players (wallet, player_account) VALUES (${w}, ${`pa-${w}`})`;
     const split = (STAKE * 2n * 98n) / 100n / 2n;
     await room("room-draw", TODAY + 3_700, [
       { wallet: x as string, picks: [], payout: split },
