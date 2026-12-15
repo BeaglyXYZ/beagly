@@ -35,16 +35,17 @@ import {
   matchInstructions,
 } from "./quick.ts";
 import { createSender } from "./send.ts";
+import { createSessionRelay, DEFAULT_SESSION_LIMITS, type SessionLimits } from "./session.ts";
 import { decodeRelayTx, RelayError } from "./validate.ts";
 
-export interface RelayLimitsConfig extends DepositLimits {
+export interface RelayLimitsConfig extends DepositLimits, SessionLimits {
   perMinute: number;
   perIpPerMinute: number;
   maxOpenDeals: number;
   maxSkippedPerHour: number;
   minRelayerLamports: bigint;
   maxPriorityLamports: bigint;
-  /** Sponsored deposits only: Solflare raises the priority fee before signing. */
+  /** Sponsored deposits and sessions (wallet-signed): Solflare raises the priority fee before signing. */
   depositMaxPriorityLamports: bigint;
   maxComputeUnits: number;
   confirmTimeoutMs: number;
@@ -52,6 +53,7 @@ export interface RelayLimitsConfig extends DepositLimits {
 
 export const DEFAULT_RELAY_LIMITS: RelayLimitsConfig = {
   ...DEFAULT_DEPOSIT_LIMITS,
+  ...DEFAULT_SESSION_LIMITS,
   perMinute: 30,
   perIpPerMinute: 120,
   maxOpenDeals: 2,
@@ -581,9 +583,38 @@ export function createRelayer(deps: RelayerDeps) {
     return sponsoredDeposit.deposit(wire, ip);
   }
 
+  const sponsoredSession = createSessionRelay({
+    rpc,
+    relayer: deps.relayer,
+    game: deps.game,
+    limits,
+    now,
+    log,
+    // Signed by the owner's wallet, so Solflare raises the priority fee as on deposits.
+    decode: (wire) =>
+      decodeRelayTx(wire, relayer, {
+        programId,
+        ...limits,
+        maxPriorityLamports: limits.depositMaxPriorityLamports,
+      }),
+    cosign,
+  });
+  async function session(wire: string, ip: string) {
+    if (!ipLimiter.take(ip)) throw tooMany();
+    return sponsoredSession.session(wire, ip);
+  }
+
   const info = (): RelayInfo => ({ relayer });
 
-  return { info, deal, predict, settle, deposit, reconcileDeposits: sponsoredDeposit.reconcile };
+  return {
+    info,
+    deal,
+    predict,
+    settle,
+    deposit,
+    session,
+    reconcileDeposits: sponsoredDeposit.reconcile,
+  };
 }
 
 export type Relayer = ReturnType<typeof createRelayer>;
