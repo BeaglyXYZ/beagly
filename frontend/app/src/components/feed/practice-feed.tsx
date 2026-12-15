@@ -3,6 +3,7 @@
 import type { Side } from "@beagly/shared";
 import gsap from "gsap";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertDialog, AlertWhen } from "@/components/alert-dialog";
@@ -202,7 +203,10 @@ export function PracticeFeed() {
     <section
       ref={scroller}
       aria-label="Practice cards"
-      className="-mt-14 h-[var(--app-h,100dvh)] -mb-[calc(5.5rem+env(safe-area-inset-bottom))] snap-y snap-mandatory overflow-x-hidden overflow-y-auto overscroll-y-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className={`-mt-14 h-[calc(var(--app-h,100dvh)+var(--under-bar,0px))] -mb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--under-bar,0px))] snap-y snap-mandatory overflow-x-hidden overscroll-y-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+        // The tour points at this card: the feed holds still until it ends.
+        tour ? "overflow-y-hidden" : "overflow-y-auto"
+      }`}
     >
       {slots.map((slot, i) => (
         <CardSlide
@@ -219,7 +223,7 @@ export function PracticeFeed() {
       {connect && <ConnectSheet onClose={closeConnect} />}
       <section
         data-index={tailIndex}
-        className="flex h-full snap-start snap-always flex-col px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
+        className="flex h-full snap-start snap-always flex-col px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--under-bar,0px))]"
       >
         {exhausted ? (
           <AllSeen className="flex-1" />
@@ -285,7 +289,7 @@ function CardSlide({
       data-index={index}
       data-swipe-scope
       aria-label={card.alias}
-      className="relative flex h-full snap-start snap-always flex-col gap-2.5 px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
+      className="relative flex h-full snap-start snap-always flex-col gap-2.5 px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--under-bar,0px))]"
     >
       <div className="relative flex flex-col">
         {phase === "calling" && (
@@ -379,8 +383,14 @@ function CardSlide({
             </ShimmerButton>
           </div>
           {/* On every card in play, not only the first. */}
-          <p data-tour="hint" className="text-center text-[0.6875rem] text-white/45">
-            Swipe the card left or right. Scroll down to skip it.
+          {/* Same hint as Daily (red arrow to the RUG side, green to RUN), plus how to skip. */}
+          <p data-tour="hint" className="flex flex-col items-center gap-1 text-xs text-white/50">
+            <span className="inline-flex items-center gap-2">
+              <ArrowLeft size={14} className="text-rug" aria-hidden />
+              Swipe the card
+              <ArrowRight size={14} className="text-run" aria-hidden />
+            </span>
+            <span className="text-[0.6875rem] text-white/35">Scroll down to skip</span>
           </p>
         </>
       )}
