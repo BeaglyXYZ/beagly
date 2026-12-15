@@ -181,15 +181,15 @@ describe("progress and leaderboard from recorded results", () => {
     assert.equal(top1.body.rows.length, 1);
   });
   test("a room where every player survives and splits the pot is a draw, not a win", async () => {
-    const [x, y] = await Promise.all(
+    const [x, y] = (await Promise.all(
       [1, 2].map(async () => (await generateKeyPairSigner()).address as string),
-    );
+    )) as [string, string];
     for (const w of [x, y])
       await gs`INSERT INTO players (wallet, player_account) VALUES (${w}, ${`pa-${w}`})`;
     const split = (STAKE * 2n * 98n) / 100n / 2n;
     await room("room-draw", TODAY + 3_700, [
-      { wallet: x as string, picks: [], payout: split },
-      { wallet: y as string, picks: [], payout: split },
+      { wallet: x, picks: [], payout: split },
+      { wallet: y, picks: [], payout: split },
     ]);
     const r = await get<ProgressResponse>(`/v1/players/${x}/progress`);
     assert.deepEqual(r.body.rooms, { played: 1, won: 0 });
