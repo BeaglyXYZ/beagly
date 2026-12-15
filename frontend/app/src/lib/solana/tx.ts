@@ -374,6 +374,45 @@ export async function withdraw(wallet: TransactionSigner, amount: bigint): Promi
   return sendWithWallet(wallet, [ix]);
 }
 
+/**
+ * `set_session` alone for `POST /v1/relay/session`: fee payer = relayer, signed by the wallet.
+ * Renews the session of an existing PlayerAccount with no SOL and no tUSDC in the wallet.
+ */
+export async function buildSessionTx(
+  wallet: TransactionSigner,
+  relayer: Address,
+  sessionKey: Address,
+  expiry: bigint,
+): Promise<string> {
+  const ix = await getSetSessionInstructionAsync({
+    owner: wallet,
+    sessionKey,
+    expiry,
+    limit: SESSION_LIMIT,
+  });
+  return relayTx(relayer, [ix]);
+}
+
+/**
+ * `withdraw` alone for `POST /v1/relay/withdraw`: fee payer = relayer, signed by the wallet, to
+ * the wallet's own tUSDC account (which must already exist).
+ */
+export async function buildWithdrawTx(
+  wallet: TransactionSigner,
+  relayer: Address,
+  amount: bigint,
+): Promise<string> {
+  const c = await gameConfig();
+  const ix = await getWithdrawInstructionAsync({
+    owner: wallet,
+    mint: c.mint,
+    destination: await findAta(wallet.address, c.mint),
+    poolToken: c.poolToken,
+    amount,
+  });
+  return relayTx(relayer, [ix]);
+}
+
 /** `set_session` alone, paid by the wallet: renews the session without moving tUSDC. */
 export async function setSessionWithWallet(
   wallet: TransactionSigner,
