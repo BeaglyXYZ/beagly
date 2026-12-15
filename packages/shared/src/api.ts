@@ -303,6 +303,12 @@ export interface RoomState {
   pot: string;
   /** What each survivor receives once finished ("0" before). */
   share: string;
+  /**
+   * Unix seconds when the worker draws the next round (ROOM_REVIEW_SECS after the last round
+   * settled); null outside `AwaitingDraw` and before round 1. The draw is permissionless, so
+   * it can happen earlier.
+   */
+  nextDrawAt: number | null;
   players: RoomPlayer[];
 }
 

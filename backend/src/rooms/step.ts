@@ -12,6 +12,9 @@ export interface RoomFacts {
   seedSlot: bigint;
   pickDeadline: number;
   revealDeadline: number;
+  /** Rounds settled so far. */
+  round: number;
+  stuckTimeoutSecs: number;
 }
 
 export type Step =
@@ -29,10 +32,24 @@ const bits = (mask: number, n: number) =>
 
 export const maskOf = (n: number) => (n >= 16 ? 0xffff : (1 << n) - 1);
 
+/**
+ * When the worker draws the next round: `queue_draw` sets `deadline = now + stuck_timeout_secs`,
+ * so the queue time is `deadline - stuckTimeoutSecs`; the draw waits `reviewSecs` after it so
+ * players can read the settled round. Null before round 1 and outside `AwaitingDraw`.
+ */
+export function nextDrawAt(
+  r: Pick<RoomFacts, "status" | "round" | "deadline" | "stuckTimeoutSecs">,
+  reviewSecs: number,
+): number | null {
+  if (r.status !== "AwaitingDraw" || r.round < 1) return null;
+  return r.deadline - r.stuckTimeoutSecs + reviewSecs;
+}
+
 export function nextStep(
   r: RoomFacts,
   clock: { now: number; slot: bigint },
   heldPicks: number[],
+  reviewSecs = 0,
 ): Step {
   const { now, slot } = clock;
   switch (r.status) {
@@ -41,7 +58,8 @@ export function nextStep(
       return r.playerCount >= 2 ? { kind: "start" } : { kind: "cancel" };
     case "AwaitingDraw":
       if (now >= r.deadline) return { kind: "cancel" };
-      return slot > r.seedSlot ? { kind: "draw" } : { kind: "wait" };
+      if (slot <= r.seedSlot || now < (nextDrawAt(r, reviewSecs) ?? now)) return { kind: "wait" };
+      return { kind: "draw" };
     case "Picking": {
       if (now >= r.deadline) return { kind: "cancel" };
       const allIn = (r.committed & r.alive) === r.alive;

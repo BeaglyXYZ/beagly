@@ -308,6 +308,16 @@ runs in the same process (`ROOMS_WORKER=on`, one process only). Types in `packag
   block the others); settle with the proof from
   `card_set_leaves`; cancel when stuck; claim for every player; `close_room` (rent to its payer).
   Rooms not in `game.rooms` (e.g. `devnet:smoke`) are left alone.
+- **Review pause** (`ROOM_REVIEW_SECS`, 0..30, default 10): after a settled round (`Room.round` >= 1,
+  rounds settled so far) the worker draws only once `now >= queuedAt + ROOM_REVIEW_SECS` (and the
+  slot is past `seed_slot`), so players can read the result before the next 15 s pick window.
+  `queuedAt = deadline - stuck_timeout_secs` (`queue_draw` sets `deadline = now +
+  stuck_timeout_secs`), no extra state. Round 1 is not delayed; 0 draws as before. Capped at 30 s:
+  `royale_draw` reads `seed_slot` from SlotHashes (512 slots, ~3 min), so a long wait makes the draw
+  fail, and the program enforces `stuck_timeout_secs >= pick + reveal + 60`, so the pause can never
+  make a room cancellable. `RoomState.nextDrawAt` = that time, null outside `AwaitingDraw` or before
+  round 1. `royale_draw` is permissionless: the pause is a worker convention only; an early draw by
+  anyone moves the room to `Picking` and `nextDrawAt` becomes null. The urgent 1 s tick covers it.
 - **Settle and the reveal gate**: the settle tx is signed first and its signature written to
   `room_rounds` as `pending`; once the room's round has moved on and that signature is confirmed, one
   DB transaction writes `revealed_leaves`, `predictions` (alive players with a revealed pick) and

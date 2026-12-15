@@ -43,6 +43,7 @@ import { createSender } from "../relay/send.ts";
 import { decodeRelayTx, RelayError } from "../relay/validate.ts";
 import { chainClock } from "./clock.ts";
 import { isPrivateRoomId } from "./schedule.ts";
+import { nextDrawAt, type RoomStatusName } from "./step.ts";
 
 export interface RoomLimits {
   perMinute: number;
@@ -73,6 +74,8 @@ export interface RoomsDeps {
   game: Sql;
   codeSecret: Uint8Array;
   limits?: Partial<RoomLimits>;
+  /** ROOM_REVIEW_SECS, for `RoomState.nextDrawAt`. */
+  reviewSecs?: number;
   log?: (line: string) => void;
 }
 
@@ -521,6 +524,15 @@ export function createRooms(deps: RoomsDeps) {
         drawId: r.drawId.toString(),
         pot: r.pot.toString(),
         share: r.status === RoomStatus.Finished ? r.share.toString() : "0",
+        nextDrawAt: nextDrawAt(
+          {
+            status: RoomStatus[r.status] as RoomStatusName,
+            round: r.round,
+            deadline: Number(r.deadline),
+            stuckTimeoutSecs: Number(r.stuckTimeoutSecs),
+          },
+          deps.reviewSecs ?? 0,
+        ),
       };
     })();
     stateCache.set(addr, { at: Date.now(), v });
