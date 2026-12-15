@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Hono } from "hono";
-import { BODY_LIMIT_BYTES, bodyLimitJson } from "./http.ts";
+import { BODY_LIMIT_BYTES, bodyLimitJson, frontendOrigins } from "./http.ts";
 
 const app = new Hono();
 app.use("/v1/*", bodyLimitJson);
@@ -41,4 +41,12 @@ test("a body over 16 KB is refused with 413 JSON, with or without content-length
   });
   const r = await post(stream);
   assert.equal(r.status, 413);
+});
+
+test("FRONTEND_ORIGIN takes a comma list: the first is the app, all are CORS origins", () => {
+  assert.deepEqual(frontendOrigins("https://app.beagly.xyz, http://localhost:3000 ,"), [
+    "https://app.beagly.xyz",
+    "http://localhost:3000",
+  ]);
+  assert.deepEqual(frontendOrigins("http://localhost:3000"), ["http://localhost:3000"]);
 });

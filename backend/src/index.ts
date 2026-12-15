@@ -11,7 +11,7 @@ import { cg } from "./coingecko/client.ts";
 import { openDb } from "./data/db.ts";
 import { env } from "./env.ts";
 import { createFaucet, faucetApi } from "./faucet/index.ts";
-import { bodyLimitJson } from "./http.ts";
+import { bodyLimitJson, frontendOrigins } from "./http.ts";
 import { createProgress, progressApi } from "./progress/index.ts";
 import { createRelayer, relayApi } from "./relay/index.ts";
 import { createRetryingRpc } from "./relay/rpc.ts";
@@ -28,8 +28,11 @@ if (env.DAILY_SET_ID !== undefined && env.DAILY_SET_ID === env.PRACTICE_SET_ID) 
 }
 
 const app = new Hono();
-const adminOrigin = env.ADMIN_ORIGIN ?? env.FRONTEND_ORIGIN;
-app.use("/v1/*", cors({ origin: [env.FRONTEND_ORIGIN, adminOrigin] }));
+// FRONTEND_ORIGIN may list several origins (prod app, then local dev); the first is the app URL.
+const origins = frontendOrigins(env.FRONTEND_ORIGIN);
+const appOrigin = origins[0] ?? "http://localhost:3000";
+const adminOrigin = env.ADMIN_ORIGIN ?? appOrigin;
+app.use("/v1/*", cors({ origin: [...origins, adminOrigin] }));
 app.use("/v1/*", bodyLimitJson);
 
 const dataset = env.DATABASE_URL
@@ -57,7 +60,7 @@ app.route(
     rpcUrl: env.SOLANA_SCAN_RPC_URL,
     programId: env.BEAGLY_PROGRAM_ID,
     publicUrl: env.PUBLIC_API_URL,
-    appUrl: env.FRONTEND_ORIGIN,
+    appUrl: appOrigin,
     // The published Practice set DAILY_SET_ID, read-only. Without DATABASE_URL: "no challenge today".
     ...(dataset ? { source: dbDailySource(dataset, env.DAILY_SET_ID as number) } : {}),
   }),

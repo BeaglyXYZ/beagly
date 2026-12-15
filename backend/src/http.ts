@@ -12,3 +12,9 @@ export const bodyLimitJson = bodyLimit({
       413,
     ),
 });
+
+export const frontendOrigins = (value: string): string[] =>
+  value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
