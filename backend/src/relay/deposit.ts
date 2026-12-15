@@ -73,7 +73,7 @@ const FEE_MARGIN = 20_000n;
 
 const unexpected = (message: string) => new RelayError(403, "unexpected_instruction", message);
 
-const startsWith = (data: ArrayLike<number> | undefined, prefix: ArrayLike<number>) =>
+export const startsWith = (data: ArrayLike<number> | undefined, prefix: ArrayLike<number>) =>
   !!data && data.length >= prefix.length && Array.from(prefix).every((b, i) => data[i] === b);
 
 /** Shape only: `deposit` then `set_session`, nothing else; the relayer is neither owner nor session key. */
@@ -131,7 +131,56 @@ export const expectedDepositWithSession = async (a: DepositArgs): Promise<Instru
  * `rejected`: never landed, so the relayer paid nothing (simulation refused it, or it expired);
  * the only status that does not count. `failed`: landed with an error, the relayer paid the fee.
  */
-type Status = "confirmed" | "failed" | "unknown" | "rejected";
+export type SponsoredStatus = "confirmed" | "failed" | "unknown" | "rejected";
+type Status = SponsoredStatus;
+
+/**
+ * Session rules of every sponsored `set_session`: the relayer is neither owner nor session key,
+ * the session key is not the owner (the program refuses it after the fee is paid), and the
+ * expiry is between `MIN_SESSION_SECS` and 7 days from now.
+ */
+export function checkSession(
+  s: { owner: Address; sessionKey: Address; expiry: bigint },
+  relayer: Address,
+  now: number,
+) {
+  if (s.owner === relayer || s.sessionKey === relayer)
+    throw unexpected("The relayer cannot be the owner or the session key.");
+  if (s.sessionKey === s.owner)
+    throw new RelayError(403, "bad_session", "The session key cannot be your wallet.");
+  const at = BigInt(now);
+  if (s.expiry < at + BigInt(MIN_SESSION_SECS) || s.expiry > at + MAX_SESSION_SECS)
+    throw new RelayError(
+      403,
+      "bad_session",
+      `The session key must expire between ${MIN_SESSION_SECS} s and 7 days from now.`,
+    );
+}
+
+/** What the chain says about a signature; null = not seen (yet). Throws on an RPC error. */
+export async function onchainStatus(
+  rpc: Rpc<SolanaRpcApi>,
+  signature: string,
+): Promise<Status | null> {
+  const s = (
+    await rpc
+      .getSignatureStatuses([signature as Signature], { searchTransactionHistory: true })
+      .send()
+  ).value[0];
+  if (!s) return null;
+  return s.err ? "failed" : "confirmed";
+}
+
+/** The status after cosign threw: only what is certain, else `unknown` for reconcile. */
+export async function statusAfterError(
+  rpc: Rpc<SolanaRpcApi>,
+  e: unknown,
+  signature: string,
+): Promise<Status> {
+  if (e instanceof RelayError && e.stage === "landed") return "failed";
+  if (e instanceof RelayError && e.stage === "unsent") return "rejected";
+  return (await onchainStatus(rpc, signature).catch(() => null)) ?? "unknown";
+}
 
 export interface DepositDeps {
   rpc: Rpc<SolanaRpcApi>;
@@ -161,23 +210,7 @@ export function createDepositRelay(deps: DepositDeps) {
     return rentCache;
   };
 
-  /** What the chain says about a signature; null = not seen (yet). Throws on an RPC error. */
-  async function onchain(signature: string): Promise<Status | null> {
-    const s = (
-      await rpc
-        .getSignatureStatuses([signature as Signature], { searchTransactionHistory: true })
-        .send()
-    ).value[0];
-    if (!s) return null;
-    return s.err ? "failed" : "confirmed";
-  }
-
-  /** The status after cosign threw: only what is certain, else `unknown` for reconcile. */
-  async function afterError(e: unknown, signature: string): Promise<Status> {
-    if (e instanceof RelayError && e.stage === "landed") return "failed";
-    if (e instanceof RelayError && e.stage === "unsent") return "rejected";
-    return (await onchain(signature).catch(() => null)) ?? "unknown";
-  }
+  const onchain = (signature: string) => onchainStatus(rpc, signature);
 
   async function settle(signature: string, status: Status, wallet: string, playerAccount: string) {
     await game`UPDATE sponsored_deposits SET status = ${status} WHERE signature = ${signature}`;
@@ -291,13 +324,7 @@ export function createDepositRelay(deps: DepositDeps) {
 
   async function run(decoded: DecodedRelayTx, ip: string): Promise<RelayDepositResponse> {
     const d = readDepositTx(decoded.instructions, relayer);
-    const at = BigInt(deps.now());
-    if (d.expiry < at + BigInt(MIN_SESSION_SECS) || d.expiry > at + MAX_SESSION_SECS)
-      throw new RelayError(
-        403,
-        "bad_session",
-        `The session key must expire between ${MIN_SESSION_SECS} s and 7 days from now.`,
-      );
+    checkSession(d, relayer, deps.now());
     await reconcileSoon();
     const c = await deps.config();
     const [ownerToken] = await findAssociatedTokenPda({
@@ -341,7 +368,7 @@ export function createDepositRelay(deps: DepositDeps) {
       await deps.cosign(decoded.transaction, "deposit");
       status = "confirmed";
     } catch (e) {
-      status = await afterError(e, signature);
+      status = await statusAfterError(rpc, e, signature);
       throw e;
     } finally {
       await settle(signature, status, d.owner, playerAccount);

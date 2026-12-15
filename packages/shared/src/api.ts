@@ -209,6 +209,13 @@ export interface CardSetInfo {
 //        relayer on close_player_account. Session expiry must be now + 60 s .. now + 7 days.
 //        Errors as above plus 403 `no_tusdc` | `bad_session`; 409
 //        `already_sponsored`; 429 `ip_limit` | `wallet_limit` | `daily_cap`.
+// POST /v1/relay/session { tx }                     → RelaySessionResponse
+//        tx = set_session only (plus compute budget), signed by the owner, fee payer = relayer
+//        (slot left empty). Renews the session key of an existing PlayerAccount for a wallet with
+//        no SOL and no tUSDC. Session expiry now + 60 s .. now + 7 days; the session key is
+//        neither the owner nor the relayer. A few per wallet and per IP per UTC day.
+//        Errors as above plus 403 `bad_session`; 404 `no_account`; 409 `in_flight` (same tx
+//        twice); 429 `ip_limit` | `wallet_limit` | `daily_cap`.
 // POST /v1/faucet { wallet }                        → FaucetResponse  (devnet tUSDC, creates the ATA)
 //        One claim per wallet per cooldown and a few per IP per day; a double click gets the same
 //        signature. Errors: 400 `bad_wallet`; 429 `cooldown` | `ip_limit` | `daily_cap`; 503 `not_devnet` |
@@ -413,6 +420,13 @@ export interface RelayDepositResponse {
   playerAccount: string;
   /** True when this deposit created the PlayerAccount (rent paid by the relayer). */
   createdAccount: boolean;
+}
+
+export interface RelaySessionResponse {
+  signature: string;
+  playerAccount: string;
+  /** The new session expiry, unix seconds. */
+  expiry: number;
 }
 
 export interface FaucetRequest {

@@ -117,6 +117,7 @@ dataset; the dataset runner never reads the `game/` folder).
 | `admin_log` | `game.admin_log`: append-only (a trigger refuses UPDATE / DELETE); `prepared` then `confirmed` / `failed` rows |
 | (faucet) | `game.faucet_claims`: one row per tUSDC faucet claim (wallet, IP, signature, `pending` / `confirmed` / `failed`) |
 | (sponsor) | `game.sponsored_deposits`: one row per relayed deposit (wallet, IP, amount, `creates_account`, signature, status); at most one live creation per wallet (partial unique index) |
+| (sponsor) | `game.sponsored_sessions`: one row per relayed session renewal (wallet, IP, signature, status) |
 | `leaderboard` | `game.leaderboard`: view per mode, wallet and UTC day: picks and correct from `predictions`; PnL in base units from Quick `payout - stake` and, for finished rooms, Royale `room_players.payout - entry` on the day the room finished (cancelled rooms refund, PnL 0) |
 
 Encryption at rest comes from the managed Postgres host (D7); local Postgres is not encrypted. Test:
@@ -155,6 +156,7 @@ signs it with the session key and leaves the relayer signature empty.
 | `POST /v1/relay/quick/deal { tx }` | `[close_quick_deal]? + quick_request_deal`, payer and rent payer = relayer | waits for the seed slot, sends `quick_draw`, writes `players` + `deals` |
 | `POST /v1/relay/quick { tx }` | `quick_predict` only | lands it, then sends `quick_settle` with the proof from `card_set_leaves` in a second tx, writes `predictions` + `revealed_leaves` (opens the reveal gate) |
 | `POST /v1/relay/deposit { tx }` | `deposit` + `set_session`, signed by the owner, payer = relayer, owner token = the owner's tUSDC ATA | lands it (pays the fee, and the PlayerAccount rent on the first deposit), writes `sponsored_deposits` + `players` |
+| `POST /v1/relay/session { tx }` | `set_session` only, signed by the owner of an existing PlayerAccount, payer = relayer | lands it (fee only, ~5,000 lamports), writes `sponsored_sessions`; answers `{ signature, playerAccount, expiry }` |
 
 - **Two transactions, not one.** Predict and settle cannot share a tx: the session key would sign
   the outcome and proof, so the player would see the answer before committing. If the settle never
@@ -215,6 +217,18 @@ signs it with the session key and leaves the relayer signature empty.
   and counts. `pending` / `unknown` rows are reconciled from the chain at most every 30 s; an RPC
   error leaves the row as it is; `confirmed` also writes `players`. A double submit by one wallet shares the in-flight result. The rent returns to the relayer
   on `close_player_account` (`rent_payer` = relayer).
+- **Sponsored session renewal** (`session.ts`): a player whose SOL and tUSDC are all in the
+  PlayerAccount cannot use the deposit route (403 `no_tusdc`; the program refuses a deposit of 0),
+  so this route relays exactly one `set_session` (plus compute budget), rebuilt and byte-matched,
+  with the normal priority cap (10,000 lamports). Same session rules as the deposit
+  (`checkSession`: relayer neither owner nor session key, session key not the owner, expiry now +
+  60 s .. 7 days, 403 `bad_session`). The PlayerAccount must exist (404 `no_account`) and belong
+  to the Beagly program (403 `not_your_account`). Under the advisory lock `beagly:relay-session`
+  the limits are recounted from `game.sponsored_sessions` for the current UTC day:
+  `RELAY_SESSION_WALLET_MAX_PER_DAY` (3, 429 `wallet_limit`), `RELAY_SESSION_IP_MAX_PER_DAY` (10,
+  `ip_limit`), `RELAY_SESSION_MAX_PER_DAY` (1000, `daily_cap`; worst case ~0.015 SOL a day). Same
+  send path and statuses as the deposit (`rejected` does not count); no reconcile, so a `pending`
+  or `unknown` row keeps counting until the day ends. The same tx twice: 409 `in_flight`.
 - **RPC rate limits (429)**: `SOLANA_RPC_URL` sends and confirms txs (relayer, faucet, rooms);
   `SOLANA_SCAN_RPC_URL` (optional, defaults to `SOLANA_RPC_URL`) serves the polling reads: sweeper
   scan, room worker reads, card and chain read routes, Blink reads. The transport retries a call at
@@ -242,6 +256,11 @@ signs it with the session key and leaves the relayer signature empty.
   `test/integration/relay-deposit.test.ts` (Surfpool: 0-SOL wallet, smuggled
   instructions, foreign token account, empty ATA, parallel creations from one IP, double submit,
   second sponsorship after close, wallet limit), `pnpm --filter @beagly/backend load:deposit`.
+  Sponsored session: `src/relay/session.test.ts` (fake RPC and game table: happy path, smuggled
+  instructions, relayer / owner as session key, expiry range, missing account, filled relayer
+  slot, wallet / IP / global limits, double submit), `test/integration/relay-session.test.ts`
+  (Surfpool: renew with 0 SOL and 0 tUSDC, relayer as session key, smuggled instructions, missing
+  account, wallet limit).
 
 ## tUSDC faucet (`src/faucet/`, issue #57)
 
