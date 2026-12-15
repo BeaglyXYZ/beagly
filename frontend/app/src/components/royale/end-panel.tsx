@@ -5,7 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import Link from "next/link";
 import { useRef } from "react";
-import { shortAddr, tusdc } from "@/lib/format";
+import { shortAddr, tusdc, UNKNOWN } from "@/lib/format";
 import { reducedMotion } from "@/lib/prefs";
 
 type Props = { room: RoomState; me: RoomPlayer | null; feeBps: number | null };
@@ -25,6 +25,13 @@ const TONE = {
     glow: "rgb(255 77 77 / 0.28)",
     mascot: "/modes/royale.webp",
   },
+  draw: {
+    stamp: "DRAW",
+    text: "text-accent",
+    border: "border-accent",
+    glow: "rgb(255 181 71 / 0.26)",
+    mascot: "/modes/idle.webp",
+  },
   watch: {
     stamp: "FINISHED",
     text: "text-accent",
@@ -43,14 +50,40 @@ function endedWhy(room: RoomState, survivors: number): string {
 
 const name = (pl: RoomPlayer) => shortAddr(pl.wallet ?? pl.playerAccount);
 
+/** tUSDC base units as a BigInt; null when missing or not a whole number, so it shows as "—". */
+function units(base: string | null | undefined): bigint | null {
+  return base != null && /^\d+$/.test(base) ? BigInt(base) : null;
+}
+
+const amount = (u: bigint | null, sign = false) =>
+  u === null ? UNKNOWN : tusdc(u.toString(), sign);
+
+/** The share against the entry, in words: "+4.70 tUSDC more than your entry." */
+function netLine(net: bigint | null): string {
+  if (net === null) return "";
+  if (net > 0n) return `${amount(net, true)} more than your entry.`;
+  if (net < 0n) return `${amount(-net)} less than your entry.`;
+  return "The same as your entry.";
+}
+
 /**
- * The end of a Battle Royale room as a full screen: Beagly, a stamp (WINNER, OUT, or FINISHED
- * for someone watching), the prize, how far the room went, and who was left standing.
+ * The end of a Battle Royale room as a full screen: Beagly, a stamp (WINNER, OUT, DRAW when
+ * nobody was knocked out, or FINISHED for someone watching), the prize, how far the room went,
+ * and who was left standing.
  */
 export function RoomEnd({ room, me, feeBps }: Props) {
   const scope = useRef<HTMLDivElement>(null);
   const winners = room.players.filter((pl) => pl.alive);
-  const kind = me?.alive ? "won" : me ? "out" : "watch";
+  const share = units(room.share);
+  const entry = units(room.entry);
+  const net = share !== null && entry !== null ? share - entry : null;
+  const everyoneIn = room.players.length > 1 && winners.length === room.players.length;
+  // A draw, as the server counts it (a room is won only when the payout beats the entry):
+  // several players left who each get no more than their entry back. When the amounts cannot
+  // be read, a room where nobody was knocked out is still a draw.
+  const draw = winners.length > 1 && (net !== null ? net <= 0n : everyoneIn);
+  const kind = me && !me.alive ? "out" : draw ? "draw" : me ? "won" : "watch";
+  const fee = feeBps !== null ? `${(feeBps / 100).toLocaleString("en-US")}%` : null;
   const t = TONE[kind];
   const played = Math.min(room.round, room.roundsMax);
   // Winners first, then everyone knocked out.
@@ -136,14 +169,33 @@ export function RoomEnd({ room, me, feeBps }: Props) {
       </div>
 
       <div data-prize className="mt-4 flex shrink-0 flex-col items-center gap-1">
-        {kind === "won" ? (
+        {kind === "draw" ? (
+          <>
+            <p className="text-[2.75rem] leading-none font-black tracking-tight text-accent tabular-nums [text-shadow:0_0_28px_rgb(255_181_71/0.4)]">
+              {amount(share)} back
+            </p>
+            <p className="max-w-[20rem] text-xs text-white/55">
+              {everyoneIn ? "Nobody was knocked out." : `${winners.length} players share the pot.`}{" "}
+              {me?.alive
+                ? everyoneIn && net !== null && net < 0n
+                  ? `${amount(-net)} less than your entry${fee ? `, the ${fee} fee` : ""}.`
+                  : netLine(net)
+                : `Each of them gets ${amount(share)} back.`}
+            </p>
+          </>
+        ) : kind === "won" ? (
           <>
             <p className="text-[2.75rem] leading-none font-black tracking-tight text-run tabular-nums [text-shadow:0_0_28px_rgb(40_230_150/0.45)]">
-              +{tusdc(room.share)}
+              {amount(share, true)}
             </p>
-            <p className="text-xs text-white/55">
-              {winners.length > 1 ? `Split with ${winners.length - 1} more. ` : ""}Paid into your
-              Beagly balance.
+            <p className="max-w-[20rem] text-xs text-white/55">
+              {[
+                netLine(net),
+                winners.length > 1 ? `Split with ${winners.length - 1} more.` : "",
+                "Paid into your Beagly balance.",
+              ]
+                .filter(Boolean)
+                .join(" ")}
             </p>
           </>
         ) : (
@@ -154,7 +206,7 @@ export function RoomEnd({ room, me, feeBps }: Props) {
                 : `${winners.length} players share the pot`}
             </p>
             <p className="text-sm text-white/55">
-              Prize {tusdc(room.share)}
+              Prize {amount(share)}
               {winners.length > 1 ? " each" : ""}
             </p>
           </>
@@ -183,7 +235,9 @@ export function RoomEnd({ room, me, feeBps }: Props) {
             key={pl.playerAccount}
             className="flex items-center gap-2 border-t border-white/[0.06] px-1 py-2 text-xs"
           >
-            <span className={`size-1.5 rounded-full ${pl.alive ? "bg-run" : "bg-white/20"}`} />
+            <span
+              className={`size-1.5 rounded-full ${!pl.alive ? "bg-white/20" : draw ? "bg-accent" : "bg-run"}`}
+            />
             <span
               className={`min-w-0 flex-1 truncate font-mono ${pl.alive ? "" : "text-white/40"}`}
             >
@@ -193,9 +247,9 @@ export function RoomEnd({ room, me, feeBps }: Props) {
               )}
             </span>
             <span
-              className={`font-semibold tabular-nums ${pl.alive ? "text-run" : "text-white/35"}`}
+              className={`font-semibold tabular-nums ${pl.alive ? (draw ? "text-accent" : "text-run") : "text-white/35"}`}
             >
-              {pl.alive ? `+${tusdc(room.share)}` : "Out"}
+              {pl.alive ? amount(share, !draw) : "Out"}
             </span>
           </li>
         ))}
