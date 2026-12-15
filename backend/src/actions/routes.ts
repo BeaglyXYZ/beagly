@@ -174,21 +174,16 @@ export function actionsApp(deps: ActionsDeps): Hono {
     now,
   });
   let sponsored = { day: "", total: 0, perWallet: new Map<string, number>() };
-  /** Counts one sponsored build, or throws 429. Never falls back to player-pays. */
-  function takeSponsored(c: Context, s: SponsorConfig, day: string, account: string) {
-    if (!ipLimiter.take(clientIp(c, s.proxyHops ?? 1)))
-      throw new ActionFail(429, "Too many picks from this network. Try again in a minute.");
+  /** Counts one sponsored build; false when a limit is reached and the player pays the fee. */
+  function takeSponsored(c: Context, s: SponsorConfig, day: string, account: string): boolean {
     if (sponsored.day !== day) sponsored = { day, total: 0, perWallet: new Map() };
     const mine = sponsored.perWallet.get(account) ?? 0;
-    if (mine >= (s.perWalletPerDay ?? 3))
-      throw new ActionFail(
-        429,
-        "This wallet has used its free pick transactions for today. Try again tomorrow.",
-      );
-    if (sponsored.total >= (s.maxPerDay ?? 1000))
-      throw new ActionFail(429, "Free picks are used up for today. Try again after 00:00 UTC.");
+    if (mine >= (s.perWalletPerDay ?? 3)) return false;
+    if (sponsored.total >= (s.maxPerDay ?? 1000)) return false;
+    if (!ipLimiter.take(clientIp(c, s.proxyHops ?? 1))) return false;
     sponsored.perWallet.set(account, mine + 1);
     sponsored.total++;
+    return true;
   }
 
   /** The published set, checked against devnet when a reader is configured. */
@@ -348,13 +343,13 @@ export function actionsApp(deps: ActionsDeps): Hono {
     const revealAt = new Date((dayStart(day) as number) + DAY_MS);
     const hours = Math.max(1, Math.ceil((revealAt.getTime() - now()) / 3_600_000));
     const label = side.toUpperCase();
-    if (sponsor) takeSponsored(c, sponsor, day, account);
-    const transaction = await buildPickTransaction(input, lifetime, sponsor?.signer);
+    const payer = sponsor && takeSponsored(c, sponsor, day, account) ? sponsor.signer : undefined;
+    const transaction = await buildPickTransaction(input, lifetime, payer);
     c.header("Cache-Control", "no-store");
     return c.json({
       type: "transaction",
       transaction,
-      message: `Records your ${label} pick for Daily Challenge #${pick.number} in a devnet memo (${pickMemo(input).length} bytes). ${sponsor ? "No tokens move and no SOL needed: Beagly pays the devnet fee." : "No tokens move; only the devnet network fee."}`,
+      message: `Records your ${label} pick for Daily Challenge #${pick.number} in a devnet memo (${pickMemo(input).length} bytes). ${payer ? "No tokens move and no SOL needed: Beagly pays the devnet fee." : sponsor ? "No tokens move. Free picks are used up for now, so you pay the devnet network fee." : "No tokens move; only the devnet network fee."}`,
       links: {
         next: {
           type: "inline",

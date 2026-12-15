@@ -74,6 +74,23 @@ const WALLETS = await Promise.all(
 );
 const wallet = (i: number) => WALLETS[i] as string;
 
+/** Fee payer of a pick response, and its message. */
+async function payerOf(res: Response) {
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { transaction: string; message: string };
+  const { msg } = decodeTx(body.transaction);
+  return { payer: msg.staticAccounts[0] as string, message: body.message };
+}
+async function assertSelfPay(res: Response, account: string) {
+  const { payer, message } = await payerOf(res);
+  assert.equal(payer, account, "over a sponsor limit the player pays the fee");
+  assert.match(message, /you pay/i);
+}
+async function assertSponsored(res: Response, account: string) {
+  const { payer } = await payerOf(res);
+  assert.notEqual(payer, account, "the relayer pays the fee");
+}
+
 describe("sponsored Daily pick (relayer pays the fee)", () => {
   test("fee payer = relayer, signed by it; the player signs the memo; nothing else in the tx", async () => {
     const { pick, relayer, fx } = await setup();
@@ -135,13 +152,11 @@ describe("sponsored Daily pick (relayer pays the fee)", () => {
     assert.deepEqual(Object.keys(tx.signatures), [PLAYER]);
   });
 
-  test("a wallet gets 3 sponsored builds per UTC day, then 429; other wallets are unaffected", async () => {
+  test("a wallet gets 3 sponsored builds per UTC day, then pays its own fee; other wallets unaffected", async () => {
     const { pick } = await setup();
-    for (let i = 0; i < 3; i++) assert.equal((await pick(PLAYER, `198.51.100.${i}`)).status, 200);
-    const res = await pick(PLAYER, "198.51.100.9", "run");
-    assert.equal(res.status, 429);
-    assert.match(((await res.json()) as { message: string }).message, /today/i);
-    assert.equal((await pick(wallet(1), "198.51.100.10")).status, 200, "other wallets unaffected");
+    for (let i = 0; i < 3; i++) await assertSponsored(await pick(PLAYER, `198.51.100.${i}`), PLAYER);
+    await assertSelfPay(await pick(PLAYER, "198.51.100.9", "run"), PLAYER);
+    await assertSponsored(await pick(wallet(1), "198.51.100.10"), wallet(1));
   });
 
   test("the per-wallet count resets on the next UTC day in the same process", async () => {
@@ -162,38 +177,39 @@ describe("sponsored Daily pick (relayer pays the fee)", () => {
         headers: { "Content-Type": "application/json", "X-Forwarded-For": ip },
         body: JSON.stringify({ account: PLAYER }),
       });
-    for (let i = 0; i < 3; i++) assert.equal((await pickOn(TODAY, `192.0.2.${i}`)).status, 200);
-    assert.equal((await pickOn(TODAY, "192.0.2.50")).status, 429);
+    for (let i = 0; i < 3; i++) await assertSponsored(await pickOn(TODAY, `192.0.2.${i}`), PLAYER);
+    await assertSelfPay(await pickOn(TODAY, "192.0.2.50"), PLAYER);
     clock.t = NOW + 24 * 3_600_000;
-    assert.equal((await pickOn("2026-12-21", "192.0.2.51")).status, 200);
+    await assertSponsored(await pickOn("2026-12-21", "192.0.2.51"), PLAYER);
   });
 
-  test("per IP per minute limit: 429, and other IPs still pass", async () => {
+  test("per IP per minute limit: the player pays, and other IPs are still sponsored", async () => {
     const { pick } = await setup({ perIpPerMinute: 2 });
-    assert.equal((await pick(wallet(1), "203.0.113.1")).status, 200);
-    assert.equal((await pick(wallet(2), "203.0.113.1")).status, 200);
-    const res = await pick(wallet(3), "203.0.113.1");
-    assert.equal(res.status, 429);
-    assert.ok(((await res.json()) as { message: string }).message.length > 0);
-    assert.equal((await pick(wallet(4), "203.0.113.2")).status, 200);
+    await assertSponsored(await pick(wallet(1), "203.0.113.1"), wallet(1));
+    await assertSponsored(await pick(wallet(2), "203.0.113.1"), wallet(2));
+    await assertSelfPay(await pick(wallet(3), "203.0.113.1"), wallet(3));
+    await assertSponsored(await pick(wallet(4), "203.0.113.2"), wallet(4));
   });
 
-  test("global daily cap: 429, never a silent fallback to player-pays", async () => {
+  test("global daily cap: the player pays, told so in the message", async () => {
     const { pick } = await setup({ maxPerDay: 2 });
-    assert.equal((await pick(wallet(1), "203.0.113.1")).status, 200);
-    assert.equal((await pick(wallet(2), "203.0.113.2")).status, 200);
-    const res = await pick(wallet(3), "203.0.113.3");
-    assert.equal(res.status, 429);
-    const body = (await res.json()) as { message: string; transaction?: string };
-    assert.equal(body.transaction, undefined);
-    assert.match(body.message, /today/i);
+    await assertSponsored(await pick(wallet(1), "203.0.113.1"), wallet(1));
+    await assertSponsored(await pick(wallet(2), "203.0.113.2"), wallet(2));
+    await assertSelfPay(await pick(wallet(3), "203.0.113.3"), wallet(3));
   });
 
   test("requests refused before the build (bad side, closed picks) do not use the budget", async () => {
     const { pick } = await setup({ maxPerDay: 1 });
     assert.equal((await pick(PLAYER, "203.0.113.1", "maybe")).status, 400);
     assert.equal((await pick("not-an-address", "203.0.113.1")).status, 400);
-    assert.equal((await pick(PLAYER, "203.0.113.1")).status, 200);
+    await assertSponsored(await pick(PLAYER, "203.0.113.1"), PLAYER);
+  });
+
+  test("a wallet over its limit does not use the IP budget", async () => {
+    const { pick } = await setup({ perIpPerMinute: 4 });
+    for (let i = 0; i < 3; i++) await assertSponsored(await pick(PLAYER, "203.0.113.9"), PLAYER);
+    await assertSelfPay(await pick(PLAYER, "203.0.113.9"), PLAYER);
+    await assertSponsored(await pick(wallet(1), "203.0.113.9"), wallet(1));
   });
 
   test("picks still close at 23:58 UTC when sponsored", async () => {
