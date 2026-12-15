@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { PHONE_HEIGHT } from "@/components/phone-frame/phone-height";
 import { ServiceWorker } from "@/components/service-worker";
 import { PREFS_KEY } from "@/lib/prefs-key";
 
@@ -24,6 +25,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const PHONE_ZOOM_SCRIPT = `try{document.documentElement.style.setProperty("--phone-zoom",String(Math.floor(Math.min(1,innerHeight/${PHONE_HEIGHT})*1000)/1000))}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
@@ -34,6 +37,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           dangerouslySetInnerHTML={{
             __html: `try{if(JSON.parse(localStorage.getItem("${PREFS_KEY}")||"{}").reduceMotion)document.documentElement.dataset.motion="reduce"}catch(e){}`,
           }}
+        />
+        {/* Sizes the framed phone (components/phone-frame) before the first paint, so a reload
+            does not show it full size and then shrink it. Same formula as PhoneZoom. */}
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed inline script, no input
+          dangerouslySetInnerHTML={{ __html: PHONE_ZOOM_SCRIPT }}
         />
       </head>
       <body className="min-h-dvh">
