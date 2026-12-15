@@ -11,7 +11,14 @@
 //
 // Rule 4: nothing before the reveal reads `DailySource.reveal`. The reveal routes refuse any day
 // that has not closed (00:00 UTC the next day).
-import { ATTRIBUTION, addressBytes, cardMetaHash, leafHash, rootFromProof } from "@beagly/shared";
+import {
+  ATTRIBUTION,
+  addressBytes,
+  cardMetaHash,
+  type DisguisedCard,
+  leafHash,
+  rootFromProof,
+} from "@beagly/shared";
 import { type Address, isAddress } from "@solana/kit";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -234,7 +241,16 @@ export function actionsApp(deps: ActionsDeps): Hono {
           { type: "transaction", href: href("run"), label: "RUN" },
         ],
       },
-    } satisfies Action);
+      // Extra field (the spec allows them): the same card shape the app gets from the deal route,
+      // so it can draw the Daily card like a Practice or Quick card. T0+24h values only.
+      card: {
+        setId: r.set.setId,
+        leafIndex: pick.leafIndex,
+        alias: `Token #${disguise(r.set, day)}`,
+        features: f as unknown as DisguisedCard["features"],
+        sources: card.sources ?? [],
+      } satisfies DisguisedCard,
+    } satisfies Action & { card: DisguisedCard });
   });
 
   async function readAccount(c: Context): Promise<string | undefined> {

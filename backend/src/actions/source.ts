@@ -7,6 +7,7 @@
 // operator cannot choose which card plays on which day. A set plays each card once: after
 // `leafCount` days it is exhausted, because a replayed card's answer is already public.
 import { createHash } from "node:crypto";
+import type { PublicSource } from "@beagly/shared";
 import type { CardFeatures } from "../data/features.ts";
 
 export const DAY_MS = 86_400_000;
@@ -41,6 +42,11 @@ export interface PracticeSet {
 export interface SafeCard {
   leafIndex: number;
   features: CardFeatures;
+  /**
+   * The card's sources as `publicSources()` gives them before the reveal (part, endpoint template,
+   * window in words, provider): never the request paths, which name the pool and date the launch.
+   */
+  sources?: PublicSource[];
 }
 
 /** Shown only after the day closes (CLAUDE.md rule 4). */

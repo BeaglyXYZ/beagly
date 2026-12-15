@@ -2,8 +2,10 @@
 // (leak-checked T0+24h features only) and, after the day closes, the reveal. Open the connection
 // read-only (`openDb(url, "dataset", { readOnly: true })`): the Blink never writes.
 
+import { assertNoIdentity } from "../api/reveal.ts";
 import type { Sql } from "../data/db.ts";
 import type { CardFeatures } from "../data/features.ts";
+import { publicSources, type StoredSource } from "../data/sources.ts";
 import type { DailySource, PracticeSet, RevealedCard, SafeCard } from "./source.ts";
 
 /** Base token symbol from a GeckoTerminal pool name such as "JPM / SOL". */
@@ -38,12 +40,28 @@ export function dbDailySource(sql: Sql, setId: number): DailySource {
     },
 
     async card(setId, leafIndex): Promise<SafeCard | null> {
-      // Only the features column: it is the leak-checked T0+24h card, nothing newer.
+      // The leak-checked T0+24h features and the public form of their sources, nothing newer. The
+      // identity columns are read only to check that none of them reached the card.
       const [r] = await sql`
-        SELECT c.features
-        FROM card_set_leaves l JOIN cards c ON c.pool_address = l.pool_address
+        SELECT c.features, c.sources, c.base_token, c.t0, l.pool_address, p.pool_name, p.base_symbol
+        FROM card_set_leaves l
+          JOIN cards c ON c.pool_address = l.pool_address
+          LEFT JOIN pools p ON p.pool_address = l.pool_address
         WHERE l.set_id = ${setId} AND l.leaf_index = ${leafIndex}`;
-      return r ? { leafIndex, features: r.features as CardFeatures } : null;
+      if (!r) return null;
+      const card: SafeCard = {
+        leafIndex,
+        features: r.features as CardFeatures,
+        sources: publicSources((r.sources ?? []) as StoredSource[]),
+      };
+      assertNoIdentity(card, {
+        pool: String(r.pool_address),
+        mint: String(r.base_token),
+        t0: String(r.t0),
+        symbol: (r.base_symbol as string | null) ?? null,
+        poolName: (r.pool_name as string | null) ?? null,
+      });
+      return card;
     },
 
     async reveal(setId, leafIndex): Promise<RevealedCard | null> {
