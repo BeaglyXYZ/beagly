@@ -45,7 +45,7 @@ export interface RelayLimitsConfig extends DepositLimits, SessionLimits {
   maxSkippedPerHour: number;
   minRelayerLamports: bigint;
   maxPriorityLamports: bigint;
-  /** Sponsored deposits only: Solflare raises the priority fee before signing. */
+  /** Sponsored deposits and sessions (wallet-signed): Solflare raises the priority fee before signing. */
   depositMaxPriorityLamports: bigint;
   maxComputeUnits: number;
   confirmTimeoutMs: number;
@@ -590,7 +590,13 @@ export function createRelayer(deps: RelayerDeps) {
     limits,
     now,
     log,
-    decode: (wire) => decodeRelayTx(wire, relayer, { programId, ...limits }),
+    // Signed by the owner's wallet, so Solflare raises the priority fee as on deposits.
+    decode: (wire) =>
+      decodeRelayTx(wire, relayer, {
+        programId,
+        ...limits,
+        maxPriorityLamports: limits.depositMaxPriorityLamports,
+      }),
     cosign,
   });
   async function session(wire: string, ip: string) {

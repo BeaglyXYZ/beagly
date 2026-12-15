@@ -213,7 +213,7 @@ export interface CardSetInfo {
 //        tx = set_session only (plus compute budget), signed by the owner, fee payer = relayer
 //        (slot left empty). Renews the session key of an existing PlayerAccount for a wallet with
 //        no SOL and no tUSDC. Session expiry now + 60 s .. now + 7 days; the session key is
-//        neither the owner nor the relayer. A few per wallet and per IP per UTC day.
+//        neither the owner nor the relayer. Priority fee cap as the deposit route. A few per wallet and per IP per UTC day.
 //        Errors as above plus 403 `bad_session`; 404 `no_account`; 409 `in_flight` (same tx
 //        twice); 429 `ip_limit` | `wallet_limit` | `daily_cap`.
 // POST /v1/faucet { wallet }                        → FaucetResponse  (devnet tUSDC, creates the ATA)

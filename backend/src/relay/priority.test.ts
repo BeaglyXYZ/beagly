@@ -104,3 +104,14 @@ test("other relay routes keep the 10_000 lamport priority cap", async () => {
   assert.equal(await code(relayer.predict(await tx(50_000n), "1.1.1.1")), "priority_fee");
   assert.equal(await code(relayer.deal(await tx(50_000n), "1.1.1.1")), "priority_fee");
 });
+
+test("session: Solflare's 30_000 lamport priority fee passes, above the deposit cap is refused", async () => {
+  const { relayer, tx } = await setup();
+  // Past the priority check, the session reader refuses the non-set_session instruction.
+  assert.equal(await code(relayer.session(await tx(30_000n), "1.1.1.1")), "unexpected_instruction");
+  assert.equal(
+    await code(relayer.session(await tx(200_000n), "1.1.1.1")),
+    "unexpected_instruction",
+  );
+  assert.equal(await code(relayer.session(await tx(200_001n), "1.1.1.1")), "priority_fee");
+});
