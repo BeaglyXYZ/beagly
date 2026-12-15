@@ -51,6 +51,7 @@ export function errorText(e: unknown): string {
     already_sponsored: "Beagly already paid to open your account once. Deposit needs SOL now.",
     bad_session: "Your device clock may be off. Check it and try again.",
     last_deal_unplayed: "Make a prediction on a card of your last deal first.",
+    priority_fee: "Your wallet set a network fee above what Beagly pays. Use Phantom instead.",
   };
   return hint[e.code] ? `${e.message} ${hint[e.code]}` : e.message;
 }

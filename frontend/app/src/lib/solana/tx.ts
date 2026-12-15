@@ -107,18 +107,24 @@ export async function relayTx(relayer: Address, ixs: Instruction[]): Promise<str
       const [sigs] = await s.signTransactions([signed as never]);
       signed = { ...signed, signatures: { ...signed.signatures, ...sigs } };
     } else if ("modifyAndSignTransactions" in s) {
-      // A Wallet Standard wallet only offers this: it may change the tx before signing. The
-      // relayer pays the fee and checks every byte, so any change is refused here, before it is
-      // sent, with a message that says what happened.
+      // A Wallet Standard wallet only offers this: it may change the tx before signing. Some
+      // (Solflare) raise the priority fee. A change to the compute budget alone is kept and sent:
+      // the relayer checks the fee against its cap (higher for deposits) and refuses it with
+      // `priority_fee` if too high. Any other change is refused here, before it is sent.
       const [out] = (await s.modifyAndSignTransactions([
         signed as never,
       ])) as readonly Transaction[];
-      if (!out || !sameBytes(out.messageBytes, signed.messageBytes)) {
+      if (!out) throw new Error("Your wallet did not sign. Try again.");
+      if (!sameBytes(out.messageBytes, signed.messageBytes)) {
         console.warn("[beagly] the wallet changed a relayed transaction", {
           before: feeOf(signed),
-          after: out ? feeOf(out) : null,
+          after: feeOf(out),
         });
-        throw new WalletChangedTx(out ? feeOf(out).price !== feeOf(signed).price : false);
+        if (!onlyBudgetChanged(signed, out)) throw new WalletChangedTx();
+        if (!out.signatures[s.address]) throw new Error("Your wallet did not sign. Try again.");
+        // Signers after this one sign the wallet's version.
+        signed = out;
+        continue;
       }
       const sig = out.signatures[s.address];
       if (!sig) throw new Error("Your wallet did not sign. Try again.");
@@ -132,16 +138,64 @@ export async function relayTx(relayer: Address, ixs: Instruction[]): Promise<str
   return getBase64EncodedWireTransaction(signed as never);
 }
 
-/** The wallet changed a tx the relayer pays for, so the relayer would refuse it. */
+/** The wallet changed more than the fee in a tx the relayer pays for, so it is not sent. */
 export class WalletChangedTx extends Error {
-  constructor(fee: boolean) {
-    super(
-      fee
-        ? "Your wallet changed the network fee, which Beagly pays for you. Try another wallet, like Phantom or Solflare."
-        : "Your wallet changed the transaction before signing. Try another wallet, like Phantom or Solflare.",
-    );
+  constructor() {
+    super("Your wallet changed the transaction before signing. Use Phantom instead.");
     this.name = "WalletChangedTx";
   }
+}
+
+type Compiled = CompiledTransactionMessage & CompiledTransactionMessageWithLifetime;
+const decodeMessage = (tx: Transaction) =>
+  getCompiledTransactionMessageDecoder().decode(tx.messageBytes) as Compiled;
+
+/**
+ * True when `after` differs from `before` only in compute budget instructions: same version, fee
+ * payer, blockhash and signers, every account with the same signer and writable flags, no address
+ * lookup table, and the same other instructions (programs, accounts and data, compared by address,
+ * so a reordered account list does not hide a change).
+ */
+function onlyBudgetChanged(before: Transaction, after: Transaction): boolean {
+  const a = decodeMessage(before);
+  const b = decodeMessage(after);
+  if (!("instructions" in a) || !("instructions" in b)) return false;
+  if (a.version !== b.version || a.lifetimeToken !== b.lifetimeToken) return false;
+  // An index into a lookup table is not in `staticAccounts`, so it could not be compared.
+  const lookups = (m: typeof a) =>
+    "addressTableLookups" in m ? (m.addressTableLookups?.length ?? 0) : 0;
+  if (lookups(a) > 0 || lookups(b) > 0) return false;
+  if (a.staticAccounts[0] !== b.staticAccounts[0]) return false;
+  const signers = (m: typeof a) => m.staticAccounts.slice(0, m.header.numSignerAccounts).join();
+  if (signers(a) !== signers(b)) return false;
+  // Signer and writable flag of every account but the compute budget program (adding it is fine).
+  const roles = (m: typeof a) => {
+    const { numSignerAccounts: s, numReadonlySignerAccounts: rs } = m.header;
+    const n = m.staticAccounts.length;
+    const writableUpTo = n - m.header.numReadonlyNonSignerAccounts;
+    return m.staticAccounts
+      .map((acc, i) =>
+        acc === COMPUTE_BUDGET
+          ? ""
+          : `${acc}:${i < s ? "s" : ""}${(i < s ? i < s - rs : i < writableUpTo) ? "w" : ""}`,
+      )
+      .filter(Boolean)
+      .sort()
+      .join();
+  };
+  if (roles(a) !== roles(b)) return false;
+  const rest = (m: typeof a) =>
+    m.instructions
+      .filter((ix) => m.staticAccounts[ix.programAddressIndex] !== COMPUTE_BUDGET)
+      .map((ix) =>
+        [
+          m.staticAccounts[ix.programAddressIndex],
+          (ix.accountIndices ?? []).map((i) => m.staticAccounts[i]).join(),
+          Array.from(ix.data ?? []).join(),
+        ].join("|"),
+      )
+      .join("\n");
+  return rest(a) === rest(b);
 }
 
 const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>) =>
@@ -149,9 +203,7 @@ const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>) =>
 
 /** Compute unit limit and price (micro-lamports) in a signed tx, null when it sets none. */
 function feeOf(tx: Transaction): { limit: number | null; price: bigint | null } {
-  const m = getCompiledTransactionMessageDecoder().decode(
-    tx.messageBytes,
-  ) as CompiledTransactionMessage & CompiledTransactionMessageWithLifetime;
+  const m = decodeMessage(tx);
   let limit: number | null = null;
   let price: bigint | null = null;
   if (!("instructions" in m)) return { limit, price };
