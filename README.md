@@ -9,7 +9,7 @@ check it.
 Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).
 **Play:** [app.beagly.xyz](https://app.beagly.xyz) · **Landing:** [beagly.xyz](https://beagly.xyz) ·
 **API:** [api.beagly.xyz](https://api.beagly.xyz/v1/health/coingecko) · **X:**
-[@beaglyxyz](https://x.com/beaglyxyz) · **Demo video:** _TODO (link here)_
+[@beaglyxyz](https://x.com/beaglyxyz) · **Demo video:** [youtu.be/YMpM9o2yZwU](https://youtu.be/YMpM9o2yZwU)
 
 ## Try it
 
@@ -487,7 +487,7 @@ From the live app and landing page (headless Chrome, phone size, no wallet).
 | --- | --- | --- | --- |
 | ![A disguised card at T0+24h](docs/screenshots/card.png) | ![The answer by day 7, the token's name and the chart](docs/screenshots/reveal.png) | ![The Detective's clue, the token's links and Verified on Solana](docs/screenshots/detective-verified.png) | ![The Daily Challenge with the CoinGecko attribution](docs/screenshots/daily.png) |
 
-Demo video: _TODO (link here)_. Live app: [app.beagly.xyz](https://app.beagly.xyz).
+Demo video: [youtu.be/YMpM9o2yZwU](https://youtu.be/YMpM9o2yZwU). Live app: [app.beagly.xyz](https://app.beagly.xyz).
 
 ## Data
 
