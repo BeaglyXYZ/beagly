@@ -7,21 +7,20 @@ you missed. The answer to every card is committed on Solana before the card is d
 check it.
 
 Built for **Long Tail: a CoinGecko API Hackathon on Solana**, Consumer Apps track (Superteam Earn).
-"Beagly" is the repository name; the product name is still being chosen.
-
-> **Status (13 Dec 2026).** This README separates what is live from what is in progress. Live:
-> the CoinGecko data pipeline, the public RUG/RUN rule and the studies behind it, the Detective
-> (hints without an LLM), the Anchor program on devnet with four published card sets, and the whole
-> backend: card and reveal API, Daily Challenge, tUSDC faucet, sponsored deposit, Quick relayer and
-> settle sweeper, Battle Royale rooms, leaderboard and admin API (see [Try it](#try-it)). In
-> progress: the game UI and the landing page. See [Status](#status).
+**Play:** [app.beagly.xyz](https://app.beagly.xyz) · **Landing:** [beagly.xyz](https://beagly.xyz) ·
+**API:** [api.beagly.xyz](https://api.beagly.xyz/v1/health/coingecko) · **X:**
+[@beaglyxyz](https://x.com/beaglyxyz) · **Demo video:** _TODO (link here)_
 
 ## Try it
 
-API base: `https://165-22-252-6.sslip.io` (temporary; will move to the brand domain).
+- **Game:** [app.beagly.xyz](https://app.beagly.xyz). Practice needs no wallet. Quick and Battle
+  Royale need a Solana wallet on **devnet** (tested with Phantom and Solflare) but no SOL: claim
+  100 tUSDC in the app, and the relayer pays every fee.
+- **Landing page:** [beagly.xyz](https://beagly.xyz).
+- **API base:** `https://api.beagly.xyz`.
 
 ```sh
-API=https://165-22-252-6.sslip.io
+API=https://api.beagly.xyz
 curl -s $API/v1/health/coingecko          # {"ok":true}: the backend reaches the CoinGecko API
 curl -s $API/v1/practice/next             # a disguised Practice card: T0+24h features, sources, attribution
 curl -s $API/api/actions/daily            # today's Daily Challenge (Solana Actions GET)
@@ -30,9 +29,7 @@ curl -s "$API/v1/leaderboard?period=all"  # players ranked by settled prediction
 curl -s $API/v1/health/sweeper            # the server-side Quick settle sweeper
 ```
 
-All six returned HTTP 200 on 13 Dec 2026 at 07:32 UTC. At that time the Daily Challenge was day #1
-("Beagly Daily Challenge #1: RUG or RUN?"), one public room was open, and the leaderboard already
-held settled Quick predictions from devnet players.
+All six return HTTP 200, as do `https://app.beagly.xyz` and `https://beagly.xyz`.
 
 ## Contents
 
@@ -78,7 +75,7 @@ reveal.
 | --- | --- |
 | **Practice** | Free, no wallet. Predict, see the reveal, learn the clue. Every answer can be checked against the card set's onchain root. |
 | **Quick** | Predict against the house vault with devnet test USDC (tUSDC). The stake is fixed per card set by admins; you only swipe. Your prediction lands onchain first; the relayer settles it right after in a separate transaction, so the app never holds the answer before you commit. Scrolling past a card skips it at no cost; a skipped card is never shown again. |
-| **Battle Royale** | Rooms of 2 to 16 players. Everyone gets the same card each round, picks are sealed until the timer ends, wrong predictions are eliminated, survivors split the pot. No skipping: no prediction in time counts as wrong. Timing and room rules are set by admins. |
+| **Battle Royale** | Rooms of 2 to 16 players. Everyone gets the same card each round, picks are sealed until the timer ends, wrong predictions are eliminated, survivors split the pot. No skipping: no prediction in time counts as wrong. After each round the result stays on screen for 10 seconds before the next card is drawn. Timing and room rules are set by admins. |
 
 **Deposit once, then swipe.** In Quick and Battle Royale the player signs one transaction that
 deposits tUSDC into a program-owned account and registers a short-lived **session key** kept in the
@@ -87,6 +84,9 @@ predictions from the deposited balance, within its limit and expiry; it can neve
 transfer. Withdrawals are signed by the player's wallet. A relayer pays the transaction fees and
 the account rent, so players need no SOL: a new player claims 100 tUSDC from the in-app faucet
 (once per 24 hours), and the deposit + session transaction is co-signed and paid by the relayer.
+Renewing an expired session key (or using a new browser) and withdrawing are also paid by the
+relayer, so a player whose tUSDC is all in the game is never stuck. The relayer rebuilds every
+instruction it is asked to pay for and refuses anything else, and limits each wallet and IP per day.
 
 Beagly is a prediction game about reading data. All value in Quick and Battle Royale is devnet
 tUSDC, which has no market value.
@@ -97,9 +97,9 @@ One free card a day from Practice set 4, the same card for everyone. The pick is
 Solana devnet memo with no stake, and the answer opens at 00:00 UTC the next day. The API follows
 the Solana Actions spec (`/actions.json`, `GET` and `POST /api/actions/daily`).
 
-**No unfurl on X today.** As checked on 13 Dec 2026, `dial.to` and the Dialect Blinks registry
+**No unfurl on X yet.** `dial.to` and the Dialect Blinks registry
 (which X unfurls need) are down, and Phantom has discontinued Blinks; details in
-[`backend/CLAUDE.md`](backend/CLAUDE.md) ("Blink clients, checked 13 Dec 2026"). The Action API is
+[`backend/CLAUDE.md`](backend/CLAUDE.md) ("Blink clients"). The Action API is
 also a **Solana Pay transaction request** (the `GET` returns `label` and `icon`; `POST {account}`
 returns `{transaction, message}`), so the Daily can be played with one `solana:` link per side, as
 a QR code or a tap on mobile:
@@ -110,12 +110,12 @@ solana:<URL-encoded $API/api/actions/daily?side=run&day=YYYY-MM-DD>
 ```
 
 ```sh
-API=https://165-22-252-6.sslip.io DAY=$(date -u +%F) node -e 'for (const s of ["rug", "run"])
+API=https://api.beagly.xyz DAY=$(date -u +%F) node -e 'for (const s of ["rug", "run"])
   console.log("solana:" + encodeURIComponent(`${process.env.API}/api/actions/daily?side=${s}&day=${process.env.DAY}`))'
 ```
 
-For example, the RUG link for 13 Dec 2026 is
-`solana:https%3A%2F%2F165-22-252-6.sslip.io%2Fapi%2Factions%2Fdaily%3Fside%3Drug%26day%3D2026-12-13`.
+For example, a RUG link looks like
+`solana:https%3A%2F%2Fapi.beagly.xyz%2Fapi%2Factions%2Fdaily%3Fside%3Drug%26day%3DYYYY-MM-DD`.
 Scanning one of these links with a wallet is **not proven yet**.
 
 ## How the CoinGecko API is used
@@ -138,7 +138,7 @@ All data is onchain (GeckoTerminal) data on the `solana` network:
 | `GET /onchain/networks/solana/pools/{pool}/liquidity_events` | LP removals (PumpSwap and Meteora DAMM v2) between T0 and T0+30d | [`liquidity.ts`](backend/src/data/liquidity.ts) |
 | `GET /ping` | The backend's `/v1/health/coingecko` liveness route | [`index.ts`](backend/src/index.ts) |
 
-**Calls recorded** in `dataset.api_calls` (local database, read at 12 Dec 2026 15:55 UTC, after
+**Calls recorded** in `dataset.api_calls` (local database, read after
 the second collection run finished; 2,800 qualifying tokens):
 
 | Endpoint | Calls |
@@ -282,8 +282,7 @@ Design: [`docs/design/game-modes.md`](docs/design/game-modes.md),
 
 ### Devnet addresses
 
-Each address below was read from devnet with `getAccountInfo` on 12 Dec 2026; the room scheduler
-and the upgrade transaction were re-read on 13 Dec 2026.
+Each address below was read from devnet with `getAccountInfo`.
 
 | What | Address |
 | --- | --- |
@@ -302,7 +301,7 @@ and the upgrade transaction were re-read on 13 Dec 2026.
 
 Transactions: [deploy](https://explorer.solana.com/tx/hvjji6KDhMXtXKVsMsRY3oN736VNHJyRKi5oLsqkHEXmxqrGr2R6UoDwUTJ8wx5KipZeapUh1zLMA4bpZrcG227?cluster=devnet),
 [config init](https://explorer.solana.com/tx/2vBmvkxdo6dQJ6YAckcaJGyWXMZ8FTpgyQQcHGtShvLYgNgJi628qXtMLNHmTsQLrhD61N8VkjT77eZZQbwuuxEy?cluster=devnet),
-[upgrade of 13 Dec 2026](https://explorer.solana.com/tx/5QRXzMUAs7sxQFNXvbajMc8wnVyZYAUaWoA57LPPfe7g3je4PakEnAmyY4dFyGUJ74eZdPCW2zBZB1TRA8KVFgr2?cluster=devnet)
+[last upgrade](https://explorer.solana.com/tx/5QRXzMUAs7sxQFNXvbajMc8wnVyZYAUaWoA57LPPfe7g3je4PakEnAmyY4dFyGUJ74eZdPCW2zBZB1TRA8KVFgr2?cluster=devnet)
 (authority-only house limits, public/private room id ranges; checked after it by simulations on
 devnet).
 Devnet parameters: Quick house edge 300 bps, max liability 100 bps of the free vault, daily limit
@@ -425,10 +424,14 @@ pnpm contract:e2e          # end-to-end on an embedded Surfpool network (needs t
 Backend integration tests (`pnpm --filter @beagly/backend test:integration`) use the local
 Postgres and a few live CoinGecko calls.
 
-Last full run on `main` (3e3650a, 13 Dec 2026): lint 195 files clean, typecheck clean, backend unit
-213/213, shared 2/2, LiteSVM 100/100, backend integration 116/116 (deposit, relayer, rooms, sweeper,
-faucet, admin, Daily Challenge, on an embedded Surfpool network). Load tests live in
+Last full run on `main` (f8d0fec): lint 336 files clean, typecheck clean, backend unit
+268/268, shared 2/2, client 6/6, LiteSVM 100/100. Backend integration tests on an embedded Surfpool
+network, run for the latest backend changes: Battle Royale rooms 9/9 (#137), and
+sponsored withdraw, session renewal and deposit 24/24 (#142). The full integration suite last ran
+at 116/116. Load tests live in
 `backend/test/load/` (`load:relayer`, `load:rooms`, `load:deposit`, `load:progress`, `load:admin`);
+`load:rooms` joined 15 of 15 players and served 500 parallel room reads in 15 ms, and
+`load:deposit` took 64 of 64 parallel deposits with p95 under 600 ms;
 `load:progress` answered 500 of 500 leaderboard and progress requests with p95 under 55 ms over
 2,000 wallets and 40,000 predictions.
 
@@ -444,17 +447,20 @@ faucet, admin, Daily Challenge, on an embedded Surfpool network). Load tests liv
 | Published card sets on devnet (Practice 600, Royale 400, Quick 1,200, Daily 100) | Done |
 | Game database schema and migrations | Merged (#76) |
 | Card and reveal API `/v1` | Merged (#78), live at the [API base](#try-it) |
-| Backend hosting | Live at the [API base](#try-it) (temporary host; brand domain to come) |
+| Backend hosting | Live at `https://api.beagly.xyz` |
 | Relayer: Quick deal, predict and settle; sponsored deposit (players need no SOL); RPC rate-limit handling (#79, #92, #99) | Live |
+| Sponsored session renewal and withdraw, no SOL needed (#141, #142, #143); deposits from wallets that raise the priority fee, such as Solflare (#135, #138) | Live; a Solflare deposit was confirmed in the app |
+| Battle Royale review pause: 10 s between a round's result and the next draw, with a countdown in the app (#137, #140) | Live |
 | Settle sweeper on the server: settles every predicted Quick card, health at `/v1/health/sweeper` (#90) | Live |
 | tUSDC faucet, 100 tUSDC per wallet per 24 h (#57) | Live |
 | Battle Royale rooms: scheduled public rooms, private rooms with a code, server reveals picks after the timer (#88) | Live |
 | Leaderboard and player progress (#97) | Live |
 | Admin API, Sign In With Solana, admin actions built as unsigned transactions the admin's wallet signs (#98) | Live |
-| Program upgrade: house limits for the config authority only, public/private room id ranges (#89, #91) | Live on devnet, 13 Dec 2026 |
-| Game UI (feed, swipe, reveal, Quick, rooms, "Verified on Solana" panel), landing page | In progress (placeholder screens on `main` today) |
-| Live recorder (real 24 h snapshots of new tokens with holders and security) | Running on the backend server since 13 Dec 2026 01:00 UTC; the first 24 h snapshots are due on 14 Dec 2026 |
-| Daily Challenge | Live (Actions API on Practice set 4; the first day opens 13 Dec 2026 00:00 UTC). No X unfurl today (Blink clients down); playable via [Solana Pay links](#daily-challenge), wallet scan not proven yet |
+| Program upgrade: house limits for the config authority only, public/private room id ranges (#89, #91) | Live on devnet |
+| Game UI (Practice feed, swipe, reveal with the Detective, "Verified on Solana" panel, Quick, Battle Royale rooms, Daily, ranks, profile) | Live at [app.beagly.xyz](https://app.beagly.xyz) |
+| Landing page | Live at [beagly.xyz](https://beagly.xyz) |
+| Live recorder (real 24 h snapshots of new tokens with holders and security) | Running on the backend server; its current output was not re-checked for this README |
+| Daily Challenge | Live (Actions API on Practice set 4). No X unfurl yet (Blink clients down); playable via [Solana Pay links](#daily-challenge), wallet scan not proven yet |
 
 All code in this repository was written during the hackathon (first commit 12 Dec 2026).
 
@@ -473,15 +479,15 @@ All code in this repository was written during the hackathon (first commit 12 De
 
 ## Screenshots
 
-<!-- TODO(Izhar): 2–4 screenshots or GIFs of the real app (card, swipe, reveal with the Detective,
-     Quick or a room, the "Verified on Solana" panel), each showing the attribution line. Do not use
-     mockups. Put the files in docs/screenshots/ and replace the placeholders below. -->
+From the live app and landing page (headless Chrome, phone size, no wallet).
 
-| Card | Reveal |
-| --- | --- |
-| _TODO: screenshot of a card_ | _TODO: screenshot of a reveal with the Detective_ |
+![Landing page, beagly.xyz](docs/screenshots/landing.jpg)
 
-Demo video: _TODO (3 minutes, link here)_. Live app: _TODO (link here)_.
+| A card (Practice) | The reveal | The clue and the check on Solana | Daily Challenge |
+| --- | --- | --- | --- |
+| ![A disguised card at T0+24h](docs/screenshots/card.png) | ![The answer by day 7, the token's name and the chart](docs/screenshots/reveal.png) | ![The Detective's clue, the token's links and Verified on Solana](docs/screenshots/detective-verified.png) | ![The Daily Challenge with the CoinGecko attribution](docs/screenshots/daily.png) |
+
+Demo video: _TODO (link here)_. Live app: [app.beagly.xyz](https://app.beagly.xyz).
 
 ## Data
 
