@@ -3,6 +3,7 @@
 import type { Side } from "@beagly/shared";
 import gsap from "gsap";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertDialog, AlertWhen } from "@/components/alert-dialog";
 import { BottomSheet } from "@/components/bottom-sheet";
@@ -14,6 +15,9 @@ import { Detective } from "./detective";
 import { SwipeCard, type SwipeCardHandle } from "./swipe-card";
 import { type Slot, usePracticeDeck } from "./use-practice-deck";
 import { useReducedMotion } from "./use-reduced-motion";
+
+// The wallet code loads only when the tour's "Connect wallet" is tapped: Practice needs none.
+const ConnectSheet = dynamic(() => import("@/components/wallet/connect-sheet"), { ssr: false });
 
 /**
  * The Practice feed (issue #31): one card per screen, scroll-snapped vertically like a short-video
@@ -32,6 +36,8 @@ export function PracticeFeed() {
 
   // First visit: the how-to-play tour, once the first card is on screen.
   const [tour, setTour] = useState(false);
+  const [connect, setConnect] = useState(false);
+  const closeConnect = useCallback(() => setConnect(false), []);
   const firstReady = slots[0]?.phase === "play";
   useEffect(() => {
     if (firstReady && !tourDone()) setTour(true);
@@ -209,7 +215,8 @@ export function PracticeFeed() {
           register={register}
         />
       ))}
-      {tour && <PracticeTour onEnd={() => setTour(false)} />}
+      {tour && <PracticeTour onEnd={() => setTour(false)} onConnect={() => setConnect(true)} />}
+      {connect && <ConnectSheet onClose={closeConnect} />}
       <section
         data-index={tailIndex}
         className="flex h-full snap-start snap-always flex-col px-4 pt-15 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"

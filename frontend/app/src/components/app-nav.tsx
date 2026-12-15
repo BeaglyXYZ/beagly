@@ -32,6 +32,8 @@ export function AppNav() {
             <li key={t.href}>
               <Link
                 href={t.href}
+                // The tour's last step lights Profile, where a wallet is connected.
+                data-tour={t.href === "/profile" ? "connect" : undefined}
                 aria-current={on ? "page" : undefined}
                 aria-label={t.label}
                 className={`group flex h-12 items-center rounded-full pl-2 outline-none min-[360px]:pl-2.5 min-[380px]:pl-3 transition-[background-color,box-shadow,padding,transform] duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)] focus-visible:ring-2 focus-visible:ring-white/80 active:scale-95 motion-reduce:transition-none ${
