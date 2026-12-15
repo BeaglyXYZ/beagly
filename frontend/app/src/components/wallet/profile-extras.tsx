@@ -1,20 +1,13 @@
 "use client";
 
-import {
-  Activity,
-  ExternalLink,
-  Gauge,
-  Lock,
-  ShieldCheck,
-  TrendingDown,
-  Vibrate,
-} from "lucide-react";
+import { Activity, Gauge, Lock, ShieldCheck, TrendingDown, Vibrate } from "lucide-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { Attribution } from "@/components/attribution";
+import { SolanaMark } from "@/components/brand/solana-mark";
 import { CARD_SURFACE } from "@/components/card/card-front";
-import { IconCopy, R6V1 } from "@/components/reveal/reveal-view";
-import { CHAIN, EXPLORER_CLUSTER, explorer, PROGRAM_ID } from "@/lib/env";
-import { shortAddr, usd } from "@/lib/format";
+import { R6V1 } from "@/components/reveal/reveal-view";
+import { CHAIN } from "@/lib/env";
+import { usd } from "@/lib/format";
 import {
   haptic,
   hapticsSupported,
@@ -261,24 +254,8 @@ function ProofRows() {
       <div className="flex items-center justify-between gap-3 px-4 py-2.5">
         <dt className="text-white/50">Network</dt>
         <dd className="m-0 inline-flex items-center gap-1.5 rounded-full bg-accent/12 px-2.5 py-0.5 font-semibold text-accent capitalize ring-1 ring-accent/30">
-          <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+          <SolanaMark size={11} />
           Solana {network}
-        </dd>
-      </div>
-      <div className="flex items-center justify-between gap-3 py-1.5 pr-2.5 pl-4">
-        <dt className="text-white/50">Beagly program</dt>
-        <dd className="m-0 flex items-center gap-1">
-          <span className="font-mono text-white/80">{shortAddr(PROGRAM_ID)}</span>
-          <IconCopy value={PROGRAM_ID} label="Copy the program ID" />
-          <a
-            href={explorer("address", PROGRAM_ID)}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`The program on Solana Explorer (${EXPLORER_CLUSTER})`}
-            className="grid size-7 place-items-center rounded-full text-white/55 transition-colors hover:bg-white/[0.08] hover:text-white"
-          >
-            <ExternalLink size={13} aria-hidden />
-          </a>
         </dd>
       </div>
       <div className="px-4 py-3">

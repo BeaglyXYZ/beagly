@@ -4,6 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePageLayer } from "@/components/under-bar";
 import { reducedMotion } from "@/lib/prefs";
 
 /** Remembered after the tour ends (finished or skipped), so it shows once per browser. */
@@ -54,7 +55,28 @@ const STEPS = [
     title: "More ways to play",
     text: "Practice is free. Quick and Battle Royale use test tUSDC on Solana devnet.",
   },
+  {
+    target: "connect",
+    title: "Connect your wallet",
+    text: "Connect a Solana wallet to play Quick and Battle Royale and to keep your score on the leaderboard. Practice works without one.",
+  },
 ] as const;
+
+/** Steps that light something outside the card's slide (searched in the whole page). */
+const PAGE_WIDE = new Set<string>(["nav", "connect"]);
+
+/**
+ * True when a wallet is connected in this browser: the wallet plugin keeps the last connection
+ * under this key (`lib/solana/wallet-client.ts`) and removes it on disconnect. Practice does not
+ * load the wallet provider, so the tour reads the key instead.
+ */
+const walletConnected = () => {
+  try {
+    return !!window.localStorage.getItem("beagly:wallet");
+  } catch {
+    return false;
+  }
+};
 
 /**
  * True when the app screen is a real box (the phone frame on a wide screen). On a phone it is
@@ -96,14 +118,28 @@ interface Box {
  * ends it for good. Portalled to the app screen (the phone frame on wide screens) and blocks
  * the game under it while open.
  */
-export function PracticeTour({ onEnd }: { onEnd: () => void }) {
+export function PracticeTour({
+  onEnd,
+  onConnect,
+}: {
+  onEnd: () => void;
+  /** The last step's "Connect wallet": opens the wallet list over Practice. */
+  onConnect: () => void;
+}) {
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const layer = usePageLayer();
   const [step, setStep] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const scope = useRef<HTMLDivElement>(null);
   const light = useRef<HTMLDivElement>(null);
   const note = useRef<HTMLDivElement>(null);
   const first = useRef(true);
+  // Fixed when the tour opens: a connected wallet skips the "Connect your wallet" step.
+  const [steps] = useState(() =>
+    typeof window !== "undefined" && walletConnected()
+      ? STEPS.filter((x) => x.target !== "connect")
+      : STEPS,
+  );
 
   useEffect(() => {
     setHost(document.querySelector<HTMLElement>("[data-app-screen]") ?? document.body);
@@ -112,9 +148,9 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
   /** The step's element, in the host's own CSS pixels (the phone frame may be zoomed). */
   const measure = useCallback(() => {
     if (!host) return;
-    const s = STEPS[step];
+    const s = steps[step];
     if (!s) return;
-    const scopeEl = s.target === "nav" ? document : slideOnScreen();
+    const scopeEl = PAGE_WIDE.has(s.target) ? document : slideOnScreen();
     const el = scopeEl?.querySelector<HTMLElement>(`[data-tour="${s.target}"]`);
     if (!el) return setBox(null);
     const framed = inFrame(host);
@@ -135,7 +171,7 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
       h: r.height / zoom + PAD * 2,
       r: Math.min(radius + PAD, 40),
     });
-  }, [host, step]);
+  }, [host, step, steps]);
 
   useLayoutEffect(() => {
     measure();
@@ -177,7 +213,16 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
     if (still() || !scope.current) return onEnd();
     gsap.to(scope.current, { autoAlpha: 0, duration: 0.25, onComplete: onEnd });
   };
-  const next = () => (step < STEPS.length - 1 ? setStep(step + 1) : end());
+  const last = step === steps.length - 1;
+  const next = () => (last ? end() : setStep(step + 1));
+  /** The last step's button: the tour ends and the wallet list opens over Practice. */
+  const connect = () => {
+    end();
+    onConnect();
+  };
+  // Skip still ends with the wallet list when no wallet is connected yet (its ✕ closes it, so
+  // Practice stays playable without one).
+  const skip = () => (steps.some((x) => x.target === "connect") ? connect() : end());
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -192,7 +237,7 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
   });
 
   if (!host) return null;
-  const s = STEPS[step];
+  const s = steps[step];
   // The note goes under the light when there is room, else above it.
   const hostH = inFrame(host) ? host.offsetHeight : window.innerHeight;
   const below = box ? box.y + box.h + 190 < hostH : true;
@@ -203,7 +248,8 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="How to play"
-      className="fixed inset-0 z-[70]"
+      className={`${layer.className} z-[70]`}
+      style={layer.style}
       // The game under the tour must not move while it is open.
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
@@ -221,7 +267,7 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
         <div
           ref={note}
           className="absolute inset-x-4 rounded-3xl border border-white/10 bg-surface p-4 shadow-[0_20px_48px_-12px_rgb(0_0_0/0.8)]"
-          style={below ? { top: box.y + box.h + 12 } : { bottom: hostH - box.y + 12 }}
+          style={below ? { top: box.y + box.h + 12 } : { bottom: hostH + layer.under - box.y + 12 }}
         >
           <div className="flex items-start gap-3">
             {/* biome-ignore lint/performance/noImgElement: small static SVG */}
@@ -234,9 +280,9 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
           <div className="mt-4 flex items-center justify-between gap-3">
             <div className="flex gap-1.5">
               <span className="sr-only">
-                Step {step + 1} of {STEPS.length}
+                Step {step + 1} of {steps.length}
               </span>
-              {STEPS.map((x, i) => (
+              {steps.map((x, i) => (
                 <span
                   key={x.target}
                   aria-hidden
@@ -247,10 +293,11 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
               ))}
             </div>
             <div className="flex items-center gap-1">
-              {step < STEPS.length - 1 && (
+              {/* Skip stays on the connect step: Practice needs no wallet. */}
+              {(!last || s.target === "connect") && (
                 <button
                   type="button"
-                  onClick={end}
+                  onClick={skip}
                   className="h-9 rounded-full px-3 text-sm font-medium text-white/55 hover:text-white"
                 >
                   Skip
@@ -258,16 +305,16 @@ export function PracticeTour({ onEnd }: { onEnd: () => void }) {
               )}
               <button
                 type="button"
-                onClick={next}
+                onClick={last && s.target === "connect" ? connect : next}
                 className="h-9 rounded-full bg-accent px-4 text-sm font-semibold text-ink transition-transform active:scale-95 motion-reduce:transition-none"
               >
-                {step < STEPS.length - 1 ? "Next" : "Start playing"}
+                {!last ? "Next" : s.target === "connect" ? "Connect wallet" : "Start playing"}
               </button>
             </div>
           </div>
         </div>
       )}
     </div>,
-    host,
+    layer.under ? document.body : host,
   );
 }

@@ -7,7 +7,7 @@ import { Attribution } from "@/components/attribution";
 import { CARD_SURFACE } from "@/components/card/card-front";
 import { ShimmerButton } from "@/components/shimmer-button";
 import { VerifiedPanel } from "@/components/verify/verified-panel";
-import { share, shortAddr, tusdc, usd } from "@/lib/format";
+import { share, shortAddr, showSymbol, tusdc, usd } from "@/lib/format";
 import { haptic } from "@/lib/prefs";
 import { RevealChart } from "./reveal-chart";
 
@@ -178,8 +178,8 @@ function Hero({
       </p>
       <p className="mt-1 text-sm text-white/55">by day 7</p>
       <p className="mt-3 text-[0.9375rem] text-white/60">
-        {card.alias} was <span className="font-semibold text-white">{id.name}</span>{" "}
-        <span className="text-accent">${id.symbol}</span>
+        {card.alias} was <span className="font-semibold text-white">{id.name}</span>
+        {showSymbol(id.name, id.symbol) && <span className="text-accent"> ${id.symbol}</span>}
       </p>
       {pnl != null && (
         <p
