@@ -46,6 +46,7 @@ export function relayApi(relayer: Relayer, o: { proxyHops?: number } = {}) {
     ["/v1/relay/quick", relayer.predict],
     ["/v1/relay/deposit", relayer.deposit],
     ["/v1/relay/session", relayer.session],
+    ["/v1/relay/withdraw", relayer.withdraw],
   ] as const)
     app.post(path, async (c) => {
       const parsed = body.safeParse(await c.req.json().catch(() => null));

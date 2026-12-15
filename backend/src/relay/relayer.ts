@@ -37,15 +37,16 @@ import {
 import { createSender } from "./send.ts";
 import { createSessionRelay, DEFAULT_SESSION_LIMITS, type SessionLimits } from "./session.ts";
 import { decodeRelayTx, RelayError } from "./validate.ts";
+import { createWithdrawRelay, DEFAULT_WITHDRAW_LIMITS, type WithdrawLimits } from "./withdraw.ts";
 
-export interface RelayLimitsConfig extends DepositLimits, SessionLimits {
+export interface RelayLimitsConfig extends DepositLimits, SessionLimits, WithdrawLimits {
   perMinute: number;
   perIpPerMinute: number;
   maxOpenDeals: number;
   maxSkippedPerHour: number;
   minRelayerLamports: bigint;
   maxPriorityLamports: bigint;
-  /** Sponsored deposits and sessions (wallet-signed): Solflare raises the priority fee before signing. */
+  /** Sponsored deposits, sessions and withdrawals (wallet-signed): Solflare raises the priority fee before signing. */
   depositMaxPriorityLamports: bigint;
   maxComputeUnits: number;
   confirmTimeoutMs: number;
@@ -54,6 +55,7 @@ export interface RelayLimitsConfig extends DepositLimits, SessionLimits {
 export const DEFAULT_RELAY_LIMITS: RelayLimitsConfig = {
   ...DEFAULT_DEPOSIT_LIMITS,
   ...DEFAULT_SESSION_LIMITS,
+  ...DEFAULT_WITHDRAW_LIMITS,
   perMinute: 30,
   perIpPerMinute: 120,
   maxOpenDeals: 2,
@@ -604,6 +606,28 @@ export function createRelayer(deps: RelayerDeps) {
     return sponsoredSession.session(wire, ip);
   }
 
+  const sponsoredWithdraw = createWithdrawRelay({
+    rpc,
+    relayer: deps.relayer,
+    game: deps.game,
+    limits,
+    now,
+    log,
+    config,
+    // Signed by the owner's wallet, so Solflare raises the priority fee as on deposits.
+    decode: (wire) =>
+      decodeRelayTx(wire, relayer, {
+        programId,
+        ...limits,
+        maxPriorityLamports: limits.depositMaxPriorityLamports,
+      }),
+    cosign,
+  });
+  async function withdraw(wire: string, ip: string) {
+    if (!ipLimiter.take(ip)) throw tooMany();
+    return sponsoredWithdraw.withdraw(wire, ip);
+  }
+
   const info = (): RelayInfo => ({ relayer });
 
   return {
@@ -613,6 +637,7 @@ export function createRelayer(deps: RelayerDeps) {
     settle,
     deposit,
     session,
+    withdraw,
     reconcileDeposits: sponsoredDeposit.reconcile,
   };
 }

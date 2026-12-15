@@ -216,6 +216,14 @@ export interface CardSetInfo {
 //        neither the owner nor the relayer. Priority fee cap as the deposit route. A few per wallet and per IP per UTC day.
 //        Errors as above plus 403 `bad_session`; 404 `no_account`; 409 `in_flight` (same tx
 //        twice); 429 `ip_limit` | `wallet_limit` | `daily_cap`.
+// POST /v1/relay/withdraw { tx }                    → RelayWithdrawResponse
+//        tx = withdraw only (plus compute budget), signed by the owner (never the session key),
+//        fee payer = relayer (slot left empty). destination must be the owner's own tUSDC ATA for
+//        the configured mint, and it must already exist (its creation is not sponsored).
+//        0 < amount <= balance. Priority fee cap as the deposit route. A few per wallet and per
+//        IP per UTC day. Errors as above plus 403 `bad_destination` | `bad_amount` |
+//        `not_your_account`; 404 `no_account`; 409 `no_token_account` | `in_flight`; 429
+//        `ip_limit` | `wallet_limit` | `daily_cap`.
 // POST /v1/faucet { wallet }                        → FaucetResponse  (devnet tUSDC, creates the ATA)
 //        One claim per wallet per cooldown and a few per IP per day; a double click gets the same
 //        signature. Errors: 400 `bad_wallet`; 429 `cooldown` | `ip_limit` | `daily_cap`; 503 `not_devnet` |
@@ -427,6 +435,15 @@ export interface RelaySessionResponse {
   playerAccount: string;
   /** The new session expiry, unix seconds. */
   expiry: number;
+}
+
+export interface RelayWithdrawResponse {
+  signature: string;
+  playerAccount: string;
+  /** The owner's tUSDC account (ATA of the configured mint) that received the tUSDC. */
+  destination: string;
+  /** Base units. */
+  amount: string;
 }
 
 export interface FaucetRequest {
