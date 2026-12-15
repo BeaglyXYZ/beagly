@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AppNav } from "@/components/app-nav";
+import { DailyLink } from "@/components/daily/daily-link";
 import { PhoneFrame } from "@/components/phone-frame/phone-frame";
 import { HowToPlay } from "@/components/tour/how-to-play";
 
@@ -19,9 +20,14 @@ export default function GameLayout({ children }: LayoutProps<"/">) {
             <img src="/logo.svg" alt="" width={28} height={31} />
             Beagly
           </Link>
-          <Suspense fallback={null}>
-            <HowToPlay />
-          </Suspense>
+          <div className="flex items-center gap-2">
+            <Suspense fallback={null}>
+              <DailyLink />
+            </Suspense>
+            <Suspense fallback={null}>
+              <HowToPlay />
+            </Suspense>
+          </div>
         </header>
         <main className="flex min-h-0 flex-1 flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
           {children}
