@@ -6,6 +6,19 @@ import { ApiFailure } from "@/lib/api";
 import { explorer } from "@/lib/env";
 import { shortAddr, UNKNOWN } from "@/lib/format";
 
+// ---- Admin look: square corners, no gutters, dense. ----
+/** A section box: square, a 1px line, no shadow. Put cards in a `GRID`. */
+export const BOX = "border border-white/10 bg-surface-2";
+/** A grid of cards: square boxes with a small gap between them. */
+export const GRID = "grid gap-2 [&>*]:border [&>*]:border-white/10";
+/** A grid whose cells touch: the 1px gap shows the line colour (stats inside one card). */
+export const TOUCH = "grid gap-px border border-white/10 bg-white/10";
+/** A section's title strip: small caps title left, actions right. */
+export const HEAD =
+  "flex min-h-9 items-center justify-between gap-2 border-b border-white/10 bg-white/[0.03] px-3 text-[0.6875rem] font-semibold tracking-[0.12em] text-white/60 uppercase";
+/** A label above a value inside a cell. */
+export const LABEL = "text-[0.6875rem] text-white/45";
+
 /** Loads `fn` on mount and on `reload()`. A 401 calls `onExpired` (the session ended). */
 export function useLoad<T>(fn: () => Promise<T>, onExpired: () => void, key: unknown = null) {
   const [data, setData] = useState<T | null>(null);
@@ -46,12 +59,12 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
+    <section className={BOX}>
+      <div className={HEAD}>
+        <h2>{title}</h2>
         {aside}
       </div>
-      {children}
+      <div className="p-3">{children}</div>
     </section>
   );
 }
@@ -59,7 +72,7 @@ export function Panel({
 /** A label and its value. Unknown values are "—". */
 export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   return (
-    <div className="min-w-0 rounded-xl bg-surface-2 px-3 py-2">
+    <div className="min-w-0 bg-surface-2 px-3 py-2">
       <dt className="text-xs text-white/55">{label}</dt>
       <dd className={`mt-0.5 font-medium break-words tabular-nums ${tone ?? ""}`}>
         {value ?? UNKNOWN}
@@ -69,7 +82,7 @@ export function Stat({ label, value, tone }: { label: string; value: ReactNode; 
 }
 
 export function Stats({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{children}</dl>;
+  return <dl className={`${TOUCH} grid-cols-2 sm:grid-cols-3 lg:grid-cols-4`}>{children}</dl>;
 }
 
 /** A short address linking to Solana Explorer. */
@@ -134,10 +147,7 @@ export function Notice({
         ? "border-run/40 text-run"
         : "border-line text-white/70";
   return (
-    <p
-      role={tone === "error" ? "alert" : "status"}
-      className={`rounded-xl border px-3 py-2 text-sm ${c}`}
-    >
+    <p role={tone === "error" ? "alert" : "status"} className={`border px-3 py-1.5 text-xs ${c}`}>
       {children}
     </p>
   );
@@ -153,12 +163,12 @@ export function Button({
       ? "bg-accent text-ink hover:brightness-110"
       : tone === "danger"
         ? "bg-rug text-ink hover:brightness-110"
-        : "border border-line text-white/80 hover:bg-white/5";
+        : "border border-white/12 bg-white/[0.04] text-white/85 hover:bg-white/[0.08]";
   return (
     <button
       type="button"
       {...p}
-      className={`rounded-full px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${c} ${p.className ?? ""}`}
+      className={`h-8 px-3 text-xs font-semibold transition disabled:opacity-50 ${c} ${p.className ?? ""}`}
     >
       {children}
     </button>
@@ -168,18 +178,21 @@ export function Button({
 /** A scrollable table that stays usable on a phone. */
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <div className="-mx-4 overflow-x-auto px-4">
+    <div className="overflow-x-auto">
       <table className="w-full min-w-max text-left text-sm">
         <thead className="text-xs text-white/55">
           <tr>
             {head.map((h) => (
-              <th key={h} className="whitespace-nowrap border-b border-line px-2 py-2 font-medium">
+              <th
+                key={h}
+                className="whitespace-nowrap border-b border-white/10 px-2 py-1.5 font-medium"
+              >
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="tabular-nums [&_td]:whitespace-nowrap [&_td]:border-b [&_td]:border-line [&_td]:px-2 [&_td]:py-2">
+        <tbody className="tabular-nums [&_td]:whitespace-nowrap [&_td]:border-b [&_td]:border-white/10 [&_td]:px-2 [&_td]:py-1.5">
           {children}
         </tbody>
       </table>
