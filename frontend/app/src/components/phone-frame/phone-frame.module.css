@@ -129,6 +129,8 @@
     height: calc(100% - var(--status-h));
     overflow-x: hidden;
     overflow-y: auto;
+    /* No bounce at the ends, like the page on a phone (globals.css). */
+    overscroll-behavior: none;
     scrollbar-width: none;
   }
 
