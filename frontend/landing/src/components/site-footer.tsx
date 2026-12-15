@@ -37,7 +37,9 @@ export function SiteFooter({ appUrl }: { appUrl: string }) {
             <h2>Product</h2>
             <ul>
               <li>
-                <a href={appUrl}>Play now</a>
+                <a href={appUrl} target="_blank" rel="noopener">
+                  Play now
+                </a>
               </li>
               {PRODUCT.map((l) => (
                 <li key={l.href}>

@@ -36,7 +36,7 @@ export function SiteNav({ appUrl }: { appUrl: string }) {
             </a>
           ))}
         </nav>
-        <OriginLink className={styles.cta} href={appUrl}>
+        <OriginLink className={styles.cta} href={appUrl} newTab>
           Play now
         </OriginLink>
       </div>
