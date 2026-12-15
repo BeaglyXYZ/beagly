@@ -4,11 +4,13 @@ import { AppNav } from "@/components/app-nav";
 import { DailyLink } from "@/components/daily/daily-link";
 import { PhoneFrame } from "@/components/phone-frame/phone-frame";
 import { HowToPlay } from "@/components/tour/how-to-play";
+import { UnderBar } from "@/components/under-bar";
 
 /** The game screens: a slim top bar, the screen, the mode tabs at the bottom. */
 export default function GameLayout({ children }: LayoutProps<"/">) {
   return (
     <PhoneFrame>
+      <UnderBar />
       <div className="mx-auto flex min-h-[var(--app-h,100dvh)] max-w-md flex-col">
         {/* Transparent and above the screen: the Practice feed runs under it (-mt-14 there). */}
         <header className="pointer-events-none relative z-20 flex h-14 shrink-0 items-center justify-between px-4">

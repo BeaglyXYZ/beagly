@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { AlertTriangle, Info } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePageLayer } from "@/components/under-bar";
 import { reducedMotion } from "@/lib/prefs";
 
 type Tone = "error" | "warning";
@@ -45,6 +46,7 @@ export function AlertDialog({
   onClose: () => void;
 }) {
   const [host, setHost] = useState<Element | null>(null);
+  const layer = usePageLayer();
   const scope = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
@@ -105,7 +107,8 @@ export function AlertDialog({
   return createPortal(
     <div
       ref={scope}
-      className="fixed inset-0 z-[80] grid place-items-center p-6"
+      className={`${layer.className} z-[80] grid place-items-center p-6`}
+      style={layer.under ? { ...layer.style, paddingBottom: 24 + layer.under } : undefined}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
@@ -151,7 +154,7 @@ export function AlertDialog({
         </div>
       </div>
     </div>,
-    host,
+    layer.under ? document.body : host,
   );
 }
 

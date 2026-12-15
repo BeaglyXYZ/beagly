@@ -4,6 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePageLayer } from "@/components/under-bar";
 import { reducedMotion } from "@/lib/prefs";
 
 /** Width of the peeking Beagly, px. The art is 4:3. */
@@ -47,6 +48,7 @@ export function BottomSheet({
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [host, setHost] = useState<Element | null>(null);
+  const layer = usePageLayer();
   const scope = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   /** What moves: the panel plus Beagly peeking over it, so they always travel together. */
@@ -119,99 +121,103 @@ export function BottomSheet({
 
   if (!host) return null;
   return createPortal(
-    // React events bubble through portals: stop pointer events here so touching the sheet never
-    // drags the card that opened it.
-    <div
-      ref={scope}
-      className="fixed inset-0 z-50"
-      onPointerDown={(e) => e.stopPropagation()}
-      onPointerMove={(e) => e.stopPropagation()}
-      onPointerUp={(e) => e.stopPropagation()}
-    >
-      <button
-        ref={backdrop}
-        type="button"
-        tabIndex={-1}
-        aria-label="Close"
-        onClick={close}
-        className="absolute inset-0 cursor-default bg-black/55 backdrop-blur-[2px]"
-      />
-      <div ref={sheet} className="absolute inset-x-0 bottom-0 flex max-h-[80%] flex-col">
-        {/* The panel's shadow, kept under Beagly: on the panel itself it would darken his paws. */}
-        <div
-          aria-hidden
-          className="absolute inset-0 rounded-t-[28px] shadow-[0_-20px_48px_-12px_rgb(0_0_0/0.8)]"
+    <>
+      {/* React events bubble through portals: stop pointer events here so touching the sheet
+          never drags the card that opened it. */}
+      <div
+        ref={scope}
+        className={`${layer.className} z-50`}
+        style={layer.style}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerMove={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+      >
+        <button
+          ref={backdrop}
+          type="button"
+          tabIndex={-1}
+          aria-label="Close"
+          onClick={close}
+          className="absolute inset-0 cursor-default bg-black/55 backdrop-blur-[2px]"
         />
-        {/* Beagly behind the panel: his body ends at its top edge. */}
-        {peek && (
-          <picture>
-            <source type="image/avif" srcSet={peek.replace(/\.webp$/, ".avif")} />
-            <img
-              src={peek}
-              alt=""
-              aria-hidden
-              width={1000}
-              height={Math.round(1000 * peekRatio)}
-              style={{ width: peekWidth, translate: `-50% -${peekCut * 100}%` }}
-              className="pointer-events-none absolute top-0 left-1/2 z-0 h-auto"
-            />
-          </picture>
-        )}
-        <div
-          ref={panel}
-          role="dialog"
-          aria-modal="true"
-          aria-label={title}
-          className="relative z-[1] flex min-h-0 flex-1 flex-col rounded-t-[28px] border-t border-white/10 bg-surface pb-[env(safe-area-inset-bottom)]"
-        >
+        <div ref={sheet} className="absolute inset-x-0 bottom-0 flex max-h-[80%] flex-col">
+          {/* The panel's shadow, kept under Beagly: on the panel itself it would darken his paws. */}
           <div
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={onUp}
-            className="flex cursor-grab touch-none justify-center pt-2.5 pb-1"
+            aria-hidden
+            className="absolute inset-0 rounded-t-[28px] shadow-[0_-20px_48px_-12px_rgb(0_0_0/0.8)]"
+          />
+          {/* Beagly behind the panel: his body ends at its top edge. */}
+          {peek && (
+            <picture>
+              <source type="image/avif" srcSet={peek.replace(/\.webp$/, ".avif")} />
+              <img
+                src={peek}
+                alt=""
+                aria-hidden
+                width={1000}
+                height={Math.round(1000 * peekRatio)}
+                style={{ width: peekWidth, translate: `-50% -${peekCut * 100}%` }}
+                className="pointer-events-none absolute top-0 left-1/2 z-0 h-auto"
+              />
+            </picture>
+          )}
+          <div
+            ref={panel}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            className="relative z-[1] flex min-h-0 flex-1 flex-col rounded-t-[28px] border-t border-white/10 bg-surface pb-[env(safe-area-inset-bottom)]"
+            style={layer.under ? { paddingBottom: layer.under } : undefined}
           >
-            <span aria-hidden className="h-1.5 w-10 rounded-full bg-white/20" />
-          </div>
-          <div className="flex items-center justify-between gap-3 px-5 pt-1 pb-3">
-            <div className="flex items-center gap-2.5">
-              {icon}
-              <p className="text-base font-semibold">{title}</p>
-            </div>
-            <button
-              type="button"
-              onClick={close}
-              aria-label="Close"
-              className="grid size-8 place-items-center rounded-full bg-white/8 text-white/70 hover:text-white"
+            <div
+              onPointerDown={onDown}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={onUp}
+              className="flex cursor-grab touch-none justify-center pt-2.5 pb-1"
             >
-              ✕
-            </button>
+              <span aria-hidden className="h-1.5 w-10 rounded-full bg-white/20" />
+            </div>
+            <div className="flex items-center justify-between gap-3 px-5 pt-1 pb-3">
+              <div className="flex items-center gap-2.5">
+                {icon}
+                <p className="text-base font-semibold">{title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close"
+                className="grid size-8 place-items-center rounded-full bg-white/8 text-white/70 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="scroll-accent min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-6">
+              {typeof children === "function" ? children(close) : children}
+            </div>
           </div>
-          <div className="scroll-accent min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-6">
-            {typeof children === "function" ? children(close) : children}
-          </div>
+          {/* Only what hangs below his cut line (the paws on the edge) sits in front of the panel. */}
+          {peek && peekFront && (
+            <picture>
+              <source type="image/avif" srcSet={peek.replace(/\.webp$/, ".avif")} />
+              <img
+                src={peek}
+                alt=""
+                aria-hidden
+                width={1000}
+                height={Math.round(1000 * peekRatio)}
+                style={{
+                  width: peekWidth,
+                  translate: `-50% -${peekCut * 100}%`,
+                  clipPath: `inset(${peekCut * 100}% 0 0 0)`,
+                }}
+                className="pointer-events-none absolute top-0 left-1/2 z-[2] h-auto"
+              />
+            </picture>
+          )}
         </div>
-        {/* Only what hangs below his cut line (the paws on the edge) sits in front of the panel. */}
-        {peek && peekFront && (
-          <picture>
-            <source type="image/avif" srcSet={peek.replace(/\.webp$/, ".avif")} />
-            <img
-              src={peek}
-              alt=""
-              aria-hidden
-              width={1000}
-              height={Math.round(1000 * peekRatio)}
-              style={{
-                width: peekWidth,
-                translate: `-50% -${peekCut * 100}%`,
-                clipPath: `inset(${peekCut * 100}% 0 0 0)`,
-              }}
-              className="pointer-events-none absolute top-0 left-1/2 z-[2] h-auto"
-            />
-          </picture>
-        )}
       </div>
-    </div>,
-    host,
+    </>,
+    layer.under ? document.body : host,
   );
 }

@@ -4,6 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePageLayer } from "@/components/under-bar";
 import { reducedMotion } from "@/lib/prefs";
 
 /** Remembered after the tour ends (finished or skipped), so it shows once per browser. */
@@ -126,6 +127,7 @@ export function PracticeTour({
   onConnect: () => void;
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const layer = usePageLayer();
   const [step, setStep] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const scope = useRef<HTMLDivElement>(null);
@@ -246,7 +248,8 @@ export function PracticeTour({
       role="dialog"
       aria-modal="true"
       aria-label="How to play"
-      className="fixed inset-0 z-[70]"
+      className={`${layer.className} z-[70]`}
+      style={layer.style}
       // The game under the tour must not move while it is open.
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
@@ -264,7 +267,7 @@ export function PracticeTour({
         <div
           ref={note}
           className="absolute inset-x-4 rounded-3xl border border-white/10 bg-surface p-4 shadow-[0_20px_48px_-12px_rgb(0_0_0/0.8)]"
-          style={below ? { top: box.y + box.h + 12 } : { bottom: hostH - box.y + 12 }}
+          style={below ? { top: box.y + box.h + 12 } : { bottom: hostH + layer.under - box.y + 12 }}
         >
           <div className="flex items-start gap-3">
             {/* biome-ignore lint/performance/noImgElement: small static SVG */}
@@ -312,6 +315,6 @@ export function PracticeTour({
         </div>
       )}
     </div>,
-    host,
+    layer.under ? document.body : host,
   );
 }

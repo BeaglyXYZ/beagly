@@ -23,6 +23,9 @@
   /* Height of the app screen: the viewport on a phone (less the status bar when installed as an
      app, see body), the phone frame on a wide screen. */
   --app-h: calc(100dvh - env(safe-area-inset-top));
+  /* Height behind the browser's bottom toolbar, which full-screen scrollers (the Practice feed)
+     run under so the page shows through it. Set on iOS Safari by components/under-bar.tsx. */
+  --under-bar: 0px;
   --background: #0d0e12;
   --foreground: #ffffff;
   --accent: #ffb547;
@@ -51,6 +54,8 @@
 
 html {
   color-scheme: dark;
+  /* What Safari shows around the page (toolbar area, overscroll): the app's own colour. */
+  background: var(--background);
   /* An app, not a document: no rubber-band bounce when a screen fits (Quick or Royale before
      the start), and no page scrollbar on long screens (Profile); they still scroll. */
   overscroll-behavior: none;

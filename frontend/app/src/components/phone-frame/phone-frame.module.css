@@ -18,6 +18,7 @@
     --status-h: 50px;
     /* The screen is always a real iPhone screen (390 x 844); the app gets it less the status bar. */
     --app-h: calc(844px - var(--status-h));
+    --under-bar: 0px;
     --titanium: linear-gradient(
       135deg,
       #efe3c8 0%,
