@@ -198,13 +198,13 @@ export function PhoneCard({
           </span>
         </header>
 
-        {/* Quick: balance and stake. No wallet is connected here, so the balance is unknown ("—");
-            the stake is card set 3's (the example card's set), 1 tUSDC per card on devnet
+        {/* Quick: balance and stake. The balance is a demo player's (a mock: the landing has no
+            wallet); the stake is card set 3's (the example card's set), 1 tUSDC per card on devnet
             (contract/CLAUDE.md, "Devnet state"). */}
         {quick && (
           <div className={styles.chips}>
             <span>
-              <i>Balance</i>—
+              <i>Balance</i>25.00 tUSDC
             </span>
             <span>
               <i>Stake</i>1.00 tUSDC
