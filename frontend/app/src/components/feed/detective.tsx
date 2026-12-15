@@ -2,6 +2,7 @@
 
 import type { DisguisedCard, Hint } from "@beagly/shared";
 import { useState } from "react";
+import { AlertDialog } from "@/components/alert-dialog";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ApiFailure, hints as loadHints } from "@/lib/api";
 import { share } from "@/lib/format";
@@ -62,7 +63,15 @@ export function Detective({ card, deal }: { card: DisguisedCard; deal?: string }
           )}
         </button>
       )}
-      {(state.s === "open" || state.s === "error") && (
+      {state.s === "error" && (
+        <AlertDialog
+          title="The Detective is out"
+          message={state.message}
+          action={{ label: "Try again", run: () => void ask() }}
+          onClose={() => setState({ s: "closed" })}
+        />
+      )}
+      {state.s === "open" && (
         <BottomSheet
           title="The Detective"
           peek="/detective/peek.webp"
@@ -72,18 +81,7 @@ export function Detective({ card, deal }: { card: DisguisedCard; deal?: string }
           }
           onClose={() => setState({ s: "closed" })}
         >
-          {state.s === "error" ? (
-            <div className="flex flex-col items-start gap-3">
-              <p className="text-sm text-white/75">{state.message}</p>
-              <button
-                type="button"
-                onClick={ask}
-                className="h-10 rounded-full bg-cream px-4 text-sm font-semibold text-ink"
-              >
-                Try again
-              </button>
-            </div>
-          ) : state.hints.length === 0 ? (
+          {state.hints.length === 0 ? (
             <p className="text-sm text-white/75">No clues for this card yet. Trust your read.</p>
           ) : (
             <ul className="flex flex-col gap-3">

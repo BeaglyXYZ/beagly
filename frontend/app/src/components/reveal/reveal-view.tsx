@@ -407,7 +407,7 @@ function TokenDetails({ card, reveal }: { card: DisguisedCard; reveal: Reveal })
   );
 }
 
-function IconCopy({ value, label }: { value: string; label: string }) {
+export function IconCopy({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;

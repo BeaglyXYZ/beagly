@@ -4,6 +4,7 @@ import { findQuickDealPda, quickPayout, SIDE_RUG, SIDE_RUN } from "@beagly/clien
 import type { DisguisedCard, Reveal, Side } from "@beagly/shared";
 import { type Address, address as toAddress } from "@solana/kit";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertDialog } from "@/components/alert-dialog";
 import { Attribution } from "@/components/attribution";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CARD_SURFACE, CardFront } from "@/components/card/card-front";
@@ -439,15 +440,9 @@ export function QuickGame() {
       <div className="min-h-0 flex-1" aria-hidden />
 
       {error ? (
-        <p role="alert" className="text-center text-sm text-rug">
-          {error}
-        </p>
+        <AlertDialog message={error} onClose={() => setError(null)} />
       ) : (
-        notice && (
-          <p role="status" className="text-center text-sm text-accent">
-            {notice}
-          </p>
-        )
+        notice && <AlertDialog tone="warning" message={notice} onClose={() => setNotice(null)} />
       )}
 
       {shown || booting || (!playable && setup) ? (

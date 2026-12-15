@@ -8,7 +8,7 @@ const TABS = [
   { href: "/play", label: "Practice", icon: GraduationCap },
   { href: "/quick", label: "Quick", icon: Zap },
   { href: "/royale", label: "Royale", icon: Swords },
-  { href: "/me", label: "Me", icon: User },
+  { href: "/profile", label: "Profile", icon: User },
 ] satisfies { href: string; label: string; icon: LucideIcon }[];
 
 /**

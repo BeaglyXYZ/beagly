@@ -5,6 +5,7 @@ import { KeyRound, Lock, Plus, Swords } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AlertDialog, AlertWhen } from "@/components/alert-dialog";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CARD_SURFACE } from "@/components/card/card-front";
 import { Chip } from "@/components/chip";
@@ -143,11 +144,7 @@ export function RoyaleLobby() {
             </li>
           ))}
         </ul>
-        {error && (
-          <p role="alert" className="text-sm text-rug">
-            {error}
-          </p>
-        )}
+        <AlertWhen message={error} />
       </section>
 
       {/* Private rooms: join one with its code, or start one. */}
@@ -400,11 +397,7 @@ function JoinByCode() {
       >
         {busy ? "Finding the room…" : "Join"}
       </ShimmerButton>
-      {error && (
-        <p role="alert" className="text-sm text-rug">
-          {error}
-        </p>
-      )}
+      {error && <AlertDialog message={error} onClose={() => setError(null)} />}
     </form>
   );
 }
@@ -597,10 +590,10 @@ function CreatePrivate({
         Create room and join
       </ShimmerButton>
       {busy && <SolanaLoader label="Creating your room on Solana…" />}
-      {(error || p.error) && (
-        <p role="alert" className="text-sm text-rug">
-          {error ?? p.error}
-        </p>
+      {error ? (
+        <AlertDialog message={error} onClose={() => setError(null)} />
+      ) : (
+        <AlertWhen message={p.error} />
       )}
     </div>
   );
