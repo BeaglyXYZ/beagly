@@ -20,8 +20,9 @@
 
 /* Same palette as the landing (frontend/landing/src/app/globals.css): always dark. */
 :root {
-  /* Height of the app screen: the viewport on a phone, the phone frame on a wide screen. */
-  --app-h: 100dvh;
+  /* Height of the app screen: the viewport on a phone (less the status bar when installed as an
+     app, see body), the phone frame on a wide screen. */
+  --app-h: calc(100dvh - env(safe-area-inset-top));
   --background: #0d0e12;
   --foreground: #ffffff;
   --accent: #ffb547;
@@ -54,6 +55,9 @@ html {
 
 body {
   margin: 0;
+  /* Installed on an iPhone (black-translucent status bar, viewport-fit=cover) the page runs under
+     the clock and the notch; this keeps the top bar clear. 0 in a browser tab and on desktop. */
+  padding-top: env(safe-area-inset-top);
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);

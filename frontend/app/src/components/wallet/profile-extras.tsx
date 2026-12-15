@@ -24,6 +24,7 @@ import {
   systemReducedMotion,
   writePrefs,
 } from "@/lib/prefs";
+import { InstallRow } from "./install-app";
 
 const DEFAULT_PREFS: Prefs = { reduceMotion: false, haptics: true };
 
@@ -34,7 +35,7 @@ function usePrefs() {
   return { prefs, system, canBuzz };
 }
 
-/** Profile (#58): reduce motion and haptics, kept in this browser. */
+/** Profile (#58): install (when this browser can), reduce motion and haptics, kept in this browser. */
 export function Preferences() {
   const { prefs, system, canBuzz } = usePrefs();
   return (
@@ -43,6 +44,7 @@ export function Preferences() {
         Preferences
       </h2>
       <ul className={`flex flex-col divide-y divide-white/[0.06] ${CARD_SURFACE}`}>
+        <InstallRow />
         <Toggle
           icon={<Gauge size={18} aria-hidden />}
           title="Reduce motion"

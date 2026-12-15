@@ -1,15 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { ServiceWorker } from "@/components/service-worker";
 import { PREFS_KEY } from "@/lib/prefs-key";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  // Absolute URLs for shared links (production: https://app.beagly.xyz).
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "Beagly: rug or run?",
   description:
     "A RUG/RUN prediction market on real Solana tokens. Learn to spot rugs for free in Practice.",
-  icons: { icon: "/logo.svg" },
+  icons: { icon: "/logo.svg", apple: "/icons/apple-touch-icon.png" },
+  // Installed on an iPhone home screen: full screen, light status bar text over the dark app.
+  appleWebApp: { capable: true, title: "Beagly", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
@@ -31,7 +36,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }
