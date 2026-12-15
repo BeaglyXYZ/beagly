@@ -58,6 +58,9 @@ const CLAIMS_PER_TX = 8;
 /** Longest 429 backoff while a room is urgent. */
 const URGENT_MAX_BACKOFF_MS = 3_000;
 
+/** A row younger than this whose room account is missing may still be confirming its create. */
+export const GONE_GRACE_SECS = 120;
+
 export function createRoomWorker(deps: RoomWorkerDeps) {
   const log = deps.log ?? ((l: string) => console.log(l));
   const { rpc, game } = deps;
@@ -375,8 +378,11 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
     r: Room | null,
     setId: number,
     clock: { now: number; slot: bigint },
+    ageSecs: number,
   ) {
     if (!r) {
+      // The API inserts the row before the create tx confirms (up to ~45 s): not gone yet.
+      if (ageSecs <= GONE_GRACE_SECS) return;
       await game`
         UPDATE rooms SET closed_at = ${Math.floor(Date.now() / 1000)} WHERE room_address = ${roomAddr} AND closed_at IS NULL`;
       say(roomAddr, "account gone, marked closed");
@@ -482,7 +488,8 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
   async function pass(): Promise<{ jobs: Promise<void>[] }> {
     const clock = await chainClock(rpc);
     const rows = await game`
-      SELECT room_address, set_id FROM rooms WHERE closed_at IS NULL ORDER BY starts_at LIMIT 200`;
+      SELECT room_address, set_id, EXTRACT(EPOCH FROM now() - created_at)::int AS age
+      FROM rooms WHERE closed_at IS NULL ORDER BY starts_at LIMIT 200`;
     const todo = rows.filter((r) => !busy.has(r.room_address));
     const jobs: Promise<void>[] = [];
     // A room still busy with a step (a confirm can take 45 s) keeps the fast tick: it was read
@@ -503,7 +510,7 @@ export function createRoomWorker(deps: RoomWorkerDeps) {
         if (r && status && urgent({ status, startTs: Number(r.startTs) }, clock.now)) hurry = true;
         busy.add(roomAddr);
         jobs.push(
-          runRoom(roomAddr, r, Number(row.set_id), clock)
+          runRoom(roomAddr, r, Number(row.set_id), clock, Number(row.age))
             .catch((e: unknown) => {
               if (isRpcBusy(e)) limited = e;
               else say(roomAddr, `error: ${(e as Error).message}`);
