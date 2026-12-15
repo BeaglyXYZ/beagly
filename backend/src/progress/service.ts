@@ -106,7 +106,7 @@ export function createProgress(deps: ProgressDeps) {
         SELECT correct FROM predictions WHERE wallet = ${wallet} ORDER BY settled_at, id`;
       const [rooms] = await game`
         SELECT count(*)::int AS played,
-          count(*) FILTER (WHERE coalesce(rp.payout, 0) > 0)::int AS won
+          count(*) FILTER (WHERE coalesce(rp.payout, 0) > r.entry)::int AS won
         FROM room_players rp JOIN rooms r USING (room_address)
         WHERE rp.wallet = ${wallet} AND r.status = 'finished'`;
       const rank = byMode.length > 0 ? ((await ranks()).get(wallet) ?? null) : null;

@@ -180,4 +180,16 @@ describe("progress and leaderboard from recorded results", () => {
     const top1 = await get<LeaderboardResponse>("/v1/leaderboard?period=all&limit=1");
     assert.equal(top1.body.rows.length, 1);
   });
+  test("a room where every player survives and splits the pot is a draw, not a win", async () => {
+    const [x, y] = await Promise.all(
+      [1, 2].map(async () => (await generateKeyPairSigner()).address as string),
+    );
+    const split = (STAKE * 2n * 98n) / 100n / 2n;
+    await room("room-draw", TODAY + 3_700, [
+      { wallet: x as string, picks: [], payout: split },
+      { wallet: y as string, picks: [], payout: split },
+    ]);
+    const r = await get<ProgressResponse>(`/v1/players/${x}/progress`);
+    assert.deepEqual(r.body.rooms, { played: 1, won: 0 });
+  });
 });
