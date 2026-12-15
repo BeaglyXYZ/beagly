@@ -119,6 +119,85 @@ export function BottomSheet({
     else gsap.to(sheet.current, { y: 0, duration: 0.25, ease: "power2.out" });
   };
 
+  // Pull the sheet down anywhere to close it, like a native sheet: from the header at once, from
+  // the content once it is scrolled to the top (until then the content scrolls). Touch only; the
+  // handle above covers mouse and pen.
+  const body = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the panel exists once host is set
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    let pull: {
+      y0: number;
+      x0: number;
+      lastY: number;
+      lastT: number;
+      v: number;
+      on: boolean;
+    } | null = null;
+    const atTop = (t: EventTarget | null) =>
+      !(t instanceof Node && body.current?.contains(t)) || (body.current?.scrollTop ?? 0) <= 0;
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || closing.current) return;
+      const t = e.touches[0];
+      pull = {
+        y0: t.clientY,
+        x0: t.clientX,
+        lastY: t.clientY,
+        lastT: e.timeStamp,
+        v: 0,
+        on: false,
+      };
+    };
+    const move = (e: TouchEvent) => {
+      const p = pull;
+      const t = e.touches[0];
+      if (!p || !t || !sheet.current) return;
+      const step = t.clientY - p.lastY;
+      p.v = step / Math.max(1, e.timeStamp - p.lastT);
+      p.lastY = t.clientY;
+      p.lastT = e.timeStamp;
+      if (!p.on) {
+        const dy = t.clientY - p.y0;
+        const dx = Math.abs(t.clientX - p.x0);
+        if (dx > Math.abs(dy)) {
+          pull = null;
+          return;
+        }
+        // Content scrolled down: let it scroll, and start pulling from where it reaches the top.
+        if (step <= 0 || !atTop(e.target)) {
+          p.y0 = t.clientY;
+          return;
+        }
+        if (dy < 6) return;
+        p.on = true;
+        p.y0 = t.clientY;
+      }
+      e.preventDefault();
+      gsap.set(sheet.current, { y: Math.max(0, t.clientY - p.y0) });
+    };
+    const end = () => {
+      const p = pull;
+      pull = null;
+      if (!p?.on || !sheet.current) return;
+      const dy = p.lastY - p.y0;
+      if (dy > 90 || (dy > 24 && p.v > 0.5)) closeRef.current();
+      else gsap.to(sheet.current, { y: 0, duration: 0.25, ease: "power2.out" });
+    };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, [host]);
+
   if (!host) return null;
   return createPortal(
     <>
@@ -192,7 +271,10 @@ export function BottomSheet({
                 ✕
               </button>
             </div>
-            <div className="scroll-accent min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-6">
+            <div
+              ref={body}
+              className="scroll-accent min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-5 pt-1 pb-6"
+            >
               {typeof children === "function" ? children(close) : children}
             </div>
           </div>
