@@ -202,7 +202,7 @@ export function WalletBar() {
       <button
         type="button"
         onClick={() => void w.disconnect()}
-        className="rounded-full border border-line px-3 py-1 hover:text-white"
+        className="border border-white/12 px-2.5 py-1 hover:bg-white/[0.06] hover:text-white"
       >
         Disconnect
       </button>

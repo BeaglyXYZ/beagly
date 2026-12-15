@@ -22,6 +22,7 @@ import {
 } from "@solana/kit";
 import { ApiFailure, api } from "@/lib/api";
 import { getWalletClient, sendWithWallet } from "@/lib/solana";
+import { MOCK_TOKEN, mockReads } from "./mock";
 import type {
   AdminAction,
   AdminLogEntry,
@@ -104,23 +105,32 @@ export async function signIn(wallet: string): Promise<AdminSession> {
 
 export async function signOut(token: string) {
   forgetSession();
+  if (token === MOCK_TOKEN) return;
   await post("/v1/admin/auth/logout", {}, token).catch(() => undefined);
 }
 
 const get = <T>(token: string, path: string) =>
   api<T>(path, { headers: { authorization: `Bearer ${token}` } });
 
+// The mock session (dev only, /admin?mock=1) reads made-up data from ./mock instead.
 export const adminReads = {
-  overview: (t: string) => get<AdminOverview>(t, "/v1/admin/overview"),
-  rooms: (t: string) => get<{ rooms: AdminRoom[] }>(t, "/v1/admin/rooms"),
-  sets: (t: string) => get<{ sets: AdminSet[] }>(t, "/v1/admin/sets"),
+  overview: (t: string) =>
+    t === MOCK_TOKEN ? mockReads.overview() : get<AdminOverview>(t, "/v1/admin/overview"),
+  rooms: (t: string) =>
+    t === MOCK_TOKEN ? mockReads.rooms() : get<{ rooms: AdminRoom[] }>(t, "/v1/admin/rooms"),
+  sets: (t: string) =>
+    t === MOCK_TOKEN ? mockReads.sets() : get<{ sets: AdminSet[] }>(t, "/v1/admin/sets"),
   players: (t: string, limit: number, offset: number) =>
-    get<{ total: number; players: AdminPlayer[] }>(
-      t,
-      `/v1/admin/players?limit=${limit}&offset=${offset}`,
-    ),
+    t === MOCK_TOKEN
+      ? mockReads.players(limit, offset)
+      : get<{ total: number; players: AdminPlayer[] }>(
+          t,
+          `/v1/admin/players?limit=${limit}&offset=${offset}`,
+        ),
   log: (t: string, limit = 100) =>
-    get<{ entries: AdminLogEntry[] }>(t, `/v1/admin/log?limit=${limit}`),
+    t === MOCK_TOKEN
+      ? mockReads.log()
+      : get<{ entries: AdminLogEntry[] }>(t, `/v1/admin/log?limit=${limit}`),
 };
 
 export type ActionStep = "preparing" | "signing" | "confirming";
