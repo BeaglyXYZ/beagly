@@ -4,6 +4,7 @@ import type { Side } from "@beagly/shared";
 import gsap from "gsap";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertDialog, AlertWhen } from "@/components/alert-dialog";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CardFront } from "@/components/card/card-front";
 import { RevealView } from "@/components/reveal/reveal-view";
@@ -315,11 +316,7 @@ function CardSlide({
       {/* Card at the top, the calls at the bottom by the tab bar; the middle may stay empty. */}
       <div className="min-h-0 flex-1" aria-hidden />
 
-      {error && (
-        <p role="alert" className="text-center text-sm text-rug">
-          {error}
-        </p>
-      )}
+      {error && <AlertDialog message={error} onClose={() => setError(null)} />}
 
       {revealed && (
         <ShimmerButton tone="accent" onClick={() => setSheet(true)} className="h-11">
@@ -419,10 +416,10 @@ function Failure({
 }) {
   return (
     <div
-      role="alert"
       className={`flex flex-col items-center justify-center gap-4 px-6 text-center ${className}`}
     >
-      <p className="text-white/75">{message}</p>
+      <AlertWhen message={message} action={{ label: "Try again", run: onRetry }} />
+      <p className="text-sm text-white/55">The cards did not load.</p>
       <button
         type="button"
         onClick={onRetry}

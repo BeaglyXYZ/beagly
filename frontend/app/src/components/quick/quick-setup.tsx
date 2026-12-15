@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { AlertDialog } from "@/components/alert-dialog";
 import type { PlayerState } from "@/components/wallet/use-player";
 import { WalletList } from "@/components/wallet/wallet-gate";
 import { useBeaglyWallet } from "@/components/wallet/wallet-provider";
@@ -166,11 +167,7 @@ export function QuickSetup({
         )}
       </Step>
 
-      {error && (
-        <p role="alert" className="text-sm text-rug">
-          {error}
-        </p>
-      )}
+      {error && <AlertDialog message={error} onClose={() => setError(null)} />}
     </div>
   );
 }

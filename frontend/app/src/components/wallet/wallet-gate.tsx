@@ -3,6 +3,7 @@
 import { ExternalLink, FlaskConical } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { AlertDialog } from "@/components/alert-dialog";
 import { CARD_SURFACE } from "@/components/card/card-front";
 import { shortAddr } from "@/lib/format";
 import { errorText } from "@/lib/solana/relay";
@@ -184,11 +185,7 @@ export function WalletList() {
           You won't need any SOL.
         </span>
       </p>
-      {error && (
-        <p role="alert" className="text-sm text-rug">
-          {error}
-        </p>
-      )}
+      {error && <AlertDialog message={error} onClose={() => setError(null)} />}
     </div>
   );
 }

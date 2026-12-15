@@ -4,7 +4,9 @@ import { randomSalt } from "@beagly/client";
 import type { DisguisedCard, Reveal, RoomPlayer, RoomState, Side } from "@beagly/shared";
 import { Check, ChevronDown, ChevronLeft, Copy, Lock, Swords, Trophy } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AlertDialog, AlertWhen } from "@/components/alert-dialog";
 import { Attribution } from "@/components/attribution";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { CARD_SURFACE, CardFront } from "@/components/card/card-front";
@@ -65,6 +67,7 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
   const p = usePlayer(w.address);
   const now = useNow(250);
 
+  const router = useRouter();
   const [room, setRoom] = useState<RoomState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
@@ -240,16 +243,19 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
       <div className="flex flex-1 flex-col gap-3 px-4 pt-1">
         <BackLink />
         {gone ? (
-          <p className={`p-4 text-sm text-white/65 ${CARD_SURFACE}`}>
-            This room has ended and closed, or it does not exist.
-          </p>
-        ) : loadError ? (
-          <p role="alert" className="text-sm text-rug">
-            {loadError}
-          </p>
+          <AlertDialog
+            tone="warning"
+            title="Room not found"
+            message="This room has ended and closed, or it does not exist."
+            // Every way out (the button, the backdrop, Escape) goes back to the rooms.
+            action={{ label: "All rooms", run: () => {} }}
+            cancel={false}
+            onClose={() => router.push("/royale")}
+          />
         ) : (
           <div aria-hidden className={`h-[344px] motion-safe:animate-pulse ${CARD_SURFACE}`} />
         )}
+        <AlertWhen message={gone ? null : loadError} />
       </div>
     );
 
@@ -368,11 +374,7 @@ export function RoyaleRoom({ address, code: codeParam }: { address: string; code
         </>
       )}
 
-      {pickError && (
-        <p role="alert" className="text-center text-sm text-rug">
-          {pickError}
-        </p>
-      )}
+      {pickError && <AlertDialog message={pickError} onClose={() => setPickError(null)} />}
 
       {inPlay && (
         <>
@@ -653,10 +655,10 @@ function LobbyPanel({
         </div>
       )}
       {busy && <SolanaLoader label="Joining the room on Solana…" />}
-      {(error || p.error) && (
-        <p role="alert" className="text-center text-sm text-rug">
-          {error ?? p.error}
-        </p>
+      {error ? (
+        <AlertDialog message={error} onClose={() => setError(null)} />
+      ) : (
+        <AlertWhen message={p.error} />
       )}
     </>
   );
