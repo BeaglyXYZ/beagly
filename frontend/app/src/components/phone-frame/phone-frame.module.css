@@ -30,7 +30,8 @@
     place-items: center;
     /* Exactly the window: the phone is zoomed to fit, so the page itself never scrolls. */
     height: 100dvh;
-    overflow: hidden;
+    /* clip, not hidden: a hidden box can still be scrolled by focus or scrollIntoView. */
+    overflow: clip;
     padding: 24px 0;
     background:
       radial-gradient(60% 50% at 50% 45%, rgb(255 181 71 / 0.07), transparent 70%), #08090c;
@@ -93,7 +94,9 @@
     display: block;
     position: relative;
     height: 100%;
-    overflow: hidden;
+    /* clip, not hidden: focusing something off screen must never scroll the phone's screen (it
+       moved the whole app, tab bar included, up and left the bottom blank). */
+    overflow: clip;
     border-radius: 48px;
     background: var(--background);
     /* Makes this the containing block for position: fixed children. */
