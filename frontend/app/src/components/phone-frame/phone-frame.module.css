@@ -28,7 +28,9 @@
     );
     display: grid;
     place-items: center;
-    min-height: 100dvh;
+    /* Exactly the window: the phone is zoomed to fit, so the page itself never scrolls. */
+    height: 100dvh;
+    overflow: hidden;
     padding: 24px 0;
     background:
       radial-gradient(60% 50% at 50% 45%, rgb(255 181 71 / 0.07), transparent 70%), #08090c;
