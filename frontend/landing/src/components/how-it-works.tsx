@@ -123,7 +123,7 @@ export function HowItWorks({ card, reveal }: { card: DisguisedCard; reveal: Reve
             />
             <div className={styles.device}>
               <Iphone>
-                <PhoneCard card={card} reveal={reveal} step={step} />
+                <PhoneCard card={card} reveal={reveal} step={step} mode="quick" />
               </Iphone>
             </div>
             <Pic
