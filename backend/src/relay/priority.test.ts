@@ -115,3 +115,17 @@ test("session: Solflare's 30_000 lamport priority fee passes, above the deposit 
   );
   assert.equal(await code(relayer.session(await tx(200_001n), "1.1.1.1")), "priority_fee");
 });
+
+test("withdraw: Solflare's 30_000 lamport priority fee passes, above the deposit cap is refused", async () => {
+  const { relayer, tx } = await setup();
+  // Past the priority check, the withdraw reader refuses the non-withdraw instruction.
+  assert.equal(
+    await code(relayer.withdraw(await tx(30_000n), "1.1.1.1")),
+    "unexpected_instruction",
+  );
+  assert.equal(
+    await code(relayer.withdraw(await tx(200_000n), "1.1.1.1")),
+    "unexpected_instruction",
+  );
+  assert.equal(await code(relayer.withdraw(await tx(200_001n), "1.1.1.1")), "priority_fee");
+});

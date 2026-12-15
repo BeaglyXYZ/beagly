@@ -72,6 +72,9 @@ const schema = z.object({
   RELAY_SESSION_WALLET_MAX_PER_DAY: z.coerce.number().int().positive().default(3),
   RELAY_SESSION_IP_MAX_PER_DAY: z.coerce.number().int().positive().default(10),
   RELAY_SESSION_MAX_PER_DAY: z.coerce.number().int().positive().default(1000),
+  RELAY_WITHDRAW_WALLET_MAX_PER_DAY: z.coerce.number().int().positive().default(3),
+  RELAY_WITHDRAW_IP_MAX_PER_DAY: z.coerce.number().int().positive().default(10),
+  RELAY_WITHDRAW_MAX_PER_DAY: z.coerce.number().int().positive().default(1000),
   RELAYER_MIN_SOL: z.coerce.number().nonnegative().default(0.05),
   // Daily Challenge picks paid by the relayer, all wallets, per UTC day.
   DAILY_SPONSORED_MAX_PER_DAY: z.coerce.number().int().positive().default(1000),

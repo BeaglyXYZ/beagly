@@ -111,6 +111,9 @@ if (env.DATABASE_URL && dataset && env.RELAYER_SECRET_KEY) {
       sessionWalletMaxPerDay: env.RELAY_SESSION_WALLET_MAX_PER_DAY,
       sessionIpMaxPerDay: env.RELAY_SESSION_IP_MAX_PER_DAY,
       sessionMaxPerDay: env.RELAY_SESSION_MAX_PER_DAY,
+      withdrawWalletMaxPerDay: env.RELAY_WITHDRAW_WALLET_MAX_PER_DAY,
+      withdrawIpMaxPerDay: env.RELAY_WITHDRAW_IP_MAX_PER_DAY,
+      withdrawMaxPerDay: env.RELAY_WITHDRAW_MAX_PER_DAY,
     },
   });
   app.route("/", relayApi(relayer, { proxyHops: env.TRUSTED_PROXY_HOPS }));
