@@ -6,6 +6,7 @@ import { getAddressDecoder } from "@solana/kit";
 import type { CardFeatures, ChartPoint } from "../data/features.ts";
 import { R6_V1 } from "../data/rules.ts";
 import { buildLeaves, type Candidate } from "../data/sets.ts";
+import { publicSources } from "../data/sources.ts";
 import type { DailySource, PracticeSet, RevealedCard, SafeCard } from "./source.ts";
 
 const addr = (seed: string) =>
@@ -122,7 +123,18 @@ export function makeFixture(publishedAt: number, n = 16, setId = 7): Fixture {
     const s = secrets[i] as Secret;
     return {
       secret: s,
-      safe: { leafIndex: i, features: feats[i] as CardFeatures },
+      safe: {
+        leafIndex: i,
+        features: feats[i] as CardFeatures,
+        sources: publicSources([
+          {
+            part: "price,volume,chart",
+            endpoint: `/onchain/networks/solana/pools/${s.pool}/ohlcv/hour?before_timestamp=${s.launchedAt}`,
+            fetched_at: new Date(s.launchedAt * 1000).toISOString(),
+          },
+          { part: "trades", endpoint: `/onchain/networks/solana/pools/${s.pool}/trades/range` },
+        ]),
+      },
       reveal: {
         leafIndex: i,
         outcome: l.outcome,

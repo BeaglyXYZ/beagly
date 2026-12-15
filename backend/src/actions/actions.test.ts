@@ -2,7 +2,7 @@
 // deterministic card choice and the card image. Fixtures only: no network, no key, no devnet.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ATTRIBUTION } from "@beagly/shared";
+import { ATTRIBUTION, type DisguisedCard } from "@beagly/shared";
 import {
   getBase64Encoder,
   getCompiledTransactionMessageDecoder,
@@ -19,6 +19,7 @@ import {
   dailyOrder,
   dailyPick,
   dayOf,
+  disguise,
   noDailySource,
   type OnchainReader,
 } from "./source.ts";
@@ -251,6 +252,44 @@ describe("GET /api/actions/daily", () => {
     assert.doesNotMatch(d, /of 24/);
   });
 
+  test("carries today's card as a DisguisedCard with the Blink's alias", async () => {
+    const { req, fx } = setup();
+    const a = (await (await req("/api/actions/daily")).json()) as {
+      description: string;
+      card: DisguisedCard;
+    };
+    const pick = dailyPick(fx.set, TODAY);
+    assert.ok(pick);
+    const safe = fx.cards[pick.leafIndex]?.safe;
+    assert.ok(safe);
+    const alias = `Token #${disguise(fx.set, TODAY)}`;
+    assert.deepEqual(a.card, {
+      setId: fx.set.setId,
+      leafIndex: pick.leafIndex,
+      alias,
+      features: safe.features,
+      sources: safe.sources,
+    });
+    assert.ok(a.description.includes(alias));
+    assert.deepEqual(Object.keys(a.card.sources[0] ?? {}).sort(), [
+      "endpoint",
+      "part",
+      "provider",
+      "window",
+    ]);
+  });
+
+  test("no open challenge: no card field", async () => {
+    for (const s of [
+      setup({ now: Date.parse("2026-12-20T23:59:00Z") }),
+      setup({ now: PUBLISHED * 1000 }),
+    ]) {
+      const a = (await (await s.req("/api/actions/daily")).json()) as Record<string, unknown>;
+      assert.equal(a.disabled, true);
+      assert.equal("card" in a, false);
+    }
+  });
+
   test("no published set: a disabled action with a non-fatal error", async () => {
     const app = actionsApp({
       source: noDailySource,
@@ -269,6 +308,7 @@ describe("GET /api/actions/daily", () => {
     };
     assert.equal(a.type, "action");
     assert.equal(a.disabled, true);
+    assert.equal("card" in a, false);
     assert.equal(typeof a.error.message, "string");
     const img = await app.request(new URL(a.icon).pathname + new URL(a.icon).search);
     assert.equal(img.status, 200);

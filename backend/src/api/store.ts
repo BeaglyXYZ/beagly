@@ -32,6 +32,36 @@ export interface StoreOptions {
   now?: () => number;
 }
 
+export async function buildCard(
+  sql: Sql,
+  setId: number,
+  leafIndex: number,
+): Promise<DisguisedCard | null> {
+  const [r] = await sql`
+    SELECT c.features, c.sources, c.base_token, c.t0, p.pool_name, p.base_symbol,
+      p.quote_token, l.pool_address
+    FROM card_set_leaves l
+      JOIN cards c ON c.pool_address = l.pool_address
+      LEFT JOIN pools p ON p.pool_address = l.pool_address
+    WHERE l.set_id = ${setId} AND l.leaf_index = ${leafIndex}`;
+  if (!r) return null;
+  const card: DisguisedCard = {
+    setId,
+    leafIndex,
+    alias: cardAlias(setId, leafIndex),
+    features: r.features as CardFeaturesV1,
+    sources: publicSources(r.sources as StoredSource[]),
+  };
+  assertNoIdentity(card, {
+    pool: r.pool_address as string,
+    mint: r.base_token as string,
+    t0: String(r.t0),
+    symbol: r.base_symbol as string | null,
+    poolName: r.pool_name as string | null,
+  });
+  return card;
+}
+
 export function createStore(o: StoreOptions) {
   const { dataset: sql, game } = o;
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
@@ -86,32 +116,6 @@ export function createStore(o: StoreOptions) {
       p.catch(() => m.delete(key));
     }
     return p;
-  }
-
-  async function buildCard(s: SetRow, leafIndex: number): Promise<DisguisedCard | null> {
-    const [r] = await sql`
-      SELECT c.features, c.sources, c.base_token, c.t0, p.pool_name, p.base_symbol,
-        p.quote_token, l.pool_address
-      FROM card_set_leaves l
-        JOIN cards c ON c.pool_address = l.pool_address
-        LEFT JOIN pools p ON p.pool_address = l.pool_address
-      WHERE l.set_id = ${s.setId} AND l.leaf_index = ${leafIndex}`;
-    if (!r) return null;
-    const card: DisguisedCard = {
-      setId: s.setId,
-      leafIndex,
-      alias: cardAlias(s.setId, leafIndex),
-      features: r.features as CardFeaturesV1,
-      sources: publicSources(r.sources as StoredSource[]),
-    };
-    assertNoIdentity(card, {
-      pool: r.pool_address as string,
-      mint: r.base_token as string,
-      t0: String(r.t0),
-      symbol: r.base_symbol as string | null,
-      poolName: r.pool_name as string | null,
-    });
-    return card;
   }
 
   async function series(pool: string, origin: string) {
@@ -211,7 +215,7 @@ export function createStore(o: StoreOptions) {
     all,
     set,
     card: (s: SetRow, leafIndex: number) =>
-      memo(cards, `${s.setId}:${leafIndex}`, () => buildCard(s, leafIndex)),
+      memo(cards, `${s.setId}:${leafIndex}`, () => buildCard(sql, s.setId, leafIndex)),
     baseReveal: (s: SetRow, leafIndex: number) =>
       memo(reveals, `${s.setId}:${leafIndex}`, () => buildReveal(s, leafIndex)),
     cardInPlay: (s: SetRow, leafIndex: number) =>

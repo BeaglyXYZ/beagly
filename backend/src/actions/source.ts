@@ -8,6 +8,7 @@
 // `leafCount` days it is exhausted, because a replayed card's answer is already public.
 import { createHash } from "node:crypto";
 import type { CardFeatures } from "../data/features.ts";
+import type { PublicSource } from "../data/sources.ts";
 
 export const DAY_MS = 86_400_000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,10 +38,11 @@ export interface PracticeSet {
   ruleVersion: string;
 }
 
-/** Everything a card may show before the reveal: the leak-checked T0+24h features. */
+/** Everything a card may show before the reveal: the leak-checked T0+24h features and sources. */
 export interface SafeCard {
   leafIndex: number;
   features: CardFeatures;
+  sources: PublicSource[];
 }
 
 /** Shown only after the day closes (CLAUDE.md rule 4). */

@@ -504,7 +504,7 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
 | Route | What |
 | --- | --- |
 | `GET /actions.json` | rules: `/daily` → `/api/actions/daily`, and `/api/actions/**` to itself |
-| `GET /api/actions/daily` | `ActionGetResponse`: card image icon, T0+24h facts, buttons RUG / RUN (`transaction`) |
+| `GET /api/actions/daily` | `ActionGetResponse`: card image icon, T0+24h facts, buttons RUG / RUN (`transaction`), plus `card: DisguisedCard` (store `buildCard`, alias = Blink `Token #NNNN`) only while a challenge is open |
 | `POST /api/actions/daily?side=rug\|run&day=` | `{account}` → unsigned legacy tx with one SPL Memo, inline next action "come back after the reveal" + `external-link` to the app |
 | `POST /api/actions/daily/open?day=` | `external-link` → `${FRONTEND_ORIGIN}/daily?day=YYYY-MM-DD` |
 | `GET /api/actions/daily/reveal?day=` | closed days only (default yesterday): answer, name, symbol, CA, pool, launch date, GeckoTerminal links (CoinGecko coin page only with a `coingecko_coin_id`), Merkle proof recomputed to the set root and the devnet `CardSet` root |
@@ -540,7 +540,7 @@ owner reviews). Spec read: `solana-developers/solana-actions` `packages/actions-
 - **Own set**: the Daily Challenge plays `DAILY_SET_ID` (set 4 on the droplet, Practice kind, 100 cards); the server refuses to start when it is not a published Practice set. The Practice API serves set 1 and must never serve or reveal set 4 leaves, or today's answer could be read before the day closes.
 - **Data source**: with `DATABASE_URL` set, `src/index.ts` passes `dbDailySource`
   (`src/actions/db-source.ts`, read-only connection): the Practice set `DAILY_SET_ID` with a
-  `published_tx`, `card` = the leak-checked `cards.features` only, `reveal` = leaf + proof +
+  `published_tx`, `card` = the store `buildCard` (leak-checked `cards.features`, public sources), `reveal` = leaf + proof +
   `pools` symbol (we do not store the token's full name, so name = symbol). Without it,
   `noDailySource` ("no challenge today"). `rpcCardSetReader` checks root, leaf count and kind
   against the `CardSet` PDA. The challenge opens the UTC day after the set's devnet publish time

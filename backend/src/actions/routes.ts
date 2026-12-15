@@ -11,7 +11,15 @@
 //
 // Rule 4: nothing before the reveal reads `DailySource.reveal`. The reveal routes refuse any day
 // that has not closed (00:00 UTC the next day).
-import { ATTRIBUTION, addressBytes, cardMetaHash, leafHash, rootFromProof } from "@beagly/shared";
+import {
+  ATTRIBUTION,
+  addressBytes,
+  type CardFeaturesV1,
+  cardMetaHash,
+  type DisguisedCard,
+  leafHash,
+  rootFromProof,
+} from "@beagly/shared";
 import { type Address, isAddress } from "@solana/kit";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -217,13 +225,14 @@ export function actionsApp(deps: ActionsDeps): Hono {
       .map((x) => `${x.label}: ${x.value}`)
       .join(" · ");
     const href = (side: Side) => `/api/actions/daily?side=${side}&day=${day}`;
+    const alias = `Token #${disguise(r.set, day)}`;
     linkCache(c, 60);
     return c.json({
       type: "action",
       icon: imageUrl(c, day),
       title: `Beagly Daily Challenge #${pick.number}: RUG or RUN?`,
       description:
-        `Token #${disguise(r.set, day)} on ${venueName(f.venue)}, as it looked 24 hours after its pool opened. ` +
+        `${alias} on ${venueName(f.venue)}, as it looked 24 hours after its pool opened. ` +
         `${facts}. Will it still be trading after 7 days (RUN), or is it a RUG? ` +
         `Free practice: no stake, your pick is recorded in a Solana devnet memo. ` +
         `The answer opens at 00:00 UTC. ${ATTRIBUTION_LINE}`,
@@ -234,7 +243,14 @@ export function actionsApp(deps: ActionsDeps): Hono {
           { type: "transaction", href: href("run"), label: "RUN" },
         ],
       },
-    } satisfies Action);
+      card: {
+        setId: r.set.setId,
+        leafIndex: card.leafIndex,
+        alias,
+        features: f as CardFeaturesV1,
+        sources: card.sources,
+      },
+    } satisfies Action & { card: DisguisedCard });
   });
 
   async function readAccount(c: Context): Promise<string | undefined> {

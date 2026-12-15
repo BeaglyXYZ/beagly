@@ -2,6 +2,7 @@
 // (leak-checked T0+24h features only) and, after the day closes, the reveal. Open the connection
 // read-only (`openDb(url, "dataset", { readOnly: true })`): the Blink never writes.
 
+import { buildCard } from "../api/store.ts";
 import type { Sql } from "../data/db.ts";
 import type { CardFeatures } from "../data/features.ts";
 import type { DailySource, PracticeSet, RevealedCard, SafeCard } from "./source.ts";
@@ -38,12 +39,9 @@ export function dbDailySource(sql: Sql, setId: number): DailySource {
     },
 
     async card(setId, leafIndex): Promise<SafeCard | null> {
-      // Only the features column: it is the leak-checked T0+24h card, nothing newer.
-      const [r] = await sql`
-        SELECT c.features
-        FROM card_set_leaves l JOIN cards c ON c.pool_address = l.pool_address
-        WHERE l.set_id = ${setId} AND l.leaf_index = ${leafIndex}`;
-      return r ? { leafIndex, features: r.features as CardFeatures } : null;
+      // The Practice/Quick card builder: leak-checked T0+24h features, public sources, identity check.
+      const c = await buildCard(sql, setId, leafIndex);
+      return c ? { leafIndex, features: c.features as CardFeatures, sources: c.sources } : null;
     },
 
     async reveal(setId, leafIndex): Promise<RevealedCard | null> {
